@@ -408,6 +408,54 @@ class SherpaOnnxTTSConfig(I18nMixin):
     }
 
 
+class IndexTTSConfig(I18nMixin):
+    """Configuration for the local IndexTTS-2 HTTP service."""
+
+    api_url: str = Field("http://127.0.0.1:9880/tts", alias="api_url")
+    speaker: str = Field("", alias="speaker")
+    emo_alpha: float = Field(1.0, alias="emo_alpha")
+    emo_vector: str = Field("", alias="emo_vector")
+    emo_audio: str = Field("", alias="emo_audio")
+    use_emo_text: bool = Field(False, alias="use_emo_text")
+    interval_silence: int = Field(200, alias="interval_silence")
+    max_tokens: int = Field(120, alias="max_tokens")
+    timeout: int = Field(120, alias="timeout")
+
+    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+        "api_url": Description(
+            en="URL of the local IndexTTS service", zh="本地 IndexTTS 服务地址"
+        ),
+        "speaker": Description(
+            en="Reference voice name or absolute wav path",
+            zh="参考音色名（voices 目录下）或音频绝对路径",
+        ),
+        "emo_alpha": Description(
+            en="Emotion strength (0.0-1.0)", zh="情感强度（0.0-1.0）"
+        ),
+        "emo_vector": Description(
+            en="8 comma-separated emotion weights: happy,angry,sad,afraid,disgusted,melancholic,surprised,calm",
+            zh="8 维情感权重，逗号分隔：喜,怒,哀,惧,厌,低落,惊,平静",
+        ),
+        "emo_audio": Description(
+            en="Reference audio path for emotion cloning",
+            zh="情感参考音频路径（可选）",
+        ),
+        "use_emo_text": Description(
+            en="Infer emotion from the text itself (needs the Qwen emotion model)",
+            zh="从文本自动推断情感（需要 Qwen 情感模型）",
+        ),
+        "interval_silence": Description(
+            en="Silence between segments in ms", zh="分段之间的静音毫秒数"
+        ),
+        "max_tokens": Description(
+            en="Max text tokens per segment", zh="每段最大文本 token 数"
+        ),
+        "timeout": Description(
+            en="HTTP timeout in seconds", zh="请求超时秒数"
+        ),
+    }
+
+
 class SiliconFlowTTSConfig(I18nMixin):
     """Configuration for SiliconFlow TTS."""
 
@@ -702,6 +750,7 @@ class TTSConfig(I18nMixin):
         "elevenlabs_tts",
         "cartesia_tts",
         "piper_tts",
+        "index_tts",
     ] = Field(..., alias="tts_model")
 
     azure_tts: Optional[AzureTTSConfig] = Field(None, alias="azure_tts")
@@ -726,6 +775,7 @@ class TTSConfig(I18nMixin):
     elevenlabs_tts: ElevenLabsTTSConfig | None = Field(None, alias="elevenlabs_tts")
     cartesia_tts: CartesiaTTSConfig | None = Field(None, alias="cartesia_tts")
     piper_tts: Optional[PiperTTSConfig] = Field(None, alias="piper_tts")
+    index_tts: Optional[IndexTTSConfig] = Field(None, alias="index_tts")
 
     DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
         "tts_model": Description(
@@ -751,6 +801,10 @@ class TTSConfig(I18nMixin):
         ),
         "sherpa_onnx_tts": Description(
             en="Configuration for Sherpa Onnx TTS", zh="Sherpa Onnx TTS 配置"
+        ),
+        "index_tts": Description(
+            en="Configuration for local IndexTTS-2 service",
+            zh="本地 IndexTTS-2 服务配置",
         ),
         "siliconflow_tts": Description(
             en="Configuration for SiliconFlow TTS", zh="SiliconFlow TTS 配置"
@@ -813,4 +867,6 @@ class TTSConfig(I18nMixin):
 
         elif tts_model == "piper_tts" and values.piper_tts is not None:
             values.piper_tts.model_validate(values.piper_tts.model_dump())
+        elif tts_model == "index_tts" and values.index_tts is not None:
+            values.index_tts.model_validate(values.index_tts.model_dump())
         return values

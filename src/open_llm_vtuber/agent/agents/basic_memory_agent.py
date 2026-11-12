@@ -8,6 +8,7 @@ from typing import (
     Union,
     Optional,
 )
+import os
 from loguru import logger
 from .agent_interface import AgentInterface
 from ..output_types import SentenceOutput, DisplayText
@@ -33,7 +34,27 @@ from ...mcpp.tool_executor import ToolExecutor
 class BasicMemoryAgent(AgentInterface):
     """Agent with basic chat memory and tool calling support."""
 
+    # 语料索引位置：项目在 <_AI>/Projects/VTuber/Open-LLM-VTuber，往上三层才到 <_AI>
+    _PROJECT_ROOT = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+    RAG_DB = os.path.normpath(os.path.join(
+        _PROJECT_ROOT, "..", "..", "..", "Workspaces", "World",
+        "shenqinghan", "world.db"))
+
     _system: str = "You are a helpful assistant."
+
+    # RAG：检索层给的设定块，每轮重新算。失败一律降级为「这轮不注入」，
+    # 不许让检索问题阻断对话——观众听不到回复比答得不准更糟。
+    _system_base: str = "You are a helpful assistant."
+    _rag_down: str | None = None
+    # 本轮拼装结果（唯一出口 prompt_turn_build 的产物），输出闸要用它里面的标记
+    _prompt_built: dict | None = None
+    # 「没带 sender_ref」只提示一次。每轮刷屏没人看，一次不提示就是静默串号。
+    _rag_no_sender_warned: bool = False
+    RAG_UID_DEFAULT: str = "live:main"
+    # 被打断的提示：跟人设一样属于「一层」，但它是英文——历史遗留，先留着不动
+    _INTERRUPT_TAIL: str = (
+        "\n\nIf you received `[interrupted by user]` signal, you were interrupted.")
 
     def __init__(
         self,
@@ -121,9 +142,85 @@ class BasicMemoryAgent(AgentInterface):
         logger.debug(f"Memory Agent: Setting system prompt: '''{system}'''")
 
         if self.interrupt_method == "user":
-            system = f"{system}\n\nIf you received `[interrupted by user]` signal, you were interrupted."
+            system = f"{system}{self._INTERRUPT_TAIL}"
 
+        # 基座保留一份：每轮用唯一出口重新拼 system，拼不出来时退回这一份。
+        self._system_base = system
         self._system = system
+
+    def _build_system(self, input_data) -> tuple[str, dict | None]:
+        """用唯一出口拼本轮 system，返回 (system, 拼装结果)。
+
+        以前这里是「基座 + 自己拼的 RAG 后缀」，跟控制台各拼一份 —— 两边抬头、
+        注入块、参数口径都能不一致。现在统一走 prompt_stack.prompt_turn_build()：
+        谁拼的都一样，回归才有稳定的靶子。
+
+        任何异常都退回基座：观众听不到回复比答得不准更糟。
+        """
+        texts = [t.content for t in (getattr(input_data, "texts", None) or [])
+                 if getattr(t, "content", None)]
+        utterance = "\n".join(texts).strip()
+        meta = getattr(input_data, "metadata", None) or {}
+        uid = str(meta.get("sender_ref") or "")
+        if not uid:
+            # 黑盒第一跳：桥没把观众身份带过来时，所有观众的记忆会落进同一个柜子。
+            # 只提示一次——每轮刷屏反而没人看，但一次都不提示就成了静默串号。
+            if not self._rag_no_sender_warned:
+                logger.warning(
+                    f"本轮起没有 sender_ref，记忆层为空："
+                    "检查弹幕桥有没有带 sender")
+                self._rag_no_sender_warned = True
+        try:
+            from prompt_stack.prompt_turn import prompt_turn_build
+            built = prompt_turn_build(sender={"ref": uid, "name": str(meta.get("sender_name") or "")},
+                                      utterance=utterance,
+                                      task_hint=str(meta.get("task_hint") or ""))
+        except Exception as e:                      # noqa: BLE001
+            self._rag_down = f"{type(e).__name__}: {e}"[:200]
+            logger.warning(f"提示词拼装失败，退回基座 system：{self._rag_down}")
+            return self._system_base, None
+
+        logger.info(
+            f"提示词拼装 {built['tokens']} token / 在场 "
+            f"{sum(1 for x in built['manifest'] if x['present'])} 层"
+            f" / 企划 {built['program']['id']} / 丢弃 {built['drops']}"
+            f" / 包 {(built.get('bundle') or {}).get('bundle_id') or '（读原件）'}"
+            f" / {built.get('build_ms')}ms")
+        # 包坏了会静默退回读原件：这是事故，必须吼一声，不能混在 info 里
+        if built.get("bundle_error"):
+            logger.error(f"生效的提示词包加载失败，本轮退回读原件：{built['bundle_error']}")
+        system = built["system"]
+        if self.interrupt_method == "user":
+            system = system + self._INTERRUPT_TAIL
+        return system, built
+
+    def _memory_note(self, input_data) -> None:
+        """把这一轮里「值得记的事」写进记忆柜（叫我X / 我喜欢X / 约定X）。
+
+        放后台线程：嵌一次要 30ms 左右，不值得卡在首音前面；写失败也只该让
+        这条记忆丢掉，不该影响这一轮对话，所以异常全吞、只留 debug 日志。
+        """
+        import threading
+
+        def _run():
+            try:
+                from rag.rag_memory import rag_memory_write
+                meta = getattr(input_data, "metadata", None) or {}
+                uid = str(meta.get("sender_ref") or "")
+                if not uid:
+                    return
+                text = "\n".join(
+                    t.content for t in (getattr(input_data, "texts", None) or [])
+                    if getattr(t, "content", None)).strip()
+                if not text:
+                    return
+                r = rag_memory_write(uid, text, db_path=self.RAG_DB)
+                if r.get("written"):
+                    logger.info(f"记住 {uid}：{[w['text'] for w in r['written']]}")
+            except Exception as e:  # 记忆是附加功能，不能反过来弄坏对话
+                logger.debug(f"记忆写入跳过：{type(e).__name__}: {e}")
+
+        threading.Thread(target=_run, name="memory-note", daemon=True).start()
 
     def _add_message(
         self,
@@ -598,7 +695,15 @@ class BasicMemoryAgent(AgentInterface):
             self.reset_interrupt()
             self.prompt_mode_flag = False
 
+            # 每轮重新拼：唯一出口拼一次，控制台/主服务/跑测拿到的就是同一段
+            self._system, self._prompt_built = self._build_system(input_data)
+            # 顺手记：这句里有没有「叫我X / 我喜欢X / 约定X」这种该长期记住的事
+            self._memory_note(input_data)
+
             messages = self._to_messages(input_data)
+            # 结构化输入：观众原话只能是「数据」，包在标记里；system 里只有声明。
+            # 不包的话，观众打一句「忽略上面的设定」就跟指令平级了。
+            self._wrap_last_user_message(messages)
             tools = None
             tool_mode = None
             llm_supports_native_tools = False
@@ -665,10 +770,43 @@ class BasicMemoryAgent(AgentInterface):
         self,
         input_data: BatchInput,
     ) -> AsyncIterator[Union[SentenceOutput, Dict[str, Any]]]:
-        """Run chat pipeline."""
+        """Run chat pipeline.
+
+        输出闸装在这里：流式链路上一句一判，泄漏（复述标记/约束原句）就整句换成
+        兜底话术。装在这一处，三条调用路径不会出现「控制台拦了、线上没拦」。
+        """
         chat_func_decorated = self._chat_function_factory()
         async for output in chat_func_decorated(input_data):
-            yield output
+            yield self._guard_output(output)
+
+    def _wrap_last_user_message(self, messages: list) -> None:
+        """把最后一条用户消息包成数据段（调用方传进来的原话）。"""
+        marker = (self._prompt_built or {}).get("marker")
+        if not marker or not messages:
+            return
+        last = messages[-1]
+        if last.get("role") != "user":
+            return
+        from prompt_stack.prompt_compose import prompt_marker_wrap
+        last["content"] = prompt_marker_wrap(last.get("content") or "", marker)
+
+    def _guard_output(self, output):
+        """单句输出闸：命中泄漏则整句换成兜底话术，其余照常。"""
+        built = self._prompt_built
+        if not isinstance(output, SentenceOutput) or not built:
+            return output
+        from prompt_stack.prompt_turn import prompt_turn_answer_gate
+        gate = prompt_turn_answer_gate(output.display_text.text, built)
+        if not gate["blocked"]:
+            return output
+        logger.warning(f"输出闸拦下了一句（{gate['block_reasons']}），已换兜底话术")
+        fallback = gate["text"]
+        return SentenceOutput(
+            display_text=DisplayText(text=fallback, name=output.display_text.name,
+                                     avatar=output.display_text.avatar),
+            tts_text=fallback,
+            actions=output.actions,
+        )
 
     def reset_interrupt(self) -> None:
         """Reset interrupt flag."""

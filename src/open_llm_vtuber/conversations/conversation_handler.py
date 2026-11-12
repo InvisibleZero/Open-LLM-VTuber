@@ -64,6 +64,20 @@ async def handle_conversation_trigger(
         )
     elif msg_type == "text-input":
         user_input = data.get("text", "")
+        # 弹幕桥在 payload 里带 {"uid":..,"name":..}，没带就保持 None。
+        # 老桥连新服务不能因为这个字段报错，所以只在真有身份时才建 metadata。
+        sender = data.get("sender") or {}
+        uid = str(sender.get("uid") or "").strip()
+        if uid:
+            # 键必须跟控制台同一种：控制台用 bilibili:12345，
+            # 这里以前拼 live:12345 —— 同一个人两条键，记忆永远对不上。
+            metadata = {"sender_ref": f"bilibili:{uid}",
+                        "sender_name": str(sender.get("name") or "")}
+        task_hint = str(data.get("task_hint") or "").strip()
+        if task_hint:
+            metadata = metadata or {}
+            # 「这一轮要做什么」属于企划层，不属于观众原话 —— 放 metadata 带下去
+            metadata["task_hint"] = task_hint
     else:  # mic-audio-end
         user_input = received_data_buffers[client_uid]
         received_data_buffers[client_uid] = np.array([])

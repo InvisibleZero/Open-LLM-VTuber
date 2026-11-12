@@ -167,25 +167,29 @@ class BiliBiliLivePlatform(LivePlatformInterface):
         self._message_handlers.append(handler)
         logger.debug("Registered new message handler")
 
-    async def _handle_danmaku(self, danmaku_text: str):
+    async def _handle_danmaku(self, danmaku_text: str,
+                             sender: Optional[Dict[str, str]] = None):
         """
         Process received danmaku message and forward it to VTuber.
 
         Args:
             danmaku_text: The danmaku text received from BiliBili
+            sender: {"uid": 观众编号, "name": 昵称}，用于记忆按人隔离。缺省不影响对话。
         """
         try:
             # Send danmaku directly to proxy
-            await self._send_to_proxy(danmaku_text)
+            await self._send_to_proxy(danmaku_text, sender)
         except Exception as e:
             logger.error(f"Error forwarding danmaku to proxy: {e}")
 
-    async def _send_to_proxy(self, text: str) -> bool:
+    async def _send_to_proxy(self, text: str,
+                             sender: Optional[Dict[str, str]] = None) -> bool:
         """
         Send danmaku text to the proxy.
 
         Args:
             text: The danmaku text to send
+            sender: 可选，观众身份。老版本 proxy 只读 type/text，多这个字段不会报错。
 
         Returns:
             bool: True if sent successfully
@@ -196,6 +200,8 @@ class BiliBiliLivePlatform(LivePlatformInterface):
 
         try:
             message = {"type": "text-input", "text": text}
+            if sender and (sender.get("uid") or sender.get("name")):
+                message["sender"] = sender
             await self._websocket.send(json.dumps(message))
             logger.info(f"Sent danmaku to VTuber: {text}")
             return True
@@ -279,7 +285,15 @@ class BiliBiliLivePlatform(LivePlatformInterface):
                 message: The danmaku message
             """
             logger.debug(f"[Room {client.room_id}] {message.uname}: {message.msg}")
-            asyncio.create_task(self.platform._handle_danmaku(message.msg))
+            # 观众身份要一路带到 agent：记忆按人隔离全靠它。
+            # 只传正文的话所有观众会共用 live:main 一个记忆柜，记的东西会串人。
+            asyncio.create_task(
+                self.platform._handle_danmaku(
+                    message.msg,
+                    {"uid": str(getattr(message, "uid", "") or ""),
+                     "name": str(getattr(message, "uname", "") or "")},
+                )
+            )
 
         def _on_heartbeat(
             self, client: blivedm.BLiveClient, message: web_models.HeartbeatMessage

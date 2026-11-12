@@ -111,6 +111,18 @@ class WebSocketHandler:
             Exception: If initialization fails
         """
         try:
+            # 串行化发送：TTS 回传、控制消息、对话主流程、心跳可能同时向同一连接写数据。
+            # websockets 的 legacy 协议在并发 drain 时会触发 AssertionError，导致整轮对话失败。
+            # 这里把实例上的 send_text 替换为带锁版本，全链路的发送都会自动排队。
+            _send_lock = asyncio.Lock()
+            _raw_send_text = websocket.send_text
+
+            async def _serialized_send_text(data: str) -> None:
+                async with _send_lock:
+                    await _raw_send_text(data)
+
+            websocket.send_text = _serialized_send_text
+
             session_service_context = await self._init_service_context(
                 websocket.send_text, client_uid
             )

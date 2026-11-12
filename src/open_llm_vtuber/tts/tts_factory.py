@@ -135,6 +135,10 @@ class TTSFactory:
             from .sherpa_onnx_tts import TTSEngine as SherpaOnnxTTSEngine
 
             return SherpaOnnxTTSEngine(**kwargs)
+        elif engine_type == "index_tts":
+            from .index_tts import TTSEngine as IndexTTSEngine
+
+            return IndexTTSEngine(**kwargs)
         elif engine_type == "openai_tts":
             from .openai_tts import TTSEngine as OpenAITTSEngine
 

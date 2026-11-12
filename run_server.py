@@ -4,6 +4,7 @@ import atexit
 import asyncio
 import argparse
 import subprocess
+import threading
 from pathlib import Path
 import tomli
 import uvicorn
@@ -156,6 +157,53 @@ def run(console_log_level: str):
 
     # Run the Uvicorn server
     logger.info(f"Starting server on {server_config.host}:{server_config.port}")
+
+    # 后台预热检索链路：不预热的话，第一条弹幕要等 18 秒（embedding + rerank + jieba）
+    def _rag_warmup():
+        try:
+            # 走唯一出口那套取数函数：预热的必须是线上真正会走的那条路径，
+            # 预热一套、线上跑另一套，等于没预热。
+            from prompt_stack.prompt_turn import prompt_rag_layers
+            import time as _t
+            t0 = _t.perf_counter()
+            prompt_rag_layers("bilibili:warmup", "预热", "on",
+                              db_path=os.path.join(os.path.dirname(__file__),
+                                                   "..", "..", "..", "Workspaces",
+                                                   "World", "shenqinghan", "world.db"))
+            logger.info(f"RAG 预热完成 {int((_t.perf_counter() - t0) * 1000)}ms")
+        except Exception as e:
+            logger.warning(f"RAG 预热失败（对话会自动降级为不注入）：{e}")
+
+    def _llm_warmup():
+        """预热生成模型：14b 权重 9G，首次调用要 5~10 秒，第一条弹幕会干等。
+
+        2026-11-09 换 14b 时补的——原来只预热检索链路（embedding + rerank + jieba），
+        模型冷启动没人管，所以「RAG 预热完成」之后第一条仍然卡。
+        发空 prompt + num_predict=0：只让 ollama 把权重读进显存，不产生 token。
+        """
+        try:
+            import json as _json
+            import time as _t
+            import urllib.request as _urlreq
+            conf = read_yaml(str(Path(__file__).parent / "conf.yaml"))
+            name = (conf["character_config"]["agent_config"]["llm_configs"]
+                    ["ollama_llm"]["model"])
+            body = _json.dumps({"model": name, "prompt": "",
+                                "keep_alive": "30m",
+                                "options": {"num_predict": 0}}).encode()
+            req = _urlreq.Request("http://127.0.0.1:11434/api/generate",
+                                  data=body,
+                                  headers={"Content-Type": "application/json"})
+            t0 = _t.perf_counter()
+            _urlreq.urlopen(req, timeout=300).read()
+            logger.info(f"LLM 预热完成 {name} {int((_t.perf_counter() - t0) * 1000)}ms")
+        except Exception as e:
+            logger.warning(f"LLM 预热失败（首条弹幕会等模型加载）：{e}")
+
+    threading.Thread(target=_rag_warmup, name="rag-warmup", daemon=True).start()
+    # 两个预热串行会互相抢显存，所以分开起线程，互不阻塞
+    threading.Thread(target=_llm_warmup, name="llm-warmup", daemon=True).start()
+
     uvicorn.run(
         app=server.app,
         host=server_config.host,
