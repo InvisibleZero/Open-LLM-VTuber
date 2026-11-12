@@ -76,3 +76,9 @@ private/
 mcp_servers.json
 
 .vscode/
+
+# 测试与运行产物（2026-11-12 加）
+tests/.tmp/
+panel.out.log
+*.bak.*
+chat_test_history.json

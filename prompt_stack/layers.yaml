@@ -1,0 +1,128 @@
+# 提示词分层表 —— 本项目「哪几层提示词、谁管、什么条件出现、多少预算」的唯一权威。
+# 改这里等于改分层结构。每加一层先回答四问（谁改/多久改一次、是不是每轮要、多少预算、
+# 跟谁冲突听谁的），答不出来就别加（见 prompt_layer_spec() 的守卫断言）。
+#
+# 三个属性故意分开存，不许合并成一个数字：
+#   conflict_rank  两句话矛盾时听谁的，数字小的赢（0 = 最高）
+#   trim_order     超预算先砍谁，1 = 最先被砍；null 表示不参与裁剪
+#   render_position / render_order  放在哪一段、段内第几个
+# 依据各不相同：后果严重程度 / 不可替代性与可恢复性 / 注意力分布。
+
+version: 1
+
+# 弹性层预算之和的上限（双挂按渲染次数计）。超过它就该裁剪了，
+# 但真正的压力通常来自某一层自己写超，而不是总量。
+total_budget_tokens: 4000
+
+layers:
+  - id: constraints
+    label: 硬约束
+    source_kind: world_file
+    source_ref: constraints.md
+    condition: always
+    budget: 120
+    budget_unit: token
+    conflict_rank: 0
+    trim_order: null
+    can_trim: false
+    render_position: head
+    render_order: 0
+    render_again_at_tail: true    # 头尾双挂：同一份源文本渲染两次，不是两份文本
+
+  - id: persona
+    label: 身份人设
+    source_kind: conf
+    source_ref: persona_prompt
+    condition: always
+    budget: 600
+    budget_unit: token
+    conflict_rank: 2
+    trim_order: null
+    can_trim: false
+    render_position: head
+    render_order: 1
+    render_again_at_tail: false
+
+  - id: program
+    label: 直播企划
+    source_kind: program_store
+    source_ref: live_program
+    condition: program_set
+    budget: 200
+    budget_unit: token
+    conflict_rank: 3
+    trim_order: 4
+    can_trim: true
+    render_position: body
+    render_order: 0
+    render_again_at_tail: false
+
+  - id: style
+    label: 风格格式
+    source_kind: conf
+    source_ref: persona_prompt
+    condition: always
+    budget: 150
+    budget_unit: token
+    conflict_rank: 4
+    trim_order: 5
+    can_trim: true
+    render_position: body
+    render_order: 1
+    render_again_at_tail: false
+
+  - id: memory
+    label: 观众记忆
+    source_kind: sqlite_memory
+    source_ref: world.db:memory_item
+    condition: uid_and_hit
+    budget: 120
+    budget_unit: token
+    conflict_rank: 1
+    trim_order: 3
+    can_trim: true
+    render_position: body
+    render_order: 2
+    render_again_at_tail: false
+
+  - id: world
+    label: 世界事实
+    source_kind: sqlite_world
+    source_ref: world.db:world_chunk
+    condition: recall_pass
+    budget: 200
+    budget_unit: token
+    conflict_rank: 1
+    trim_order: 2
+    can_trim: true
+    render_position: body
+    render_order: 3
+    render_again_at_tail: false
+
+  - id: history
+    label: 会话历史
+    source_kind: chat_history
+    source_ref: chat_history
+    condition: always
+    budget: 6
+    budget_unit: turn
+    conflict_rank: 9
+    trim_order: 1
+    can_trim: true
+    render_position: messages
+    render_order: 0
+    render_again_at_tail: false
+
+  - id: input
+    label: 轮内输入
+    source_kind: runtime
+    source_ref: sender_utterance
+    condition: always
+    budget: 40
+    budget_unit: token
+    conflict_rank: 8
+    trim_order: null
+    can_trim: false
+    render_position: user
+    render_order: 0
+    render_again_at_tail: false
