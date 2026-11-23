@@ -80,5 +80,26 @@ mcp_servers.json
 # 测试与运行产物（2026-11-12 加）
 tests/.tmp/
 panel.out.log
-*.bak.*
+*.bak*
 chat_test_history.json
+
+# 测试/依赖检查的缓存（2026-11-18 加）：pytest 与 lint-imports 自己生成，插件管不了
+.pytest_cache/
+.import_linter_cache/
+.workflow/
+
+# 本地数据与凭证 —— 绝不入库（2026-11-23 加）
+# 含 B站 SESSDATA/room_ids 的直播档案、角色人设、训练档案、出包产物、埋点快照，
+# 全是本机私密数据，推到公开 fork 会泄露。备份走 *.bak* 上面的规则。
+persona_lib.json
+train_lib.json
+live_profile_lib.json
+live_profile_state.json
+live_program_lib.json
+live_program_state.json
+prompt_bundle_state.json
+live_profiles_archive/
+prompt_bundles/
+prompt_bundles_archive/
+instrumentation*.json
+z_Temp/

@@ -73,8 +73,9 @@ def main():
     from panel import (prompt_bundle_activate_view, prompt_bundle_build_view,   # noqa: WPS433
                        prompt_bundle_view)
     import prompt_stack.prompt_bundle as pb_mod
-    tmp_bundles = tempfile.mkdtemp(prefix="smoke_bundles_",
-                                   dir=os.path.join(ROOT, "tests", ".tmp"))
+    tmp_root = os.path.join(ROOT, "tests", ".tmp")
+    os.makedirs(tmp_root, exist_ok=True)
+    tmp_bundles = tempfile.mkdtemp(prefix="smoke_bundles_", dir=tmp_root)
     view = prompt_bundle_view()
     print(f"出包：已有 {len(view['items'])} 个包，本场用 "
           f"{view['active']['bundle_id'] if view['active'] else '（无，读原件）'}")

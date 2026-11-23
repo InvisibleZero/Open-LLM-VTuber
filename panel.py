@@ -32,7 +32,6 @@ import threading
 import time
 import traceback
 import urllib.error
-import zlib
 import urllib.request
 import wave
 import webbrowser
@@ -67,7 +66,7 @@ MERGED_DIR = os.path.join(AI_ROOT, r"Models\LLM\merged")
 MODEL_META = os.path.join(AI_ROOT, r"Models\LLM\model_meta.json")
 TRAIN_DIR = os.path.join(AI_ROOT, r"Projects\LLM-Train")
 DATASET_CLEAN = os.path.join(AI_ROOT, r"Workspaces\Datasets\clean")
-# 问答库（训练素材）：seeds/<slug>/{meta.json, questions.jsonl, answers/<老师>.jsonl}
+# 训练库（训练素材）：seeds/<slug>/{meta.json, questions.jsonl, answers/<老师>.jsonl}
 SEED_DIR = os.path.join(AI_ROOT, r"Workspaces\Datasets\seeds")
 # 训练中间产物按模型名隔离，别再写死一个目录互相覆盖
 BUILD_DIR = os.path.join(AI_ROOT, r"Workspaces\Datasets\build")
@@ -107,10 +106,6 @@ AUDIO_EXT = (".wav", ".mp3", ".flac", ".m4a", ".ogg")
 DENOISE_AF = "highpass=f=70,afftdn=nr=12:nf=-30:tn=1"
 LOUD_AF = "loudnorm=I=-20:TP=-2:LRA=11"
 CLEAN_AF = DENOISE_AF + "," + LOUD_AF
-# 掐静音必须夹在降噪和响度之间：底噪没降下去，-45dB 阈值会掐不准；
-# 先做响度归一，又会把静音段一起抬上来。
-SILENCE_AF = ("silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,"
-              "areverse,silenceremove=start_periods=1:start_silence=0.05:start_threshold=-45dB,areverse")
 
 OLLAMA_EXE = os.path.join(AI_ROOT, r"Ollama\ollama.exe")
 if not os.path.exists(OLLAMA_EXE):
@@ -324,7 +319,7 @@ def ollama_models():
         return []
 
 
-# 训练产物的命名规范：lora_{训练档案}_{问答库}_{基座tag}，跟 train_lora_go 的 slug 一致。
+# 训练产物的命名规范：lora_{训练档案}_{训练库}_{基座tag}，跟 train_lora_go 的 slug 一致。
 # 前缀对不上的，都是从 registry 下载的原始模型，界面上一律标「原型」。
 # 前缀就是「这是我训的」这个标记：`lora_` 对应控制台的「LoRA 训练」页签，一眼能认。
 TRAINED_PREFIX = ("lora_",)
@@ -1021,6 +1016,7 @@ def persona_list(conf=None):
             "character_name": it.get("character_name") or "",
             "human_name": it.get("human_name") or "",
             "live2d": it.get("live2d") or "",
+            "conf_uid": it.get("conf_uid") or "",
             "active": bool(cur["system_prompt"]) and active,
             # 线上模型名里的档案段说了算：两份存档 system 只差一个换行时，上面那套比对会指错
             "online": bool(onp) and lib_name_key(it.get("name")) == lib_name_key(onp),
@@ -1101,6 +1097,16 @@ def persona_save(body):
     # 有内容就并到末尾 —— 不然那段约束会随着这次保存凭空消失。
     sp = merge_prompt(sp, body.get("style_system"))
 
+    # 会话标识（conf_uid）：决定聊天历史/记忆域，跟角色存档走。可留空（出包时会拦），
+    # 但填了就得合格式；覆盖时没带就留原值，避免只改提示词却把记忆域清掉。
+    conf_uid = body.get("conf_uid")
+    if conf_uid is None:
+        conf_uid = (same or {}).get("conf_uid") or ""
+    conf_uid = (conf_uid or "").strip()
+    if conf_uid and not re.match(r"^[a-z][a-z0-9_-]{2,23}$", conf_uid):
+        return {"ok": False,
+                "msg": "会话标识（conf_uid）只能是 3~24 位小写字母/数字/连字符（它同时是聊天历史目录名）"}
+
     entry = {
         "name": same.get("name") if same else name,
         "system_prompt": sp + "\n",
@@ -1109,6 +1115,7 @@ def persona_save(body):
         "character_name": _field("character_name"),
         "human_name": _field("human_name"),
         "live2d": _field("live2d"),
+        "conf_uid": conf_uid,
         "saved_at": time.strftime("%Y-%m-%d %H:%M"),
         "ts": round(time.time(), 3),
     }
@@ -1566,6 +1573,7 @@ def live_bridge_status():
 
 
 def live_bridge_start():
+    log('live.bridge.start')
     if live_bridge_status()["running"]:
         return {"ok": False, "msg": "弹幕桥已经在跑了"}
     if not port_open(12393):
@@ -1586,6 +1594,7 @@ def live_bridge_start():
 
 
 def live_bridge_stop():
+    log('live.bridge.stop')
     stopped = False
     if live_bridge_running():
         kill_tree(Ctl.bridge_proc.pid)
@@ -1916,13 +1925,13 @@ def corpus_collect():
 
 # ---------------- 训练素材源（三源同构） ----------------
 #
-# 能喂给训练的东西有三种，以前只有「问答库」进得了流水线，「我说的话」只是张统计卡。
+# 能喂给训练的东西有三种，以前只有「训练库」进得了流水线，「我说的话」只是张统计卡。
 # 现在三者同构 —— 一个源 = 一个目录：
 #
 #     <目录>/questions.jsonl        只存问题（id / q / src / at）
 #     <目录>/answers/<老师>.jsonl   答案本（同一个问题可以有好几本，不同老师各写一份）
 #
-#   seeds  问答库    Workspaces\Datasets\seeds\<库>\
+#   seeds  训练库    Workspaces\Datasets\seeds\<库>\
 #   corpus 我说的话  Workspaces\Datasets\corpus\     从直播历史汇总去重后的真人提问
 #   live   直播历史  Workspaces\Datasets\live\       原始台账，一条不落，自己去挑
 #
@@ -1931,11 +1940,16 @@ def corpus_collect():
 # 它是训练页自己的状态，跟线上跑什么无关。
 
 SOURCE_KINDS = ("seeds", "corpus", "live")
-SOURCE_LABEL = {"seeds": "问答库", "corpus": "我说的话", "live": "直播历史"}
+# regression 不是训练源（不参与训练），但和另外三个一样可编辑、可看 ——
+# 它是训练库的 role=regression 子集，复用训练库目录，只按 role 过滤题目。
+SOURCE_EDITABLE = ("seeds", "corpus", "live", "regression")
+SOURCE_LABEL = {"seeds": "训练库", "corpus": "我说的话", "live": "直播历史",
+                "regression": "回归测试库"}
 SOURCE_HINT = {
     "seeds": "人工或 teacher 造的问答对，有答案、质量最高",
     "corpus": "从直播历史汇总去重后的真人提问，还没答案",
     "live": "原始对话台账，一条不落，自己挑哪些能用",
+    "regression": "只存不训的题（role=regression），teacher 答过当黄金基线，装配被门禁跳过",
 }
 LIVE_DIR = os.path.join(AI_ROOT, r"Workspaces\Datasets\live")
 SOURCE_CFG = os.path.join(AI_ROOT, r"Workspaces\Datasets\train_sources.json")
@@ -1958,7 +1972,7 @@ def sources_cfg():
     for k in SOURCE_KINDS:
         it = raw.get(k) or {}
         out[k] = {"on": bool(it.get("on")), "lib": (it.get("lib") or "").strip()}
-    # 头一回打开时给个能用的默认：有库就把问答库勾上，另外两个默认不参与
+    # 头一回打开时给个能用的默认：有库就把训练库勾上，另外两个默认不参与
     if not os.path.isfile(SOURCE_CFG):
         libs = seeds_list()
         out["seeds"]["lib"] = libs[0]["slug"] if libs else ""
@@ -1982,8 +1996,12 @@ def sources_cfg_save(body):
 
 
 def source_dir(kind, lib=""):
-    """某个源的目录。seeds 要指明是哪一本库，另外两个各只有一份。"""
-    if kind == "seeds":
+    """某个源的目录。seeds 要指明是哪一本库，另外两个各只有一份。
+
+    回归测试库（regression）复用训练库目录：回归题物理上就躺在训练库的 questions.jsonl 里，
+    只是 role=regression，所以目录完全一样，靠 source_questions 按 role 过滤。
+    """
+    if kind in ("seeds", "regression"):
         if not SLUG_RE.match(lib or ""):
             return ""
         return os.path.join(SEED_DIR, lib)
@@ -2039,7 +2057,8 @@ def source_questions(kind, lib=""):
                         out.append({"id": _source_row_id(i, q), "q": q,
                                     "at": row.get("ts") or "",
                                     "src": row.get("conf") or "",
-                                    "want": SOURCE_WANT_DEFAULT})
+                                    "want": SOURCE_WANT_DEFAULT,
+                                    "role": "train"})
                 return out
         return []
     out, seen = [], set()
@@ -2048,9 +2067,17 @@ def source_questions(kind, lib=""):
         pid = row.get("id") or _source_row_id(i, q)
         if not q or pid in seen:
             continue
+        role = row.get("role") or "train"
+        # regression 视图只看回归题；seeds 视图只看训练题（缺省即训练）。
+        # 这样「训练库」和「回归测试库」两个 tab 共用一份文件，却各看各的。
+        if kind == "regression" and role != "regression":
+            continue
+        if kind == "seeds" and role == "regression":
+            continue
         seen.add(pid)
         out.append({"id": pid, "q": q, "at": row.get("at") or "",
-                    "src": row.get("src") or "", "want": source_want(row)})
+                    "src": row.get("src") or "", "want": source_want(row),
+                    "role": role})
     return out
 
 
@@ -2160,6 +2187,9 @@ def source_coverage(kind, lib="", book=""):
     命中口径**必须和 answer_assemble.py 逐字一致**：编号对上、问句没被改过、答案非空。
     面板要是宽一点（只看编号），就会出现「界面显示答案齐了 → teacher 不选 →
     流水线第一步发现全是待答 → 直接退出」。这三处（界面 / 入口判定 / 装配）得说同一门话。
+
+    回归测试库（kind=regression）按它自己的题算 —— source_questions 已经按 role 分好类：
+    seeds 只出训练题、regression 只出回归题，所以这份统计天然就是「该源自己的」。
     """
     qs = source_questions(kind, lib)
     if not book:
@@ -2182,15 +2212,18 @@ def source_coverage(kind, lib="", book=""):
 
 
 def source_summary():
-    """三个源各什么状态，塞进 /api/state 给训练页铺卡片。"""
+    """几个源各什么状态，塞进 /api/state 给训练页铺卡片。"""
     cfg = sources_cfg()
     libs = seeds_list()
     out = []
+    seeds_lib = ""
     for kind in SOURCE_KINDS:
         c = cfg[kind]
         lib = c["lib"]
         if kind == "seeds" and not lib and libs:
             lib = libs[0]["slug"]
+        if kind == "seeds":
+            seeds_lib = lib
         d = source_dir(kind, lib)
         books = source_books(kind, lib)
         cov = source_coverage(kind, lib)
@@ -2213,13 +2246,38 @@ def source_summary():
             "book_teacher": book_teacher,
             "books": books,
         })
+    # 回归测试库 = 训练库里 role=regression 的题，复用训练库目录和答案本，
+    # 插在「我说的话」前面。它不是训练源（on 恒 False），只负责看和改回归题。
+    if seeds_lib:
+        d = source_dir("regression", seeds_lib)
+        books = source_books("regression", seeds_lib)
+        cov = source_coverage("regression", seeds_lib)
+        book_teacher = next((b["teacher"] for b in books if b["book"] == cov["book"]), "")
+        reg = {
+            "kind": "regression",
+            "label": SOURCE_LABEL["regression"],
+            "hint": SOURCE_HINT["regression"],
+            "on": False,
+            "lib": seeds_lib,
+            "dir": d,
+            "exists": bool(d and os.path.isdir(d)),
+            "total": cov["total"],
+            "hit": cov["hit"],
+            "todo": cov["todo"],
+            "lack": cov.get("lack", 0),
+            "book": cov["book"],
+            "book_teacher": book_teacher,
+            "books": books,
+        }
+        idx = next((i for i, x in enumerate(out) if x["kind"] == "corpus"), len(out))
+        out.insert(idx, reg)
     return out
 
 
 def source_page(q):
     """编辑器的一页。按源取条目、带上答案、按关键词过滤、分页。"""
     kind = (q.get("kind") or ["seeds"])[0] or "seeds"
-    if kind not in SOURCE_KINDS:
+    if kind not in SOURCE_EDITABLE:
         return {"ok": False, "msg": "没有这个源"}
     lib = (q.get("lib") or [""])[0].strip()
     book = (q.get("book") or [""])[0].strip()
@@ -2302,7 +2360,7 @@ def source_item_save(body):
     这样同一个问题挂几个答案都能单独改删，不用为了加个答案复制一份问题。
     """
     kind = (body.get("kind") or "").strip()
-    if kind not in SOURCE_KINDS:
+    if kind not in SOURCE_EDITABLE:
         return {"ok": False, "msg": "没有这个源"}
     lib = (body.get("lib") or "").strip()
     qp, d = _source_qfile_path(kind, lib)
@@ -2333,7 +2391,10 @@ def source_item_save(body):
         pid = _source_row_id(len(rows), qtext)
         while any((r.get("id") or "") == pid for r in rows):
             pid = hashlib.md5(f"{pid}|{now}".encode("utf-8")).hexdigest()[:12]
-        rows.append({"id": pid, "q": qtext, "src": "manual", "at": now, "want": want})
+        # 在哪个 tab 里加，就归哪个角色：回归测试库里新增的题 role=regression（只存不训）
+        role = "regression" if kind == "regression" else "train"
+        rows.append({"id": pid, "q": qtext, "src": "manual", "at": now,
+                     "want": want, "role": role})
         action = "加"
     _source_write_jsonl(qp, rows)
     log(f"{SOURCE_LABEL[kind]} {action}了 1 个问题（要 {want} 个答案）", SOURCE_TAG)
@@ -2349,7 +2410,7 @@ def source_answer_save(body):
     老行没有就现算（source_answer_aid），不改老文件也能定位到具体哪一条。
     """
     kind = (body.get("kind") or "").strip()
-    if kind not in SOURCE_KINDS:
+    if kind not in SOURCE_EDITABLE:
         return {"ok": False, "msg": "没有这个源"}
     lib = (body.get("lib") or "").strip()
     qp, d = _source_qfile_path(kind, lib)
@@ -2438,7 +2499,7 @@ def source_book_delete(body):
     改名后 `.jsonl` 后缀没了，读答案本的逻辑自然不会再看见它。
     """
     kind = (body.get("kind") or "").strip()
-    if kind not in SOURCE_KINDS:
+    if kind not in SOURCE_EDITABLE:
         return {"ok": False, "msg": "没有这个源"}
     lib = (body.get("lib") or "").strip()
     d = source_dir(kind, lib)
@@ -2463,7 +2524,7 @@ def source_book_delete(body):
 def source_answer_delete(body):
     """删一条答案。问题留着 —— 这是「这条答得不好」，不是「这个问题不要了」。"""
     kind = (body.get("kind") or "").strip()
-    if kind not in SOURCE_KINDS:
+    if kind not in SOURCE_EDITABLE:
         return {"ok": False, "msg": "没有这个源"}
     lib = (body.get("lib") or "").strip()
     qp, d = _source_qfile_path(kind, lib)
@@ -2506,7 +2567,7 @@ def source_answer_delete(body):
 def source_item_delete(body):
     """删条目：问题和答案一起删，不留孤儿行。"""
     kind = (body.get("kind") or "").strip()
-    if kind not in SOURCE_KINDS:
+    if kind not in SOURCE_EDITABLE:
         return {"ok": False, "msg": "没有这个源"}
     lib = (body.get("lib") or "").strip()
     d = source_dir(kind, lib)
@@ -3245,11 +3306,10 @@ def blend_voices(items, preview=False):
 def _blend_dir_migrate():
     """一次性迁移（2026-10-21）：混合音色从 voices 根搬进 voices\\blend\\。
 
-    两件事：
-      1. 根目录的 blend_*.wav 移进子目录（目标已存在就跳过，不覆盖）
-      2. conf 的 index.speaker 若还是 stem（老写法），改写成新位置的绝对路径 ——
-         主服务把 speaker 原样转发给 IndexTTS，stem 只在 voices 根下找，搬进子目录就解析不到
-    只在真有东西要改时写 conf，免得每次启动都备份一遍 conf.yaml。
+    一件事：根目录的 blend_*.wav 移进子目录（目标已存在就跳过，不覆盖）。
+
+    不再顺带改写 conf 的 index.speaker —— 音色是「包内容」，写 conf 的唯一入口
+    是直播间页「上播」，这里不碰。
     """
     os.makedirs(INDEX_BLEND, exist_ok=True)
     moved = []
@@ -3277,16 +3337,6 @@ def _blend_dir_migrate():
     if moved:
         _VOICE_CACHE["sig"] = None
         log(f"混合音色搬进 voices\\blend\\：{len(moved)} 个", "indextts")
-    try:
-        conf = load_conf()
-        cur = str(get_path(conf, CONF_FIELDS["index.speaker"], "") or "")
-        if cur and not os.path.isabs(cur):
-            p = voice_file(cur)
-            if p and os.path.dirname(os.path.abspath(p)) == os.path.abspath(INDEX_BLEND):
-                apply_conf({"index.speaker": os.path.abspath(p)})
-                log(f"conf 的 speaker 改成绝对路径：{os.path.basename(p)}", "indextts")
-    except Exception as e:
-        log(f"speaker 迁移跳过：{e}", "indextts")
 
 
 def wav_duration_bytes(raw):
@@ -3513,22 +3563,13 @@ def task_busy():
     return bool(TASK["proc"] and TASK["proc"].poll() is None)
 
 
-def run_task(name, cmd, cwd):
-    if task_busy():
-        return {"ok": False, "msg": f"已有任务在跑：{TASK['name'] or '（未命名任务）'}"}
-    TASK["name"] = name
-    TASK["proc"] = _spawn(cmd, cwd, name)
-    log(f"===== 开始：{name} =====", name)
-    return {"ok": True, "msg": f"已开始 {name}"}
-
-
 def task_status():
     running = task_busy()
     return {"running": running, "name": TASK["name"] if running else None,
             "step": TASK.get("step") or ""}
 
 
-# ---------------------------------------------------------------- 问答库（训练素材）
+# ---------------------------------------------------------------- 训练库（训练素材）
 
 def _read_json_loose(path, default=None):
     """读任意结构的 json（meta.json / model_dict.json —— 它们没有 items 字段）。
@@ -3608,12 +3649,8 @@ def seeds_list():
     return out
 
 
-def seeds_meta(slug):
-    return _read_json_loose(os.path.join(SEED_DIR, slug, "meta.json"))
-
-
 def seeds_create(body):
-    """新建一本空的问题本（一个问答库目录）。
+    """新建一本空的问题本（一个训练库目录）。
 
     以前这一栏只有「删除这个库」：想从零攒一本问题，只能先有 raw 再跑 pack_library.py。
     建出来的是**空本** —— meta.json（出生信息）+ 空的 questions.jsonl。
@@ -3679,9 +3716,9 @@ def seeds_delete(slug):
         raw_cfg["seeds"] = dict(raw_cfg.get("seeds") or {}, lib=moved)
         os.makedirs(os.path.dirname(SOURCE_CFG), exist_ok=True)
         _write_json(SOURCE_CFG, raw_cfg)
-    log(f"已删除问答库 {slug}" + (f"，当前库换成 {moved}" if moved else ""), "train")
+    log(f"已删除训练库 {slug}" + (f"，当前库换成 {moved}" if moved else ""), "train")
     return {"ok": True,
-            "msg": f"已删除问答库 {slug}" + (f"，当前库已换成 {moved}" if moved else ""),
+            "msg": f"已删除训练库 {slug}" + (f"，当前库已换成 {moved}" if moved else ""),
             "sources": source_summary(), "seeds": seeds_list()}
 
 
@@ -4012,11 +4049,6 @@ DEFAULT_MF_PARAMS = {
 }
 
 
-def _norm_cmp(s):
-    """比较提示词用：抹掉所有空白差异，免得「多一个换行」被当成改了人格。"""
-    return "".join((s or "").split())
-
-
 def _exe_ok(path):
     """绝对路径看文件在不在；相对名（PATH 里的 ollama）看能不能找到。"""
     return os.path.isfile(path) if os.path.isabs(path) else bool(shutil.which(path))
@@ -4025,8 +4057,8 @@ def _exe_ok(path):
 def train_lora_go(cfg):
     """装配 → 清洗 → 训练 → 合并 → 转 GGUF → 量化 → ollama create，一条流水线跑完。
 
-    训练素材按「三个源」挑：问答库 / 我说的话 / 直播历史，勾了谁就只吃谁。
-    只勾问答库、答案又都躺在答案本里时，**teacher 可以不选** ——
+    训练素材按「三个源」挑：训练库 / 我说的话 / 直播历史，勾了谁就只吃谁。
+    只勾训练库、答案又都躺在答案本里时，**teacher 可以不选** ——
     它只在「有条目缺答案」时才上场，以前却无条件必填，等于让人随便选个占位。
     """
     lib = (cfg.get("lib") or "").strip()
@@ -4044,7 +4076,7 @@ def train_lora_go(cfg):
     picked = [k for k in SOURCE_KINDS if want.get(k)]
     if not picked:
         return {"ok": False,
-                "msg": "一个训练素材都没勾 —— 问答库 / 我说的话 / 直播历史至少勾一个"}
+                "msg": "一个训练素材都没勾 —— 训练库 / 我说的话 / 直播历史至少勾一个"}
 
     # 勾了但没东西的源在这里就拦住：拖到装配那步才报错，前面的准备全白做
     plans = []
@@ -4054,11 +4086,13 @@ def train_lora_go(cfg):
         if not d:
             return {"ok": False, "msg": f"勾了「{SOURCE_LABEL[kind]}」但没指明是哪一本库"}
         rows = source_questions(kind, slib)
-        if not rows:
+        train_rows = [r for r in rows if r.get("role") != "regression"]
+        if not train_rows:
             return {"ok": False,
-                    "msg": f"「{SOURCE_LABEL[kind]}」里一条问题都没有 —— "
+                    "msg": f"「{SOURCE_LABEL[kind]}」里没有可训练的问题 —— "
+                           "一条问题都没有，或者全是回归题（回归题只存不训）。"
                            "先去训练页那张卡里导入或整理，或者把它取消勾选"}
-        plans.append({"kind": kind, "lib": slib, "dir": d, "count": len(rows)})
+        plans.append({"kind": kind, "lib": slib, "dir": d, "count": len(train_rows)})
 
     # 基座只能是 hf 目录下、下载完整的那几份。半份权重训到一半才炸，
     # 而那时候 teacher 补答案可能已经跑了几十分钟，所以在这里就拦住。
@@ -4108,6 +4142,8 @@ def train_lora_go(cfg):
         lack_total += p["lack"]
         am = source_answer_map(p["kind"], p["lib"], p["book"])
         for it in source_questions(p["kind"], p["lib"]):
+            if it.get("role") == "regression":
+                continue
             for row in (am.get(it["id"]) or []):
                 if row.get("ph") != ph or row.get("sh") != sh:
                     stale_total += 1
@@ -4167,7 +4203,7 @@ def train_lora_go(cfg):
     pslug = pslug.lower()
     # 四段用 `_` 分隔、段内保留 `-`：lora_init_base-v2_qwen2.5-7b
     # 顺序是「档案 → 素材 → 基座」：档案决定是谁，素材决定喂了什么，基座是最后才关心的细节。
-    # 素材段：勾了问答库就用库名（沿用老名字，历史模型能对上）；没勾就把勾的源串起来。
+    # 素材段：勾了训练库就用库名（沿用老名字，历史模型能对上）；没勾就把勾的源串起来。
     lib_tag = lib if any(p["kind"] == "seeds" for p in plans) else "-".join(picked)
     slug = f"lora_{pslug}_{lib_tag}_{tag}"
     if len(slug) > 64:
@@ -4387,7 +4423,7 @@ def rebuild_model(model_name):
 
 
 def chat_test(prompt, model=None, history=None, record=True, sender=None,
-              prefetched_rag=None):
+              prefetched_rag=None, bundle_id=None):
     """一次问答。system / 消息 / 参数全部走唯一出口 `prompt_turn_build()`。
 
     history = [{"role","content"}]，只放最近几轮 —— 上下文越长越吃 KV cache，
@@ -4395,6 +4431,9 @@ def chat_test(prompt, model=None, history=None, record=True, sender=None,
 
     `prefetched_rag` = 已经检索好的两段文本（记忆 / 世界观）。控制台先检索是为了
     把「检索耗时」单独记进快照；不给就让出口自己检索。
+
+    `bundle_id` = 指定测哪个已出的包。给了就加载这个包，静态块 / 参数全从包里取
+    （不读 conf）；不给则走「当前生效包或读原件」的默认逻辑。
     """
     from prompt_stack.prompt_turn import (prompt_turn_answer_gate, prompt_turn_build,
                                           prompt_turn_snapshot)
@@ -4403,10 +4442,17 @@ def chat_test(prompt, model=None, history=None, record=True, sender=None,
     # 跟当前请求共用一条 trace，快照才和那次路由事件挂得上；不在请求里时才新建。
     trace_id = (panel_events.panel_events_current_trace()
                 or panel_events.panel_events_trace_id())
+    bundle = None
+    if bundle_id:
+        from prompt_stack.prompt_bundle import PromptBundleError, prompt_bundle_load
+        try:
+            bundle = prompt_bundle_load(str(bundle_id))
+        except PromptBundleError as e:
+            raise RuntimeError(f"测包失败：{e}") from e
     built = prompt_turn_build(
         sender=sender or {"ref": "self:operator", "name": "控制台测试"},
         utterance=prompt, history=history, model=model,
-        prefetched_rag=prefetched_rag)
+        prefetched_rag=prefetched_rag, bundle=bundle)
     system = built["system"]
     messages = built["messages"]
     options = {"num_predict": built["params"]["num_predict"],
@@ -4790,6 +4836,7 @@ def chat_say(body):
     if not prompt:
         raise RuntimeError("先说点什么")
     sender = _sender_parse(body.get("sender"), bench=bool(body.get("bench")))
+    bundle_id = str((body.get("bundle_id") or "").strip()) or None
 
     t_start = time.perf_counter()
     # bench=True 是跑测调用：每轮独立、不读写 chat_test_history。
@@ -4812,7 +4859,8 @@ def chat_say(body):
     try:
         j = chat_test(prompt, None, history, record=False, sender=sender,
                       prefetched_rag={"memory": rag["memory"], "world": rag["world"],
-                                      "latency": rag["latency"]})
+                                      "latency": rag["latency"]},
+                      bundle_id=bundle_id)
     except Exception as e:
         # 「问了但模型没答」正是最该复盘的一轮，不能因为抛异常就什么都不留。
         # 拼装结果在异常上带着（chat_test 挂的），否则这一轮看不出当时注入了什么。
@@ -4912,14 +4960,21 @@ def chat_say(body):
         write_turn(clean="", tts_error=out["tts_error"])
         return out
     try:
+        # 测包时音色 / 情感参数从包里取（包是产物，读它才叫「测这个包」）；没指定包才读 conf。
+        synth = {}
+        if bundle_id:
+            from prompt_stack.prompt_bundle import pack_conf_payload, prompt_bundle_load
+            synth = pack_conf_payload(prompt_bundle_load(bundle_id))
+        def _cfg(key, dflt=None):
+            return synth[key] if key in synth else get_path(conf, CONF_FIELDS[key], dflt)
         r = index_synth({
             "text": clean,
-            "speaker": str(get_path(conf, CONF_FIELDS["index.speaker"], "") or ""),
-            "emo_vector": parse_emo_vector(get_path(conf, CONF_FIELDS["index.emo_vector"], "")),
-            "emo_alpha": get_path(conf, CONF_FIELDS["index.emo_alpha"], 1.0) or 1.0,
-            "interval_silence": get_path(conf, CONF_FIELDS["index.interval_silence"], 200) or 200,
-            "max_tokens": get_path(conf, CONF_FIELDS["index.max_tokens"], 120) or 120,
-            "timeout": get_path(conf, CONF_FIELDS["index.timeout"], 300) or 300,
+            "speaker": str(_cfg("index.speaker", "") or ""),
+            "emo_vector": parse_emo_vector(_cfg("index.emo_vector", "")),
+            "emo_alpha": _cfg("index.emo_alpha", 1.0) or 1.0,
+            "interval_silence": _cfg("index.interval_silence", 200) or 200,
+            "max_tokens": _cfg("index.max_tokens", 120) or 120,
+            "timeout": _cfg("index.timeout", 300) or 300,
         })
         out.update({"audio": r["audio"], "duration": r["duration"],
                     "voice": r["voice"], "tts_elapsed": r["elapsed"],
@@ -5069,6 +5124,265 @@ def prompt_bundle_activate_view(body):
         return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
     log(f"上线包 {bid}（下一轮生效，不重启主服务）", "live")
     return {"ok": True, **r}
+
+
+# ---------------------------------------------------------------- 线上 Pack（三期）
+
+def pack_view(_body=None):
+    """线上 Pack 列表：谁能上播、现在播的是谁、原件漂没漂。**只读**。"""
+    from prompt_stack.prompt_bundle import (prompt_bundle_active, prompt_bundle_drift,
+                                            prompt_bundle_list, prompt_bundle_state)
+    from prompt_stack.prompt_turn import prompt_conf_read
+    active = prompt_bundle_active()
+    _live = prompt_conf_read().get("temperature")
+    live_temp = float(_live) if _live is not None else None
+    items = prompt_bundle_list()
+    # 老包是「照存档 0.75 冻的」，跟线上的 0.3 对不上。列表里必须当场标出来：
+    # 点开播就是把 0.75 写回 conf，而这个差值平时看谁都正常。
+    for it in items:
+        pt = ((it.get("params") or {}).get("temperature"))
+        it["temperature_off"] = bool(
+            live_temp is not None and pt is not None
+            and abs(float(pt) - live_temp) > 1e-9)
+    return {"ok": True,
+            "items": items,
+            "temperature_now": live_temp,
+            "on_air": prompt_bundle_state().get("active") or "",
+            "active": ({"bundle_id": active["bundle_id"],
+                        "fingerprint": active["fingerprint"],
+                        "passed_at": ((active.get("regression") or {}).get("passed_at")),
+                        "conf_uid": (active.get("deploy") or {}).get("conf_uid")}
+                       if active else None),
+            "drift": prompt_bundle_drift(),
+            # 出包表单的候选：全部来自各自的**权威来源**，只在这一刻读一次。
+            # 音色只给 blend 里的成品 —— 出包接口只收这一种，候选里混进原件（上传素材）
+            # 会让下拉默认选中一个必定被拒的项，看起来像"出包按钮坏了"。
+            "personas": [x.get("name") for x in persona_lib()["items"]],
+            # 模型只给训练产物（lora_ 前缀）。原型（deepseek-r1:32b 等从 registry 拉的）
+            # 不进下拉 —— 用户只管自己训出来的模型，基座/第三方模型不参与上播。
+            # 仍带体积：下拉里要能当场看出「这个跟 TTS 抢不抢显存」。
+            "models": [model_vram_info(x) for x in live_profile_models()
+                       if not is_proto(x)],
+            "vram": {"total_gb": VRAM_TOTAL_GB, "tts_reserve_gb": TTS_RESERVE_GB},
+            "voices": [{"name": v.get("name"), "path": v.get("path")}
+                       for v in list_voices()
+                       if os.path.dirname(os.path.abspath(v.get("path") or "")) == INDEX_BLEND]}
+
+
+def pack_build_view(body):
+    """出 Pack：角色存档（正文/名字/形象/会话标识/温度/长度）+ 模型 + 音色 → 包（未验）。
+
+    温度、回答长度、会话标识都跟角色存档走，出包表单不再手填这三样 ——
+    用户只选「角色存档 / 模型 / 音色」三样。
+    """
+    from prompt_stack.prompt_bundle import prompt_bundle_build
+    from prompt_stack.prompt_compose import prompt_short_hash
+
+    body = body if isinstance(body, dict) else {}
+
+    try:
+        persona = persona_for_bundle(body.get("persona"))
+    except ValueError as e:
+        return {"ok": False, "msg": str(e)}
+
+    # 会话标识跟角色存档走：conf_uid 是存档字段，决定聊天历史/记忆域。
+    pid = str(persona.get("conf_uid") or "").strip()
+    if not re.match(r"^[a-z][a-z0-9_-]{2,23}$", pid):
+        return {"ok": False,
+                "msg": f"角色存档「{persona['name']}」没配会话标识（conf_uid）——"
+                       f"去「角色基本信息」页填一个（3~24 位小写字母/数字/连字符）再出包"}
+
+    voice_ref = str(body.get("voice") or "").strip()
+    speaker = voice_file(voice_ref) if voice_ref else ""
+    if not speaker:
+        return {"ok": False, "msg": f"音色池里没有「{voice_ref or '（空）'}」"}
+    # 只有 blend 里的混合音色能上播：原件（上传素材）是给拼音色用的，不是成品。
+    # 以前是因为 conf 只能指 blend；现在音色会被复制进包，但这条业务规则不变。
+    if os.path.dirname(os.path.abspath(speaker)) != os.path.abspath(INDEX_BLEND):
+        return {"ok": False, "msg": "只有 voices\\blend\\ 里的混合音色能进 Pack（原件是素材，不是成品）"}
+
+    model = str(body.get("model") or "").strip()
+    # 服务端也拦一道：只能上播自己训的模型（lora_ 前缀）。前端下拉已经过滤，
+    # 但绕过前端直接 POST 也得挡住 —— 原型（deepseek-r1:32b 等）不参与上播。
+    if is_proto(model):
+        return {"ok": False,
+                "msg": f"只能上播自己训练出来的模型（lora_ 前缀），「{model}」是原型，不在可选范围"}
+    digests = model_layer_digests(model)
+    if not digests.get("weight"):
+        return {"ok": False, "msg": f"读不到模型「{model}」的清单，记不了权重指纹"}
+
+    t = (persona.get("text") or "")
+    # 温度 / 回答长度：跟角色存档走，出包不再手填。存档的采样参数是唯一真源，
+    # conf 的 llm.temperature 只是上播时从包同步过去的影子值（见 pack_conf_payload）。
+    _params = persona.get("params") or {}
+    temp_used = _params.get("temperature")
+    if temp_used is None:
+        return {"ok": False,
+                "msg": "角色存档没配温度（temperature）——去「角色基本信息 → 采样参数」补上再出包"}
+    try:
+        temp_used = float(temp_used)
+    except (TypeError, ValueError):
+        return {"ok": False, "msg": f"角色存档的温度不是数字：{temp_used}"}
+    if not (0.0 <= temp_used <= 2.0):
+        return {"ok": False, "msg": f"温度要在 0~2 之间，存档里是 {temp_used}"}
+
+    from prompt_stack.prompt_turn import NUM_PREDICT
+    np_used = _params.get("num_predict")
+    if np_used is None:
+        np_used = NUM_PREDICT
+    try:
+        np_used = int(float(np_used))
+    except (TypeError, ValueError):
+        return {"ok": False, "msg": f"角色存档的回答长度不是数字：{np_used}"}
+    if not (16 <= np_used <= 512):
+        return {"ok": False, "msg": f"回答长度要在 16~512 token 之间，存档里是 {np_used}"}
+
+    bundle = prompt_bundle_build(
+        note=str(body.get("note") or "").strip(),
+        persona_text=t, persona_from=persona["name"],
+        model=model,
+        temperature=temp_used,
+        num_predict=np_used,
+        deploy={"conf_uid": pid,
+                "character_name": (persona.get("character_name") or ""),
+                "human_name": (persona.get("human_name") or ""),
+                "live2d": (persona.get("live2d") or ""),
+                "voice_speaker": speaker,
+                "model_digest": digests["weight"]},
+    )
+    vram = model_vram_info(model)
+    log(f"出 Pack {bundle['bundle_id']}：人设 {persona['name']} / 模型 {model} / "
+        f"温度 {bundle['params']['temperature']} / 长度 {bundle['params']['num_predict']} / "
+        f"音色 {os.path.basename(speaker)} / 会话 {pid}（未验，不能上播）", "live")
+    if vram.get("fits") is False:
+        log(f"出 Pack 显存提醒：{model} {vram['note']}（允许出包，开播大概率 OOM）", "live")
+    return {"ok": True, "pack_id": bundle["bundle_id"],
+            "fingerprint": bundle["fingerprint"],
+            "persona_hash": prompt_short_hash(t),
+            "temperature": bundle["params"]["temperature"],
+            "num_predict": bundle["params"]["num_predict"],
+            "vram": vram,
+            "next": f"python scripts/prompt_bundle_regression.py --bundle {bundle['bundle_id']}"}
+
+
+def pack_go_on_air(body):
+    """上播：**唯一输入是 Pack**。不读角色存档、不读音色池、不读 conf 当来源。"""
+    log('live.pack.on_air')
+    from prompt_stack.prompt_bundle import (PromptBundleError, pack_conf_payload,
+                                            prompt_bundle_activate, prompt_bundle_load,
+                                            prompt_bundle_state)
+
+    body = body if isinstance(body, dict) else {}
+    pid = str(body.get("id") or "").strip()
+    try:
+        pack = prompt_bundle_load(pid)
+    except PromptBundleError as e:
+        return {"ok": False, "msg": f"包用不了：{e}"}
+
+    reg = pack.get("regression") or {}
+    if not reg.get("passed"):
+        return {"ok": False, "msg": f"包 {pid} 没通过回归门槛，不能上播"}
+    if reg.get("fingerprint") and reg["fingerprint"] != pack["fingerprint"]:
+        return {"ok": False, "msg": "包内容与通行证不符（指纹不同），不能上播"}
+
+    model = (pack.get("params") or {}).get("model") or ""
+    want_digest = (pack.get("deploy") or {}).get("model_digest") or ""
+    digests = model_layer_digests(model)
+    if not digests.get("weight"):
+        return {"ok": False, "msg": f"包 {pid} 要的模型「{model}」不在了（被删或改了名）"}
+    if want_digest and digests["weight"] != want_digest:
+        return {"ok": False,
+                "msg": f"包 {pid} 出包之后「{model}」的权重被换过（同名重训？），"
+                       f"得重新出包并跑门槛"}
+
+    payload = pack_conf_payload(pack)
+    if not (payload.get("character.conf_uid") or "").strip():
+        return {"ok": False, "msg": "包里没有会话标识（conf_uid），不能上播"}
+
+    prev = prompt_bundle_state().get("active") or ""
+    try:
+        prompt_bundle_activate(pid)
+    except Exception as e:                        # noqa: BLE001
+        return {"ok": False, "msg": f"切换生效包失败，线上没变：{e}"}
+    try:
+        n = apply_conf(payload)
+    except Exception as e:                        # noqa: BLE001
+        if prev:
+            try:
+                prompt_bundle_activate(prev)
+            except Exception:
+                pass
+        return {"ok": False, "msg": f"写配置失败，线上没变：{e}"}
+
+    was_running = port_open(12393)
+    if was_running:
+        stop_server()
+        start_server()
+    log(f"上播 Pack {pid}：写 conf {n} 项，会话 {payload['character.conf_uid']}，"
+        f"主服务{'已重启' if was_running else '本来没在跑'}", "live")
+    return {"ok": True, "msg": f"已上播 {pid}（写 conf {n} 项）"
+                               + ("，主服务已重启" if was_running else ""),
+            "pack_id": pid, "conf_keys": n}
+
+
+def pack_off_air(_body=None):
+    """下线：停主服务，生效包和配置都不动。"""
+    from prompt_stack.prompt_bundle import prompt_bundle_state
+    pid = prompt_bundle_state().get("active") or ""
+    if not pid:
+        return {"ok": False, "msg": "现在没有生效的 Pack"}
+    was_running = port_open(12393)
+    if was_running:
+        stop_server()
+    log(f"下线 Pack {pid}：主服务{'已停止' if was_running else '本来没在跑'}，配置未改", "live")
+    return {"ok": True, "msg": f"{pid} 已下线（配置没动，生效包还指着它）"}
+
+
+def broadcast_start(body):
+    """开播 = 上播 + 起弹幕桥。面板上唯一会「放观众进来」的动作。
+
+    这里的严格度全在 `pack_go_on_air()` 里（通行证/包指纹/音色指纹/模型权重），
+    本函数只负责编排与**分阶段报错**：配置写没写、服务起没起、桥起没起是三件事，
+    混成一句「开播失败」会让人不知道该修哪。
+    """
+    log('live.on_air.start')
+    from prompt_stack.prompt_bundle import prompt_bundle_state
+
+    body = body if isinstance(body, dict) else {}
+    pid = str(body.get("id") or prompt_bundle_state().get("active") or "").strip()
+    if not pid:
+        return {"ok": False, "stage": "pack",
+                "msg": "还没有生效的 Pack：先出包、跑门槛，再开播"}
+
+    on_air = pack_go_on_air({"id": pid})
+    if not on_air.get("ok"):
+        return {"ok": False, "stage": "pack",
+                "msg": "没能开播：" + (on_air.get("msg") or "")}
+
+    if not port_open(12393):
+        sv = start_server()
+        if not sv.get("ok"):
+            return {"ok": False, "stage": "server",
+                    "msg": f"配置已上播（{pid}），但主服务没起来：{sv.get('msg')}"}
+
+    br = live_bridge_start()
+    if not br.get("ok"):
+        return {"ok": False, "stage": "bridge",
+                "msg": f"配置已上播（{pid}），主服务在跑，但桥没起来：{br.get('msg')}"}
+
+    log(f"开播 {pid}：配置已写、主服务在跑、桥已启动", "live")
+    return {"ok": True, "pack_id": pid,
+            "msg": f"已开播：{pid}（配置已写、主服务在跑、桥已启动）"}
+
+
+def broadcast_stop(_body=None):
+    """停播 = 只停弹幕桥。主服务、配置、生效包都不动。"""
+    log('live.on_air.stop')
+    r = live_bridge_stop()
+    if not r.get("ok"):
+        return {"ok": False, "stage": "bridge", "msg": r.get("msg") or "桥没在运行"}
+    log("停播：只停桥，主服务与配置未动", "live")
+    return {"ok": True, "msg": "已停播（只停了弹幕桥；主服务和配置都没动）"}
 
 
 # ---------------------------------------------------------------- HTTP 服务
@@ -5248,7 +5562,7 @@ def state_all():
         },
         "index": index_status(),
         "corpus": corpus_status(),
-        "sources": source_summary(),     # 训练素材三源（问答库 / 我说的话 / 直播历史）
+        "sources": source_summary(),     # 训练素材三源（训练库 / 我说的话 / 直播历史）
         "source_kinds": [{"kind": k, "label": SOURCE_LABEL[k], "hint": SOURCE_HINT[k]}
                          for k in SOURCE_KINDS],
         "emo_names": EMO_NAMES,
@@ -5271,11 +5585,6 @@ def selftest_all():
         out["bridge_parse"] = True
     except Exception as e:
         out["bridge_parse"] = str(e)
-    try:
-        apply_conf({})
-        out["conf_write"] = True
-    except Exception as e:
-        out["conf_write"] = str(e)
     out["ollama"] = port_open(11434)
     out["server"] = port_open(12393)
     return out
@@ -5394,6 +5703,47 @@ MODEL_LAYER_KINDS = {
     "system": "system",
 }
 
+# 权重 blob 都在同一个目录，跟清单目录是兄弟关系（原实现按 dirname(清单) 找，差了三层）。
+OLLAMA_BLOB_DIRS = (
+    os.path.join(AI_ROOT, r"Models\LLM\blobs"),
+    os.path.expanduser(r"~\.ollama\models\blobs"),
+)
+
+# 显存算术（24.5G 卡实测）：IndexTTS-2 常驻约 13G，剩下才归模型。
+# 只用来**提示**，不拦出包 —— 单独跑一局、先不出声这些场景本来就允许。
+VRAM_TOTAL_GB = 24.5
+TTS_RESERVE_GB = 13.0
+
+
+def model_weight_bytes(name):
+    """模型权重那一层的字节数；读不到返回 0（不是错误，只说明算不出体积）。"""
+    digest = (model_layer_digests(name) or {}).get("weight") or ""
+    if not digest:
+        return 0
+    fn = digest.replace(":", "-")
+    for d in OLLAMA_BLOB_DIRS:
+        p = os.path.join(d, fn)
+        if os.path.isfile(p):
+            try:
+                return os.path.getsize(p)
+            except OSError:
+                return 0
+    return 0
+
+
+def model_vram_info(name):
+    """这个模型跟 IndexTTS 能不能共存。`fits=False` 只表示「一起跑大概率 OOM」。"""
+    gb = model_weight_bytes(name) / 1e9
+    if not gb:
+        return {"name": name, "weight_gb": None, "fits": None,
+                "note": "读不到权重体积，无法判断显存"}
+    need = gb + TTS_RESERVE_GB
+    fits = need <= VRAM_TOTAL_GB
+    return {"name": name, "weight_gb": round(gb, 1), "fits": fits,
+            "note": (f"权重 {gb:.1f}G + TTS 常驻 {TTS_RESERVE_GB:.0f}G = {need:.1f}G，"
+                     f"卡上 {VRAM_TOTAL_GB}G" + ("，装得下" if fits else "，装不下"))
+                    }
+
 
 def model_layer_digests(name):
     """读 Ollama 清单，返回各层的 sha256；读不到返回 {}。
@@ -5432,25 +5782,55 @@ def model_layer_digests(name):
 
 
 def live_profile_persona_snapshot(name):
-    """角色存档 → 快照。
+    """角色存档 → 快照。**只取「谁」，不取「怎么说话」**。
 
-    存正文，不存「指向哪份存档」：存档是可以随便改的，存指针等于没隔离 ——
-    改一次角色存档，所有引用它的档案跟着变，那还不如不做这一层。
+    人设正文的唯一权威是提示词包（`prompt_bundle.static.persona`）。
+    以前这里存了整段正文，于是同一条链上出现四份副本（角色存档 → 直播档案 → conf → 包），
+    改哪份都可能不生效。现在这里只留展示与写 conf 需要的三个字段：
+    角色名、称呼、形象 —— 再加上 temperature 这类采样参数。
     """
     _data, it = _persona_find(name)
     if not it:
         raise ValueError(f"角色存档里没有「{name}」")
-    system = (it.get("system_prompt") or "").strip()
-    # 老存档可能还留着 style_system（v8 之前的两段式），拼回一整段再存
-    style = (it.get("style_system") or "").strip()
     return {
         "from": it.get("name") or "",
-        "prompt": join_persona(system, style) if style else system,
         "character_name": it.get("character_name") or "",
         "human_name": it.get("human_name") or "",
         "live2d": it.get("live2d") or "",
         "params": _num_params(it.get("params") or {}),
     }
+
+
+def persona_for_bundle(preferred=""):
+    """出包时要冻的那份人设：优先用上播档案引用的角色存档，其次唯一那份。
+
+    返回 {"name", "text"}；取不到就抛 ValueError —— 出包没人设等于冻了个空身份。
+    """
+    name = (preferred or "").strip()
+    if not name:
+        pid = live_profile_onair()
+        it = next((x for x in live_profile_lib()["items"] if (x.get("id") or "") == pid), None)
+        name = ((it or {}).get("persona") or {}).get("from") or ""
+    lib = persona_lib()["items"]
+    if not name:
+        if len(lib) == 1:
+            name = lib[0].get("name") or ""
+        else:
+            raise ValueError("不知道该用哪份角色存档出包：先建一份直播档案，或在参数里指定 persona")
+    _data, rec = _persona_find(name)
+    if not rec:
+        raise ValueError(f"角色存档里没有「{name}」")
+    system = (rec.get("system_prompt") or "").strip()
+    style = (rec.get("style_system") or "").strip()
+    text = join_persona(system, style) if style else system
+    if not text:
+        raise ValueError(f"角色存档「{name}」的正文是空的")
+    return {"name": name, "text": text,
+            "character_name": rec.get("character_name") or "",
+            "human_name": rec.get("human_name") or "",
+            "live2d": rec.get("live2d") or "",
+            "conf_uid": rec.get("conf_uid") or "",
+            "params": _num_params(rec.get("params") or {})}
 
 
 def live_profile_voice_snapshot(ref):
@@ -5564,6 +5944,9 @@ def live_profile_list():
             "persona": it.get("persona") or {},
             "voice": it.get("voice") or {},
             "model": it.get("model") or {},
+            # 这份档案上线时用哪个提示词包。旧档案没有这一栏（建包之前建的），
+            # 界面上要能看出「它没绑包，不能上播」，而不是等到点按钮才报错。
+            "prompt_bundle": it.get("prompt_bundle") or None,
             "status": status,
             "on_air": pid == onair,
         })
@@ -5583,6 +5966,61 @@ def live_profile_check_id(pid, lib):
     return ""
 
 
+def live_profile_bundle_snapshot():
+    """当前**已验**的提示词包 → 存档里那一栏。
+
+    没通过回归的包不绑：绑了也上不了播，只会让人以为绑好了。
+    只存 id + 指纹 + 两个层的哈希，不存正文 —— 正文在包里，存一份就是两份权威。
+    """
+    from prompt_stack.prompt_bundle import prompt_bundle_active
+    from prompt_stack.prompt_compose import prompt_short_hash
+
+    b = prompt_bundle_active()
+    if not b or not (b.get("regression") or {}).get("passed"):
+        return None
+    return {"bundle_id": b["bundle_id"],
+            "fingerprint": b["fingerprint"],
+            "persona_from": (b.get("static") or {}).get("persona_from") or "",
+            "persona_hash": prompt_short_hash(b["static"]["persona"]),
+            "constraints_hash": prompt_short_hash(b["static"]["constraints"]),
+            "passed_at": (b.get("regression") or {}).get("passed_at") or "",
+            "model": (b.get("params") or {}).get("model") or ""}
+
+
+def live_profile_bundle_check(it):
+    """上播前核对：档案绑的包能不能用、跟档案的模型对不对得上。
+
+    返回 (bundle, error, warnings)。有 error 就不许上播 —— 这一条挡的是
+    「测的那一份」和「播的那一份」不是同一个东西，而这正是出包分发存在的理由。
+    """
+    from prompt_stack.prompt_bundle import PromptBundleError, prompt_bundle_load
+    from prompt_stack.prompt_compose import prompt_short_hash
+
+    bound = it.get("prompt_bundle") or {}
+    bid = (bound.get("bundle_id") or "").strip()
+    if not bid:
+        return None, ("这份档案没绑提示词包（建包之前建的）。"
+                      "先在日志页出包并跑门槛，再复制一份档案重新绑定"), []
+    try:
+        bundle = prompt_bundle_load(bid)
+    except PromptBundleError as e:
+        return None, f"档案绑的包用不了：{e}", []
+    if not (bundle.get("regression") or {}).get("passed"):
+        return None, f"包 {bid} 没通过回归门槛，不能上播", []
+    if bound.get("fingerprint") and bound["fingerprint"] != bundle["fingerprint"]:
+        return None, "档案绑的包内容变了（指纹对不上）——包不可变，请重出包再重新绑定", []
+
+    model = ((it.get("model") or {}).get("name") or "").strip()
+    tested_with = ((bundle.get("params") or {}).get("model") or "").strip()
+    if tested_with and model and tested_with != model:
+        return None, (f"包是用「{tested_with}」验的，这份档案用「{model}」——"
+                      f"测的和播的不是一个模型，不能上播。"
+                      f"要么把档案模型改成 {tested_with}，要么用 {model} 重新出包并回归"), []
+
+    warnings = []
+    return bundle, None, warnings
+
+
 def live_profile_build(pid, label, note, persona, model, voice):
     """按四个选择生成一份快照记录。这里是唯一会拼记录的地方。"""
     return {
@@ -5593,6 +6031,8 @@ def live_profile_build(pid, label, note, persona, model, voice):
         "persona": live_profile_persona_snapshot(persona),
         "voice": live_profile_voice_snapshot(voice),
         "model": live_profile_model_snapshot(model),
+        # 绑当前已验的包（没有就不绑，上播时会明确拒绝，而不是偷偷用别的包）
+        "prompt_bundle": live_profile_bundle_snapshot(),
         "forked_from": "",
     }
 
@@ -5690,9 +6130,10 @@ def live_profile_delete(body):
                    + "。要彻底删除得自己去归档目录"}
 
 
-def live_profile_payload(it):
+def live_profile_payload(it, bundle):
     """把一份快照翻成「要写进 conf 的整组键值」。不落盘，先算完 —— 有拦截就一条都别写。
 
+    人设正文从**包**里取（线上真正在用的那份），档案只提供角色名/称呼/形象。
     返回 (payload, warnings)。warnings 是「放行但要说一句」的事，拦截直接抛 ValueError。
     """
     warnings = []
@@ -5715,9 +6156,14 @@ def live_profile_payload(it):
         raise ValueError("档案里的音色不在 voices\\blend\\ 里，线上播不出来")
 
     persona = it.get("persona") or {}
-    prompt = (persona.get("prompt") or "").strip()
-    if not prompt:
-        raise ValueError("档案里的人设正文是空的")
+    # 正文从包里来：conf 的 persona_prompt 现在只服务裸跑/训练/测试，
+    # 这里写它只为让 conf 自洽，线上每轮 system 由包拼。
+    prompt = (bundle.get("static") or {}).get("persona") or ""
+    if not prompt.strip():
+        raise ValueError("包里的身份层是空的 —— 这个包不能上播")
+    if (bundle.get("static") or {}).get("persona_from"):
+        warnings.append(f"线上身份来自包（{bundle['static']['persona_from']}），"
+                        f"不是档案里的那份")
 
     payload = {
         # 会话标识一起换：chat_history 按它分目录，换了档案就是换了一个记忆域
@@ -5740,39 +6186,14 @@ def live_profile_payload(it):
 
 
 def live_profile_go_on_air(body):
-    """上播：把这份快照整组写进 conf，主服务在跑就先停再起。
+    """【已退役 2026-11-12】直播档案不再是上播入口。
 
-    这是 2026-11-02 之后**唯一**能改「线上是谁」的入口。概览那两个直写按钮已经降级。
+    上播现在只认「线上 Pack」：`pack_go_on_air()`。留着这条路等于又开一个
+    写 conf 的入口，Pack 就封不住人。这里只回一句话指路，不做任何写操作。
     """
-    body = body if isinstance(body, dict) else {}
-    pid = str(body.get("id") or "").strip()
-    it = next((x for x in live_profile_lib()["items"] if (x.get("id") or "") == pid), None)
-    if not it:
-        return {"ok": False, "msg": "没有这份档案"}
-    if pid == live_profile_onair():
-        return {"ok": False, "msg": "这份已经在播了"}
-    try:
-        payload, warnings = live_profile_payload(it)
-    except ValueError as e:
-        return {"ok": False, "msg": str(e)}
-
-    # 先写配置再重启：写失败时线上还是旧状态，不会出现「服务停了、配置还没换」的坑
-    try:
-        n = apply_conf(payload)
-    except Exception as e:            # noqa: BLE001
-        return {"ok": False, "msg": f"写配置失败，线上没变：{e}"}
-
-    was_running = port_open(12393)
-    if was_running:
-        stop_server()
-        start_server()
-    live_profile_set_state(pid)
-    log(f"上播 {pid}：写 conf {n} 项，主服务{'已重启' if was_running else '本来没在跑'}", "live")
-    msg = f"已上播「{it.get('label') or pid}」，conf 写了 {n} 项"
-    msg += "，主服务已重启" if was_running else "（主服务没在跑，下次启动即按这份档案）"
-    if warnings:
-        msg += "。注意：" + "；".join(warnings)
-    return {"ok": True, "msg": msg, "warnings": warnings}
+    return {"ok": False,
+            "msg": "直播档案已退役：上播请去「直播间 → 线上 Pack」，选一个通过门槛的 Pack 点「上播」。"
+                   "（这份入口不再写 conf，留着为了给旧页面一句能看懂的提示）"}
 
 
 def live_profile_off_air(_body=None):
@@ -5814,13 +6235,45 @@ def live_profile_models():
     return sorted(out)
 
 
+def live_profile_bind_bundle(body):
+    """把**当前验过的包**绑到某份档案上（旧档案迁移用）。
+
+    为什么要有这一步：出包分发是后加的，之前的档案里没有 `prompt_bundle`；
+    没有它上播会被拒（正确，但会让人卡住）。这里给一条明确的迁移路径，
+    而不是让上播「找不到包就随便用一个」。
+    """
+    body = body if isinstance(body, dict) else {}
+    pid = str(body.get("id") or "").strip()
+    lib = live_profile_lib()
+    it = next((x for x in lib["items"] if (x.get("id") or "") == pid), None)
+    if not it:
+        return {"ok": False, "msg": f"没有「{pid}」这份档案"}
+    snap = live_profile_bundle_snapshot()
+    if not snap:
+        return {"ok": False, "msg": "现在没有验过的提示词包 —— 先出包并跑门槛，再来绑"}
+    model = ((it.get("model") or {}).get("name") or "").strip()
+    if snap.get("model") and model and snap["model"] != model:
+        return {"ok": False,
+                "msg": f"包是用「{snap['model']}」验的，这份档案用「{model}」，绑了也上不了播。"
+                       f"要么换模型，要么用这个模型重出包"}
+    it["prompt_bundle"] = snap
+    live_profile_write(lib)
+    log(f"档案 {pid} 绑提示词包 {snap['bundle_id']}（指纹 {snap['fingerprint']}）", "live")
+    return {"ok": True,
+            "msg": f"已绑 {snap['bundle_id']}（身份层指纹 {snap['persona_hash']}）"}
+
+
 def live_profile_view(_body=None):
+    from prompt_stack.prompt_bundle import prompt_bundle_list, prompt_bundle_state
     return {"ok": True,
             "items": live_profile_list(),
             "on_air": live_profile_onair(),
             "models": live_profile_models(),
             "archive_dir": LIVE_PROFILE_ARCHIVE,
-            "chat_dir": CHAT_HISTORY}
+            "chat_dir": CHAT_HISTORY,
+            # 界面上要说清：这几张包是「可绑的候选」，不是「当前一定在用」
+            "bundles": prompt_bundle_list(),
+            "active_bundle": prompt_bundle_state().get("active") or ""}
 
 
 # ---- GET 侧
@@ -5896,6 +6349,11 @@ POST_ROUTES = {
     # 直播档案（第三层存档）：新建 / 复制 / 删除。**没有修改接口**，这是设计，不是漏了
     "/api/live/profile/create": live_profile_create,
     "/api/live/profile/fork": live_profile_fork,
+    "/api/live/profile/bind": live_profile_bind_bundle,
+    # 线上 Pack：出包 / 上播 / 下线。上播只读 Pack，不碰档案。
+    "/api/live/pack/build": pack_build_view,
+    "/api/live/pack/onair": pack_go_on_air,
+    "/api/live/pack/offair": _noarg(pack_off_air),
     "/api/live/profile/delete": live_profile_delete,
     # 上播是全系统唯一能改「线上是谁」的入口（模型 + 人设 + 音色 + 会话标识一起写）
     "/api/live/profile/onair": live_profile_go_on_air,
@@ -5903,6 +6361,9 @@ POST_ROUTES = {
 
     # 弹幕桥
     "/api/bridge": save_bridge_conf,
+    # 开播 / 停播：面板上唯一放观众进来的入口（旧桥开关保留为进程自检）
+    "/api/broadcast/start": broadcast_start,
+    "/api/broadcast/stop": _noarg(broadcast_stop),
     "/api/bridge/start": _noarg(live_bridge_start),
     "/api/bridge/stop": _noarg(live_bridge_stop),
 
@@ -5937,11 +6398,11 @@ POST_ROUTES = {
     # 语音存档：每个音色自带的情感参数（只写 _voice_store.json，不碰 conf）
     "/api/index/voice/emo": set_voice_emo,
 
-    # 训练问答库（seeds）
+    # 训练训练库（seeds）
     "/api/seed/create": seeds_create,
     "/api/seed/delete": lambda b: seeds_delete((b.get("slug") or "").strip()),
 
-    # 训练素材三源（问答库 / 我说的话 / 直播历史）—— 开关、增删改
+    # 训练素材三源（训练库 / 我说的话 / 直播历史）—— 开关、增删改
     "/api/source/toggle": sources_cfg_save,
     "/api/source/import": lambda b: source_import_live(),
     "/api/source/save": source_item_save,
@@ -5985,6 +6446,8 @@ GET_ROUTES = {
     "/api/prompt/layers": _noarg(prompt_layers_view),
     "/api/prompt/program": _noarg(prompt_program_view),
     "/api/prompt/bundle": _noarg(prompt_bundle_view),
+    # 线上 Pack：列表只读
+    "/api/live/pack": _noarg(pack_view),
     "/api/mem/list": mem_list,
     "/api/index/status": _noarg(index_status),
     "/api/chat/log": _noarg(chat_log_get),

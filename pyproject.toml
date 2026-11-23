@@ -60,9 +60,36 @@ open-llm-vtuber = { path = ".", editable = true }
 cudnn = ">=8.0,<9"
 cudatoolkit = ">=11.0,<12"
 
+[tool.importlinter]
+# 依赖边界契约（lint-imports 读这里）。只写**真实存在且必须守住**的方向，
+# 不写「希望以后是」的规则 —— 契约红了必须能指出是谁越界。
+root_packages = ["prompt_stack", "rag", "prompts", "upgrade_codes"]
+# panel 不在 root_packages 里（它是项目根的脚本，不是包），禁用它算「外部模块」，
+# import-linter 要求显式打开这个开关才会检查对它的引用。
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "提示词层与检索层都不许依赖面板（面板是 UI/编排，不属于任何一层）"
+type = "forbidden"
+source_modules = ["prompt_stack", "rag"]
+# panel 是模块（不是包），panel_events 同理；两个都要禁，否则从 panel_events 绕过去就漏了
+forbidden_modules = ["panel", "panel_events"]
+
+[[tool.importlinter.contracts]]
+name = "检索层不许反向依赖提示词层（方向只能是 prompt_stack → rag）"
+type = "forbidden"
+source_modules = ["rag"]
+forbidden_modules = ["prompt_stack"]
+
 [tool.ruff]
 target-version = "py310"
 
 [tool.ruff.lint]
 # Ignore E402 (module level import not at top of file) for the run_bilibili_live.py script
 per-file-ignores = { "scripts/run_bilibili_live.py" = ["E402"] }
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-json-report>=1.5.0",
+]

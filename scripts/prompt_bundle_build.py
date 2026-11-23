@@ -30,10 +30,22 @@ from prompt_stack.prompt_bundle import (                     # noqa: E402
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--note", default="", help="这次改了什么，给未来的自己看")
+    ap.add_argument("--persona", default="", help="用哪份角色存档出包（默认：上播档案引用的那份）")
     args = ap.parse_args()
 
+    # 人设从**角色存档**读，不读 conf：走 conf 会冻进上播那一刻的旧正文。
+    from panel import persona_for_bundle
+    try:
+        persona = persona_for_bundle(args.persona)
+    except ValueError as e:
+        print(f"出包失败：{e}")
+        return 1
+    print(f"人设来源：{persona['name']}（{len(persona['text'])} 字）")
+
     before = prompt_bundle_list()
-    bundle = prompt_bundle_build(note=args.note)
+    bundle = prompt_bundle_build(note=args.note,
+                                 persona_text=persona["text"],
+                                 persona_from=persona["name"])
     print(f"已出包：{bundle['bundle_id']}")
     print(f"  指纹 {bundle['fingerprint']}　层 {len(bundle['layers']['layers'])}"
           f"　预算 {bundle['budget_total']}")

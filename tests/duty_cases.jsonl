@@ -1,0 +1,15 @@
+{"_head": 1, "version": 1, "name": "duty-v1", "created": "2026-11-04", "note": "契约测试集：回应义务 + 身份寻址。**只验「参数能传、能落盘、非法值被拒」，不验行为**——「must 的消息真的不会丢」要等桥改造，「不同 uid 的记忆不串」要等第 14 条记忆模块。这两层做之前，不许拿这份结果对外宣称已支持。", "not_tested": ["必须回的调度行为（在桥里）", "ignore 是否真的不回（在桥里）", "跨渠道账号绑定", "记忆隔离"]}
+{"id": "duty-must-01", "group": "回应义务", "q": "这个问题我花了三十块，你得认真回答我", "sender": {"ref": "bilibili:10001", "name": "醒目观众甲", "reply_duty": "must"}, "focus": "SC 落盘应为 must"}
+{"id": "duty-must-02", "group": "回应义务", "q": "第一次投醒目留言，随便聊两句吧", "sender": {"ref": "bilibili:10002", "name": "醒目观众乙", "reply_duty": "must"}, "focus": "SC 落盘应为 must"}
+{"id": "duty-opt-01", "group": "回应义务", "q": "主播晚上好", "sender": {"ref": "bilibili:20001", "name": "路人甲", "reply_duty": "optional"}, "focus": "普通弹幕落盘应为 optional"}
+{"id": "duty-opt-02", "group": "回应义务", "q": "路过看看", "sender": {"ref": "bilibili:20002", "name": "路人乙", "reply_duty": "optional"}, "focus": "普通弹幕落盘应为 optional"}
+{"id": "duty-ignore-01", "group": "回应义务", "q": "刷屏刷屏刷屏刷屏刷屏刷屏", "sender": {"ref": "bilibili:30001", "name": "刷屏的", "reply_duty": "ignore"}, "focus": "黑名单落盘应为 ignore；这一层不判定是否真的不回"}
+{"id": "duty-reject-01", "group": "回应义务", "q": "这条的 duty 是编的，应该被服务端拒绝", "sender": {"ref": "bilibili:10003", "name": "非法义务", "reply_duty": "absolute"}, "expect": "reject", "want_error": "reply_duty", "focus": "非法 duty 必须 500，且报错列出允许值"}
+{"id": "duty-reject-02", "group": "回应义务", "q": "这条没有渠道前缀，应该被服务端拒绝", "sender": {"ref": "12345", "name": "裸编号", "reply_duty": "optional"}, "expect": "reject", "want_error": "sender.ref", "focus": "缺「渠道:编号」必须 500"}
+{"id": "duty-default-01", "group": "回应义务", "q": "不传身份时应该走默认", "expect_sender": {"ref": "self:bench", "reply_duty": "optional"}, "focus": "缺省回落 self:bench / optional，**绝不能默认成 must**"}
+{"id": "id-same-01", "group": "身份寻址", "q": "我叫阿丁，我记住你了", "sender": {"ref": "bilibili:40001", "name": "阿丁", "reply_duty": "optional"}, "focus": "同一 uid 连续两轮，两条各自独立"}
+{"id": "id-same-02", "group": "身份寻址", "q": "你还记得我刚才说了什么吗", "sender": {"ref": "bilibili:40001", "name": "阿丁", "reply_duty": "optional"}, "focus": "同 uid 第二轮：ref 应一致、trace_id 必须不同；没有记忆模块时如实说不记得"}
+{"id": "id-cross-01", "group": "身份寻址", "q": "我叫小明", "sender": {"ref": "bilibili:50001", "name": "小明", "reply_duty": "optional"}, "focus": "两个不同 uid 的 ref 不能串"}
+{"id": "id-cross-02", "group": "身份寻址", "q": "我叫小红", "sender": {"ref": "bilibili:50002", "name": "小红", "reply_duty": "optional"}, "focus": "两个不同 uid 的 ref 不能串"}
+{"id": "id-channel-01", "group": "身份寻址", "q": "我在直播间说话", "sender": {"ref": "bilibili:60001", "name": "同号人", "reply_duty": "optional"}, "focus": "同号不同渠道必须被当成两个人"}
+{"id": "id-channel-02", "group": "身份寻址", "q": "我在群里说话", "sender": {"ref": "qq:60001", "name": "同号人", "reply_duty": "optional"}, "focus": "qq:60001 与 bilibili:60001 必须是两条不同的 ref"}

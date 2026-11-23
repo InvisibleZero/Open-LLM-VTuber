@@ -279,8 +279,8 @@
   }
   .banner.info{background:rgba(124,156,255,.08);border-color:rgba(124,156,255,.25);color:#a8bcff}
 
-  /* 直播档案：顶部「当前上播」一行 + 只读详情（键 / 值两列）。
-     详情故意不做成输入框 —— 档案建好就不能改，界面长成「能编辑」的样子只会误导。 */
+  /* 线上 Pack：顶部「当前上播」一行 + 只读详情（键 / 值两列）。
+     详情故意不做成输入框 —— Pack 出完就不能改，界面长成「能编辑」的样子只会误导。 */
   .lpnow{display:flex;gap:9px;align-items:center;flex-wrap:wrap;font-size:12.5px;
     background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:12px 15px;margin-bottom:14px}
   .lpnow .dotp{width:7px;height:7px;border-radius:50%;background:var(--tx3);flex:0 0 auto}
@@ -289,6 +289,10 @@
     background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:16px 18px;margin:14px 0}
   .lpbox .k{color:var(--tx3)}
   .lpbox .v{color:var(--tx);min-width:0;word-break:break-word}
+  /* 折叠区是单个 grid 元素，不能被塞进 96px 第一列 —— 横跨整行 */
+  .lpbox details.adv{grid-column:1/-1}
+  /* 折叠区内部的行也要两列对齐（grid 只对直接子元素生效，advbody 里的 .k/.v 得自己开一套） */
+  .lpbox details.adv .advbody{display:grid;grid-template-columns:96px 1fr;gap:11px 18px}
 
   /* 敏感词：一个词一颗胶囊，右上角 × 直接删。
      以前是一个多行文本框（一行一个），删一个词要在整段文字里找那一行，还容易连带删掉换行。 */
@@ -566,8 +570,8 @@
             <button class="btn" id="olGoLive">去直播间页</button>
           </div>
           <div class="hint" style="margin-top:8px;color:var(--tx3);font-size:12px">
-            <b>这里不再能换人。</b>线上用哪个模型、哪份人设、哪个音色，全部由「直播间 → 直播档案 → 上播这份」
-            整组写进 <code>conf.yaml</code>；两个写入口并存的话，档案就封不住人。
+            <b>这里不再能换人。</b>线上用哪个模型、哪份人设、哪个音色，全部由「线上 Pack」上播时
+            整组写进 <code>conf.yaml</code>；第二个写入口并存的话，Pack 就封不住人。
             这张卡只负责显存：启动 / 停止 / 预热 / 卸载。
             <b>top_p / 输出长度这些写在模型自己的参数包里</b>，要改得重新打包一次模型（不重训）。
           </div>
@@ -600,9 +604,9 @@
             <button class="btn" id="idxGoLive">去直播间页</button>
           </div>
           <div class="hint" id="idxVoiceHint" style="margin-top:8px;color:var(--tx3);font-size:12px">
-            <b>音色已经算档案的一部分</b>：它跟人设、模型一起锁在「直播档案」里，只能通过
-            「直播间 → 直播档案 → 上播这份」整组上线，不再在这里单独切。
-            想换音色就<b>复制一份档案</b>、改掉音色那一格；只是试听，去语音页。
+            <b>音色已经算 Pack 的一部分</b>：它跟人设、模型一起冻在 Pack 里（连音频文件一起复制进去），
+            只能通过「线上 Pack → 上播」整组上线，不再在这里单独切。
+            想换音色就<b>重出一份 Pack</b>；只是试听，去语音页。
           </div>
           <div class="btns">
             <button class="btn primary" id="idxStart">启动服务</button>
@@ -614,9 +618,13 @@
         <div class="card">
           <h2>对话测试</h2>
           <p class="desc">
-            直接跟<b>当前生效的组合</b>聊：模型、提示词、音色全部取 <code>conf.yaml</code> 里正在用的那套，
-            想换就去「直播间」页选一份档案、点「上播这份」。这里的对话只留作记录，<b>不写进任何配置</b>。
+            只测<b>已出的包</b>：模型、提示词、音色全部取选中包里的那套（不读 conf），
+            测的就是「上播后会用到的内容」。想出包去「直播间」页。这里的对话只留作记录，<b>不写进任何配置</b>。
           </p>
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+            <label for="chatBundleSel" style="font-size:13px;color:var(--tx2);white-space:nowrap">测哪个包</label>
+            <select id="chatBundleSel" style="flex:1;max-width:440px"></select>
+          </div>
           <div class="chatmeta" id="chatMeta">—</div>
           <div class="chatbox" id="chatBox"><div class="chatempty">还没有对话，先说一句试试。</div></div>
           <div class="chatrow">
@@ -707,9 +715,10 @@
 
         <div class="card">
           <h2>训练素材 <span class="tag">勾谁用谁</span></h2>
-          <p class="desc">能喂给训练的有三种：<b>问答库</b>（成对的问答）、<b>我说的话</b>（从直播里汇总的真人提问）、
-          <b>直播历史</b>（原始对话台账）。<b>勾上谁就只吃谁</b> —— 只勾问答库时，另外两种一条都不进训练；
+          <p class="desc">能喂给训练的有三种：<b>训练库</b>（成对的问答）、<b>我说的话</b>（从直播里汇总的真人提问）、
+          <b>直播历史</b>（原始对话台账）。<b>勾上谁就只吃谁</b> —— 只勾训练库时，另外两种一条都不进训练；
           答案都在本里的话，teacher 也不用上场（它只在「有条目缺答案」时才被叫）。
+          另有 <b>回归测试库</b>：从训练库挑出的回归题（role=regression），teacher 答过当黄金基线，<b>只存不训</b>、装配被门禁跳过。
           三份素材分开存、分开改，训练时才合到一起，同一句问话只留一次。</p>
 
           <div class="srctabs" id="srcTabs"></div>
@@ -764,11 +773,11 @@
                 改了人设或输出约束就勾上：丢掉这些本重来，<b>你手改过的也会一起没掉</b>（2000 条约 70 分钟）。</div>
             </div>
             <div class="field">
-              <label>问答库</label>
+              <label>训练库</label>
               <div id="trainLibPickName" style="font-size:13px;padding:9px 11px;border:1px dashed var(--line2);border-radius:8px;color:var(--tx2);word-break:break-all">—</div>
               <div class="hint" id="trainLibPickInfo">—</div>
-              <div class="hint">这里<b>只显示不选择</b>：要换库去上面「训练素材」卡的问答库 tab 里选。
-                勾了问答库时库名是模型名的第二段；只勾另外两个源时，那一段写成它们的名字。</div>
+              <div class="hint">这里<b>只显示不选择</b>：要换库去上面「训练素材」卡的训练库 tab 里选。
+                勾了训练库时库名是模型名的第二段；只勾另外两个源时，那一段写成它们的名字。</div>
             </div>
           </div>
           <div class="row">
@@ -853,6 +862,11 @@
             <select data-arch="live2d" data-dirty="chara" id="live2dSel"></select>
             <div class="hint">读的是 live2d-models 目录下的模型名</div>
           </div>
+          <div class="field">
+            <label>会话标识（conf_uid，聊天历史 / 记忆域）</label>
+            <input type="text" data-arch="conf_uid" data-dirty="chara" spellcheck="false">
+            <div class="hint">3~24 位小写字母/数字/连字符。决定观众记忆存哪个目录 —— <b>换它 = 换记忆域 = 观众记忆清零</b>。跟着存档走，出包时自动带上。</div>
+          </div>
         </div>
 
         <div class="card">
@@ -868,8 +882,8 @@
 
         <div class="card">
           <h2>采样参数 <span class="tag">存档</span></h2>
-          <p class="desc"><b>LLM 温度</b>跟着存档走：直播间页「上播」时会一起写进 conf，立刻生效。
-            <b>其它参数</b>（top_p / 重复惩罚 / 回复长度 / 上下文窗口）要先打包进模型的默认值才生效，
+          <p class="desc"><b>LLM 温度</b>和<b>回复长度（num_predict）</b>跟着存档走：出包时直接冻进包，上播后生效。
+            <b>其它参数</b>（top_p / 重复惩罚 / 上下文窗口）要先打包进模型的默认值才生效，
             那需要重新打包一次模型，这个动作归直播侧，界面上暂时没有入口 —— 这里存着是为了不丢，等那边接上就能用。</p>
           <div id="charaParamBox"></div>
         </div>
@@ -1029,28 +1043,50 @@
         </div>
 
         <div class="card">
-          <h2>直播档案 <span class="tag">上播用哪一套</span>
-            <button class="btn primary hact" id="btnLpNew">新建档案</button></h2>
-          <p class="desc">一份档案 = 一次上播的<b>定档</b>：谁的人设、哪个模型、哪个音色，<b>建好就不能改</b>。
-            要调整只有一条路：<b>复制一份</b>，改掉要改的那格，生成新档案 —— 原档案一个字节都不动。
-            下面的节流与敏感词属于直播间配置，不跟着档案走，随时能改。</p>
-          <div class="lpnow" id="lpNow"><span class="dotp"></span><span id="lpNowTx">读取中…</span></div>
-          <div class="pline">
-            <select id="lpSel"></select>
-          </div>
-          <div class="lpbox" id="lpDetail">—</div>
+          <h2>线上 Pack <span class="tag">上播只认它</span></h2>
+          <p class="desc">一份 Pack = 一次上播的<b>完整定档</b>：提示词（人设/硬约束/企划/层表）、模型、
+            音色、会话标识，全部<b>冻在包里</b>。<b>上播只读这一个文件</b> —— 不读角色存档、不读音色池、不读 conf。
+            要调整就重出一份；老包一个字节都不动。节流与敏感词属于直播间配置，不跟着包走，随时能改。</p>
+          <div class="lpnow" id="pkNow"><span class="dotp"></span><span id="pkNowTx">读取中…</span></div>
+          <div class="pline"><select id="pkSel"></select></div>
+          <div class="lpbox" id="pkDetail">—</div>
           <div class="btns">
-            <button class="btn primary" id="btnLpOnAir">上播这份</button>
-            <button class="btn" id="btnLpOffAir">下线</button>
+            <button class="btn primary" id="btnBroadcastStart">开播</button>
+            <button class="btn" id="btnBroadcastStop">停播</button>
             <span style="width:8px"></span>
-            <button class="btn" id="btnLpFork">复制一份</button>
-            <button class="btn danger" id="btnLpDel">删除</button>
+            <button class="btn" id="btnPackReload">刷新</button>
           </div>
           <div class="hint" style="margin-top:10px">
-            <b>上播</b> = 把这份档案的人设、模型、音色、会话标识一起写进 <code>conf.yaml</code>，
-            这是线上<b>唯一</b>的换人入口；主服务在跑会先停再起，正在直播会断十几秒。
-            <b>下线</b>只停主服务，不动配置。
+            <b>开播</b> = 把这个 Pack 上播（写 <code>conf.yaml</code> + 重启主服务）再起弹幕桥 ——
+            正在直播会断十几秒。它先校验：通行证、包指纹、音色指纹、模型权重指纹，任一不对就拒绝。
+            <b>停播</b>只停弹幕桥；主服务和配置都不动，要停服务去「概览」页。
           </div>
+        </div>
+
+        <div class="card">
+          <h2>出 Pack</h2>
+          <p class="desc">选素材 + 出包 = 冻成产物；出完是<b>未验包</b>，要跑
+            <code>scripts/prompt_bundle_regression.py</code> 通过后才能上播。</p>
+          <div class="field">
+            <label>角色存档（正文 / 名字 / 形象）</label>
+            <select id="pkCfgPersona"></select>
+            <div class="hint">温度、回答长度、会话标识都跟这份角色存档走，不在这里单独填。</div>
+          </div>
+          <div class="field">
+            <label>模型</label>
+            <select id="pkCfgModel"></select>
+            <div class="hint" id="pkVramHint"></div>
+          </div>
+          <div class="field">
+            <label>音色（会复制进包，删源文件不影响线上）</label>
+            <select id="pkCfgVoice"></select>
+          </div>
+          <div class="field">
+            <label>备注</label>
+            <input type="text" id="pkCfgNote" placeholder="这次改了什么，给未来的自己看">
+          </div>
+          <div class="btns"><button class="btn primary" id="btnPackBuild">出包（未验）</button></div>
+          <div class="hint" id="pkBuildOut" style="margin-top:8px"></div>
         </div>
 
         <div class="card">
@@ -1110,8 +1146,8 @@
               <option value="ollama_llm">ollama_llm（本地微调模型）</option>
               <option value="openai_compatible_llm">openai_compatible_llm</option>
             </select>
-            <div class="hint">用哪个模型不在这里换 —— 模型是<b>直播档案的一部分</b>，
-              在「直播档案」卡里上播一份就换过去了。</div>
+            <div class="hint">用哪个模型不在这里换 —— 模型冻在<b>线上 Pack 里</b>，
+              去「直播间 → 线上 Pack」上播一个 Pack 就换过去了。</div>
           </div>
           <div class="field">
             <label>常驻时长 keep_alive</label>
@@ -1244,47 +1280,6 @@
   </div>
 </div>
 
-<!-- 直播档案：新建 / 复制一份。
-     「复制」只是把字段**预填**，提交的仍是一份全新档案 —— 原档案一个字节都不动。 -->
-<div class="dlg" id="lpDlg">
-  <div class="dlgbox">
-    <h3 id="lpDlgTitle">新建直播档案</h3>
-    <div class="hint" id="lpDlgFrom" style="margin:0 0 4px;color:var(--tx2)"></div>
-    <label>档案 id <span style="color:var(--tx3);font-weight:400">会变成聊天历史的目录名：小写字母 / 数字 / 连字符</span></label>
-    <input id="lpId" type="text" maxlength="24" placeholder="shenqinghan" autocomplete="off">
-    <label>显示名</label>
-    <input id="lpLabel" type="text" maxlength="40" placeholder="沈清寒 · 首播" autocomplete="off">
-    <label>角色存档（人设）</label>
-    <select id="lpPersona"></select>
-    <label>模型</label>
-    <select id="lpModel"></select>
-    <label>音色 <span style="color:var(--tx3);font-weight:400">只有 voices\blend\ 里的混合音色能进档案</span></label>
-    <select id="lpVoice"></select>
-    <label>备注</label>
-    <input id="lpNote" type="text" maxlength="80" placeholder="为什么建这一份，比如「第一次试播」" autocomplete="off">
-    <div class="hint" style="margin-top:10px">这四个选择一提交就固定了，之后谁也改不了 —— 要变只能再复制一份。</div>
-    <div class="btns" style="justify-content:flex-end;margin-bottom:0">
-      <button class="btn" id="lpCancel">取消</button>
-      <button class="btn primary" id="lpSave">创建</button>
-    </div>
-  </div>
-</div>
-
-<!-- 直播档案：删除 = 归档。手敲 id 才放行，没有「一键确认」这种路径。 -->
-<div class="dlg" id="lpDelDlg">
-  <div class="dlgbox">
-    <h3>删除直播档案</h3>
-    <div class="lpbox" id="lpDelBody">—</div>
-    <div class="hint" id="lpDelWarn"></div>
-    <label>要删就一字不差敲 id：<b id="lpDelId" style="color:var(--warn)"></b></label>
-    <input id="lpDelInput" type="text" autocomplete="off" placeholder="在这里敲 id">
-    <div class="btns" style="justify-content:flex-end;margin-bottom:0">
-      <button class="btn" id="lpDelCancel">取消</button>
-      <button class="btn danger" id="lpDelOk" disabled>删除并归档</button>
-    </div>
-  </div>
-</div>
-
 <script>
 const $  = (s, r=document) => r.querySelector(s);
 const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
@@ -1377,13 +1372,13 @@ function fill(){
   initPersonaPage();
   initTrainPage();
   initLivePage();
-  lpLoad();              // 直播档案单独走一个接口（不塞进 /api/state），进页面拉一次就够
+  pkLoad();              // Pack 单独走一个接口（不塞进 /api/state），进页面拉一次就够
   initVoicePage(c);
 
   // 通用 data-k = 「这个输入框写的是 conf 里的某一项」。
   // 角色页和训练页的字框挂的是 data-arch（写自己的存档库），不会进这个循环，
   // 所以这里不用再排除任何页 —— 以前那行 `el.closest('#p-persona')` 特判已随字段改名删掉。
-  // 线上模型不在这一页显示（2026-11-03 删掉那个只读框）：它跟着直播档案走，
+  // 线上模型不在这一页显示（2026-11-03 删掉那个只读框）：它冻在线上 Pack 里，
   // 在这里既读不到有用信息也没法改。
   $$('[data-k]').forEach(el=>{
     const k = el.dataset.k;
@@ -1595,273 +1590,223 @@ function syncBridgeSum(){
   el.textContent = txt || `${Object.keys(STATE.bridge_meta || {}).length} 项参数`;
 }
 
-/* ---------------- 直播档案（第三层存档：人设 + 模型 + 音色的冻结组合） ----------------
-   这一层**没有修改接口**（服务端也没给）：建好就固定，调只能「复制一份」。
-   所以这里全是只读渲染 + 三个动作：新建 / 复制 / 删除。
-   数据单独走 /api/live/profile，不塞进 /api/state —— 那个接口本来就慢，
-   这里的东西又只在进页面和动完之后才需要刷新。 */
-const LP = { items: [], on_air: '', sel: '', models: [] };
-let LP_LOADED = false;       // 概览的「线上身份」摘要也要读它，所以记一下载没载过
-let LP_DEL = '';
-let LP_DLG_FROM = '';        // 空 = 新建；有值 = 以这份档案为模板复制
+/* ---------------- 线上 Pack（上播只认它） ----------------
+   一份 Pack = 提示词（人设/硬约束/企划/层表）+ 模型 + 音色 + 会话标识，全部冻在包里。
+   上播只读 Pack，不读角色存档、不读音色池、不读 conf。
+   这里只做：列表渲染、出包、上播、下线。 */
+const PK = { items: [], on_air: '', active: null, sel: '', drift: [], personas: [], models: [], voices: [], temperature_now: null, vram: null };
+let PK_LOADED = false;
 
-async function lpLoad(){
-  const j = await api('/api/live/profile');
-  LP.items = j.items || [];
-  LP.on_air = j.on_air || '';
-  LP.models = j.models || [];
-  LP_LOADED = true;
-  lpRender();
+async function pkLoad(){
+  const j = await api('/api/live/pack');
+  PK.items = j.items || [];
+  PK.on_air = j.on_air || '';
+  PK.active = j.active || null;
+  PK.drift = j.drift || [];
+  PK.personas = j.personas || [];
+  PK.models = j.models || [];
+  PK.voices = j.voices || [];
+  PK.temperature_now = (j.temperature_now === undefined ? null : j.temperature_now);
+  PK.vram = j.vram || null;
+  PK_LOADED = true;
+  pkRender();
 }
 
-function lpCurrent(){
-  return LP.items.find(x=>x.id === LP.sel) || LP.items[0] || null;
+function pkCurrent(){
+  return PK.items.find(x => x.bundle_id === PK.sel) || PK.items[0] || null;
 }
 
-function lpStatus(it){
-  if (it.status === 'on_air') return '上播中';
-  if (it.status === 'retired') return '已退役（播过）';
-  return '草稿（还没播过）';
+function pkStatus(it){
+  if (it.bundle_id === PK.on_air) return '上播中';
+  return it.verified ? '已验（可上播）' : '未验（不能上播）';
 }
 
-function lpRow(k, v, cls){
-  return `<div class="k">${k}</div><div class="v ${cls || ''}">${v || '—'}</div>`;
+function pkRow(k, v){ return `<div class="k">${k}</div><div class="v">${v || '—'}</div>`; }
+
+function pkFillSelect(el, pairs){
+  if (!el) return;
+  el.innerHTML = pairs.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  el.disabled = !pairs.length;
 }
 
-/* 情感怎么显示：全 0 不显示。
-   8 维全 0 = 完全照参考音频的自然语气，写出来只会是一串没人看得懂的 0；
-   有值的维度必须带名字（喜 0.5 平静 0.2），光给数字看不出是哪一维。
-   强度只在不是 1 的时候才提一句；强度 0 = 情感实际没施加，不能装作有情绪。 */
-function lpEmoText(emo){
-  if (!emo) return '';
-  const names = STATE.emo_names || ['喜','怒','哀','惧','厌恶','低落','惊','平静'];
-  const a = emo.emo_alpha;
-  const alpha = (a === undefined || a === null || a === '' || isNaN(+a)) ? 1 : +a;
-  if (alpha === 0) return '情感已关闭（强度 0）';
-  const vec = Array.isArray(emo.emo_vector) ? emo.emo_vector : [];
-  const on = vec.map((x, i) => [names[i] || `第${i + 1}维`, +x || 0])
-                .filter(([, x]) => x !== 0)
-                .map(([n, x]) => `${n} ${+x.toFixed(2)}`);
-  if (!on.length) return '';
-  return `情感 ${on.join('　')}` + (alpha === 1 ? '' : `　强度 ${alpha}`);
+/** 状态行：开播中 / 已上播但没开播 / 还没有生效包。只改文字，不重绘下拉。 */
+function pkStatusText(){
+  const tx = $('#pkNowTx');
+  if (!tx) return;
+  const on = PK.on_air || '';
+  tx.textContent = !on
+    ? '还没有上播的 Pack（线上配置保持上一次写的状态）'
+    : (bridgeRunning() ? `开播中：${on}　弹幕桥在跑` : `未开播：生效包 ${on}　弹幕桥没在跑`);
 }
 
-function lpRender(){
-  const sel = $('#lpSel');
-  if (!sel) return;
-  const keep = LP.sel;
-  sel.innerHTML = '';
-  LP.items.forEach(it=>{
-    const o = document.createElement('option');
-    o.value = it.id;
-    o.textContent = `${it.label}（${it.id}）· ${lpStatus(it)}`;
-    sel.appendChild(o);
-  });
-  // 一份都没有时给个占位项并禁用下拉：空 <select> 看起来像坏了
-  sel.disabled = !LP.items.length;
-  if (!LP.items.length){
-    const o = document.createElement('option');
-    o.value = '';
-    o.textContent = '（还没有档案，先点右边「新建档案」）';
-    sel.appendChild(o);
+function pkRender(){
+  pkStatusText();
+  const sel = $('#pkSel');
+  if (sel){
+    const keep = PK.sel;
+    sel.innerHTML = PK.items.map(x =>
+      `<option value="${esc(x.bundle_id)}">${esc(x.bundle_id)}　${esc(x.note || '')}${x.verified ? '' : '　（未验）'}</option>`
+    ).join('');
+    sel.disabled = !PK.items.length;
+    PK.sel = PK.items.some(x => x.bundle_id === keep) ? keep : (PK.items[0] ? PK.items[0].bundle_id : '');
+    if (PK.sel) sel.value = PK.sel;
   }
-  LP.sel = LP.items.some(x=>x.id === keep) ? keep : (LP.items[0] ? LP.items[0].id : '');
-  if (LP.sel) sel.value = LP.sel;
 
-  const on = LP.items.find(x=>x.on_air);
-  $('#lpNow').classList.toggle('on', !!on);
-  $('#lpNowTx').textContent = on
-    ? `线上现在跑的是「${on.label}」（${on.id}）`
-    : '还没有档案在播：线上跑的仍是手改的配置';
-
-  const it = lpCurrent();
-  const box = $('#lpDetail');
-  if (!it){
-    box.innerHTML = lpRow('状态', '还没有任何档案。点「新建档案」挑一份人设、一个模型、一个音色，生成第一份。');
-  } else {
-    const p = it.persona || {}, m = it.model || {}, v = it.voice || {};
-    const emo = lpEmoText(v.emo);
-    box.innerHTML = [
-      lpRow('状态', lpStatus(it)),
-      lpRow('显示名', esc(it.label) + (it.note ? ` <span style="color:var(--tx3)">· ${esc(it.note)}</span>` : '')),
-      lpRow('建档', esc(it.created_at) + (it.forked_from ? ` <span style="color:var(--tx3)">· 复制自 ${esc(it.forked_from)}</span>` : '')),
-      lpRow('人设', `${esc(p.from || '—')}${p.character_name ? '　' + esc(p.character_name) : ''}`
-        + `${p.human_name ? '　称呼 ' + esc(p.human_name) : ''}${p.live2d ? '　形象 ' + esc(p.live2d) : ''}`),
-      lpRow('LLM 温度', (p.params && p.params.temperature != null) ? String(p.params.temperature) : '模型自带'),
-      lpRow('模型', esc(m.name || '—') + (m.quant ? ` <span style="color:var(--tx3)">· ${esc(m.quant)}</span>` : '')),
-      lpRow('音色', esc(v.name || '—') + (emo ? `　${emo}` : '')),
-    ].join('');
+  const box = $('#pkDetail');
+  const it = pkCurrent();
+  if (box){
+    if (!it){
+      box.innerHTML = pkRow('状态', '还没有任何 Pack。去下面「出 Pack」出一份，跑过门槛才能上播。');
+    } else {
+      const drifted = (PK.drift || []).find(x => x.bundle_id === it.bundle_id);
+      const st = it.static || {}, ly = it.layers || {}, pr = it.params || {},
+            dp = it.deploy || {}, rg = it.regression || {}, src = it.source_hashes || {};
+      const progs = (it.programs || []).map(x => x.label || x.id).join('、') || '—';
+      const srcTxt = Object.keys(src).length
+        ? Object.entries(src).map(([k, v]) => `${esc(k)}=${esc(String(v).slice(0, 8))}`).join('　')
+        : '—';
+      box.innerHTML = [
+        // —— 业务层：上播前一眼要看懂的 ——
+        pkRow('状态', pkStatus(it)),
+        pkRow('角色', `${esc(dp.character_name || '—')}${dp.human_name ? '　称呼 ' + esc(dp.human_name) : ''}${dp.live2d ? '　形象 ' + esc(dp.live2d) : ''}`),
+        pkRow('模型', esc(pr.model || '—')
+          + (() => {
+              const m = pkModelInfo(pr.model);
+              if (!m || m.fits !== false) return '';
+              return ` <span style="color:var(--err)">显存装不下：${esc(m.note || '')}</span>`;
+            })()),
+        pkRow('音色', esc(dp.voice_name || '—')),
+        // —— 技术详情：默认收起，排查/审计才展开 ——
+        '<details class="adv">'
+        + '<summary><span>技术详情</span><span class="adv-sum">采样 / 会话 / 指纹 / 层表…</span></summary>'
+        + '<div class="advbody">'
+        + [
+            pkRow('采样参数', `temperature ${esc(String(pr.temperature ?? '—'))}　num_predict ${esc(String(pr.num_predict ?? '—'))}（跟角色存档）`),
+            pkRow('会话标识', esc(dp.conf_uid || '—') + ' <span style="color:var(--tx3)">（聊天历史 / 记忆域）</span>'),
+            pkRow('通行证', rg.passed
+              ? `已通过　<span style="color:var(--tx3)">${esc(rg.passed_at || '')}　${esc(String(rg.cases ?? '—'))} 条　指纹 ${esc(rg.fingerprint || '—')}</span>`
+              : '<span style="color:var(--warn)">未通过（不能上播）</span>'),
+            pkRow('备注', esc(it.note || '')),
+            pkRow('出包时间', esc(it.created_at || '')),
+            pkRow('指纹', esc(it.fingerprint || '')),
+            pkRow('原件漂移', drifted
+              ? `<span style="color:var(--warn)">出包后这些源改过：${esc((drifted.changed || []).join('、'))}（不影响已出的包）</span>`
+              : '没有'),
+            pkRow('身份层', `${esc(st.persona_from || '—')}　<span style="color:var(--tx3)">正文 ${st.persona_chars || 0} 字</span>`),
+            pkRow('硬约束', `<span style="color:var(--tx3)">正文 ${st.constraints_chars || 0} 字</span>`),
+            pkRow('层表', `${ly.count || 0} 层　<span style="color:var(--tx3)">静态预算 ${ly.static_budget || 0} / ${ly.budget_total || 0} token</span>`),
+            pkRow('企划库', esc(progs)),
+            pkRow('模型权重', dp.model_digest ? `<span style="color:var(--tx3)">${esc(dp.model_digest)}</span>` : '—'),
+            pkRow('音色文件', `<span style="color:var(--tx3)">${esc(dp.voice_file || '—')} sha ${esc(dp.voice_sha || '—')}</span>`),
+            pkRow('源指纹', `<span style="color:var(--tx3);font-size:11.5px">${srcTxt}</span>`),
+          ].join('')
+        + '</div></details>',
+      ].join('');
+    }
   }
-  $('#btnLpFork').disabled = !it;
-  $('#btnLpDel').disabled = !it;
-  // 上播按钮跟着状态走：已在播的那份不用再点；下线只对「有档案在播」有效
-  $('#btnLpOnAir').disabled = !it || it.status === 'on_air';
-  $('#btnLpOnAir').textContent = (it && it.status === 'on_air') ? '正在播这份' : '上播这份';
-  $('#btnLpOffAir').disabled = !LP.on_air;
-  // 概览那张「线上身份」读的是同一份数据，这里刷完顺手同步，
-  // 不然要等下一个 6 秒轮询才从「读取中…」变过来
+
+  // 出包表单的候选
+  pkFillSelect($('#pkCfgPersona'), (PK.personas || []).map(x => [x, x]));
+  pkFillSelect($('#pkCfgModel'), (PK.models || []).map(x => {
+    const m = (typeof x === 'string' ? { name: x } : x);
+    return [m.name, (m.weight_gb ? `${m.name}　${m.weight_gb}G` : m.name)];
+  }));
+  pkFillSelect($('#pkCfgVoice'), (PK.voices || []).map(x => [x.path, x.name]));
+  pkVramHint();
+
+  $('#btnBroadcastStart').disabled = !it || !it.verified;
+  $('#btnBroadcastStop').disabled = !bridgeRunning();
   renderOlOnAir();
+  pkStatusText();          // 桥的启停也会影响「开播中」这行字
 }
 
-function lpFill(el, pairs, pick, missing){
-  el.innerHTML = '';
-  pairs.forEach(([val, text])=>{
-    const o = document.createElement('option');
-    o.value = val;
-    o.textContent = text;
-    el.appendChild(o);
-  });
-  // 预填值本机已经没有了（模型被删、存档改名）：照样列出来并标一句，
-  // 让后端去拒，而不是悄悄换成列表里第一个 —— 那会静默换个模型
-  if (pick && !pairs.some(([val])=>val === pick)){
-    const o = document.createElement('option');
-    o.value = pick;
-    o.textContent = pick + (missing || '（本机已经没有了）');
-    el.insertBefore(o, el.firstChild);
-    el.value = pick;
+/** 弹幕桥在不在跑（来自 /api/state 的 status.bridge）。 */
+function bridgeRunning(){
+  const b = (STATE && STATE.status && STATE.status.bridge) || {};
+  return !!b.running;
+}
+
+/** 按名字找模型信息（PK.models 现在是对象数组，老后端可能还是字符串）。 */
+function pkModelInfo(name){
+  const models = (PK.models || []).map(x => (typeof x === 'string' ? { name: x } : x));
+  return models.find(x => x.name === name) || null;
+}
+
+/** 选中模型跟 IndexTTS 抢不抢显存。只提示，不拦 —— 单独跑一局是合法用法。 */
+function pkVramHint(){
+  const el = $('#pkVramHint');
+  if (!el) return;
+  el.style.color = '';
+  const name = ($('#pkCfgModel') || {}).value || '';
+  const m = pkModelInfo(name);
+  if (!m){
+    el.textContent = '';
     return;
   }
-  if (pick) el.value = pick;
+  if (m.weight_gb === null || m.weight_gb === undefined){
+    el.textContent = '读不到权重体积，显存得自己估';
+    return;
+  }
+  el.textContent = m.note + (m.fits === false ? ' —— 允许出包，但开播大概率 OOM（把 TTS 挤掉）' : '');
+  if (m.fits === false) el.style.color = 'var(--err)';
 }
 
-function lpOpenDlg(from){
-  const src = from ? LP.items.find(x=>x.id === from) : null;
-  const personas = (STATE.personas || []).map(p=>[p.name,
-    p.name + (p.online ? '（当前模型出自它）' : (p.active ? '（线上正在用）' : ''))]);
-  const models = (LP.models || []).map(m=>[m, m]);
-  // 只列混合音色：原件在线上播不出来，后端也会再拦一次
-  const voices = ((STATE.index && STATE.index.voices) || []).filter(v=>v.blend)
-    .map(v=>[vkey(v), v.name]);
-  if (!voices.length) voices.push(['', '（没有混合音色：先去语音页拼一个）']);
-  // 新建时的默认值：优先「线上正在用的那一套」。
-  // 不这么做的话下拉按字母序排在第一个，很容易建出一份拿基础模型配新音色的档案。
-  const onAirModel = (STATE.conf || {})['llm.model'] || '';
-  const firstLora = (models.find(([m])=>m.startsWith('lora_')) || [])[0] || '';
-  const onAirPersona = ((STATE.personas || []).find(p=>p.active || p.online) || {}).name || '';
-  const onAirVoice = (STATE.conf || {})['index.speaker'] || '';
-  lpFill($('#lpPersona'), personas, src ? (src.persona || {}).from : onAirPersona);
-  lpFill($('#lpModel'), models, src ? (src.model || {}).name : (onAirModel || firstLora));
-  lpFill($('#lpVoice'), voices, src ? (src.voice || {}).speaker : onAirVoice);
-  $('#lpDlgTitle').textContent = src ? '复制一份直播档案' : '新建直播档案';
-  $('#lpDlgFrom').textContent = src
-    ? `以「${src.label}」为模板：下面已经预填成它的选择，改掉要改的那格就行。原档案不会被改动。`
-    : '挑一份人设 + 一个模型 + 一个音色，组成一次上播的定档。';
-  $('#lpId').value = '';
-  $('#lpLabel').value = src ? `${src.label} 副本` : '';
-  $('#lpNote').value = '';
-  $('#lpSave').textContent = src ? '复制出来' : '创建';
-  $('#lpDlg').classList.add('on');
-  setTimeout(()=>$('#lpId').focus(), 30);
-}
+$('#pkCfgModel').onchange = pkVramHint;
+$('#pkSel').onchange = ()=>{ PK.sel = $('#pkSel').value; pkRender(); };
 
-function lpCloseDlg(){
-  $('#lpDlg').classList.remove('on');
-}
+$('#btnPackReload').onclick = ()=>pkLoad();
 
-async function lpSubmit(){
-  const id = ($('#lpId').value || '').trim().toLowerCase();
-  if (!id){ toast('先给档案起个 id（它会变成聊天历史的目录名）', 'err'); return; }
-  const body = {
-    id,
-    label: $('#lpLabel').value.trim(),
-    note: $('#lpNote').value.trim(),
-    persona: $('#lpPersona').value,
-    model: $('#lpModel').value,
-    voice: $('#lpVoice').value,
-  };
-  const fork = !!LP_DLG_FROM;
-  if (fork) body.from = LP_DLG_FROM;
-  const j = await api(fork ? '/api/live/profile/fork' : '/api/live/profile/create', body);
-  if (!j.ok) return;               // 失败原因 api() 已经弹过红字
-  lpCloseDlg();
-  toast(j.msg, 'ok');
-  LP.sel = j.id || id;
-  await lpLoad();
-}
-
-$('#btnLpNew').onclick = ()=>{ LP_DLG_FROM = ''; lpOpenDlg(''); };
-$('#btnLpFork').onclick = ()=>{
-  const it = lpCurrent();
+$('#btnBroadcastStart').onclick = async ()=>{
+  const it = pkCurrent();
   if (!it) return;
-  LP_DLG_FROM = it.id;
-  lpOpenDlg(it.id);
+  if (!confirm(`开播 ${it.bundle_id}？\n\n会把包里的配置写进 conf、重启主服务，再起弹幕桥。正在直播会断十几秒。`)) return;
+  const j = await api('/api/broadcast/start', {id: it.bundle_id});
+  if (j && j.ok) toast(j.msg, 'ok');
+  else if (j) toast(j.msg, 'err');      // 分阶段文案（pack/server/bridge）后端已经写好了
+  await pkLoad();
 };
 
-/* 上播/下线：都是「改线上」，所以按钮先全部禁用再发请求 —— 连点两下会起两次重启。 */
-async function lpAct(url, body, pending){
-  ['#btnLpOnAir', '#btnLpOffAir', '#btnLpFork', '#btnLpDel'].forEach(s=>{
-    const el = $(s); if (el) el.disabled = true;
-  });
-  toast(pending, 'ok');
-  try {
-    const j = await api(url, body || {});
-    toast(j.msg || (j.ok ? '完成' : '失败'), j.ok ? 'ok' : 'err');
-  } finally {
-    await lpLoad();
-    refresh();
+$('#btnBroadcastStop').onclick = async ()=>{
+  if (!confirm('停播 = 只停弹幕桥，主服务和配置都不动。继续？')) return;
+  const j = await api('/api/broadcast/stop', {});
+  if (j && j.ok) toast(j.msg, 'ok');
+  else if (j) toast(j.msg, 'err');
+  await pkLoad();
+};
+
+async function packBuildSubmit(){
+  const body = {
+    persona: $('#pkCfgPersona').value || '',
+    model: $('#pkCfgModel').value || '',
+    voice: $('#pkCfgVoice').value || '',
+    note: ($('#pkCfgNote').value || '').trim(),
+  };
+  const out = $('#pkBuildOut');           // 结果写在按钮下面，不再弹 alert
+  if (!body.persona || !body.model || !body.voice){
+    if (out) out.innerHTML = '<span style="color:var(--err)">角色存档 / 模型 / 音色都要选</span>';
+    return;
+  }
+  if (out) out.textContent = '出包中…';
+  const j = await api('/api/live/pack/build', body);
+  if (j && j.ok){
+    toast(`已出 Pack ${j.pack_id}（未验，不能上播）`, 'ok');
+    if (out){
+      const bad = j.vram && j.vram.fits === false;
+      out.innerHTML = `已出 Pack <b>${esc(j.pack_id)}</b>（未验，不能上播）<br>`
+        + `<span style="color:var(--tx3)">温度 ${esc(String(j.temperature))}　长度 ${esc(String(j.num_predict))} token（跟角色存档）</span><br>`
+        + (bad ? `<span style="color:var(--err)">显存：${esc((j.vram || {}).note || '')}——这个包开播大概率 OOM</span><br>` : '')
+        + `<span style="color:var(--tx3)">下一步（命令行跑门槛，通过才能上播）：</span>`
+        + `<br><code>${esc(j.next || '')}</code>`;
+    }
+    await pkLoad();
+  } else if (j && out){
+    out.innerHTML = `<span style="color:var(--err)">出包失败：${esc(j.msg || '未知原因')}</span>`;
   }
 }
 
-$('#btnLpOnAir').onclick = ()=>{
-  const it = lpCurrent();
-  if (!it) return;
-  const m = it.model || {}, v = it.voice || {};
-  const lines = [`档案：${it.label}（${it.id}）`,
-                 `模型：${m.name || '—'}`,
-                 `音色：${v.name || '—'}`,
-                 `会话目录：chat_history\\${it.id}`];
-  if (!confirm(`把线上换成这份档案？\n\n${lines.join('\n')}\n\n`
-    + '会写进 conf.yaml。主服务在跑的话会先停再起 —— 正在直播会断十几秒。')) return;
-  lpAct('/api/live/profile/onair', {id: it.id}, '正在上播（写配置 + 重启主服务）…');
-};
-
-$('#btnLpOffAir').onclick = ()=>{
-  if (!LP.on_air) return;
-  if (!confirm('下线 = 停掉主服务，配置不动。\n\n重新开播时再点一次「上播这份」就行。继续？')) return;
-  lpAct('/api/live/profile/offair', {}, '正在下线…');
-};
-$('#lpCancel').onclick = lpCloseDlg;
-$('#lpSave').onclick = lpSubmit;
-$('#lpSel').onchange = ()=>{ LP.sel = $('#lpSel').value; lpRender(); };
-
-$('#btnLpDel').onclick = ()=>{
-  const it = lpCurrent();
-  if (!it) return;
-  const p = it.persona || {}, m = it.model || {}, v = it.voice || {};
-  $('#lpDelBody').innerHTML = [
-    lpRow('档案', `${esc(it.label)}（${esc(it.id)}）`),
-    lpRow('状态', lpStatus(it)),
-    lpRow('人设', esc(p.from || '—')),
-    lpRow('模型', esc(m.name || '—')),
-    lpRow('音色', esc(v.name || '—')),
-    lpRow('建档', esc(it.created_at)),
-  ].join('');
-  $('#lpDelWarn').textContent = '档案记录和它的聊天历史会一起改名进归档目录：界面上看不到，硬盘上还在。'
-    + '真要彻底删除，得自己去归档目录手删。';
-  $('#lpDelId').textContent = it.id;
-  $('#lpDelInput').value = '';
-  $('#lpDelOk').disabled = true;
-  LP_DEL = it.id;
-  $('#lpDelDlg').classList.add('on');
-  setTimeout(()=>$('#lpDelInput').focus(), 30);
-};
-
-$('#lpDelInput').oninput = ()=>{
-  $('#lpDelOk').disabled = $('#lpDelInput').value.trim() !== LP_DEL;
-};
-
-$('#lpDelCancel').onclick = ()=> $('#lpDelDlg').classList.remove('on');
-
-$('#lpDelOk').onclick = async ()=>{
-  const id = LP_DEL;
-  const j = await api('/api/live/profile/delete',
-    {id, confirm: $('#lpDelInput').value.trim()});
-  if (!j.ok) return;
-  $('#lpDelDlg').classList.remove('on');
-  toast(j.msg, 'ok');
-  if (LP.sel === id) LP.sel = '';
-  await lpLoad();
-};
+// 出包只有一个入口：表单里的「出包（未验）」。卡片标题不再放按钮 ——
+// 两个入口做同一件事只会让人犹豫该点哪个。
+$('#btnPackBuild').onclick = packBuildSubmit;
 
 function renderPreproc(){
   const box = $('#preprocBox'); box.innerHTML = '';
@@ -1972,17 +1917,17 @@ function updateStatus(){
 const GIB = 1073741824;
 
 /**
- * 「线上身份」只读摘要：模型 / 人设 / 音色都是上播那一刻定下来的，这张卡不再提供改法。
- * 摘要的数据来自直播档案接口（LP），所以要先确保那份列表载过一次。
+ * 「线上身份」只读摘要：模型 / 人设 / 音色都是**上播某个 Pack** 那一刻定下来的。
+ * 数据来自 Pack 接口（PK），所以要先确保那份列表载过一次。
  */
 function renderOlOnAir(){
   const el = $('#olOnAir'); if (!el) return;
-  if (!LP_LOADED){ lpLoad(); el.textContent = '读取中…'; return; }
-  const on = LP.items.find(x => x.on_air);
-  if (!on){ el.textContent = '未上播：线上仍是手改的配置'; return; }
-  const p = on.persona || {}, m = on.model || {}, v = on.voice || {};
-  el.textContent = `${on.label}（${on.id}）· 模型 ${m.name || '—'}`
-    + ` · 人设 ${p.from || '—'} · 音色 ${v.name || '—'}`;
+  if (!PK_LOADED){ pkLoad(); el.textContent = '读取中…'; return; }
+  const a = PK.active;
+  if (!a){ el.textContent = '未上播：线上仍是手改的配置'; return; }
+  el.textContent = `Pack ${a.bundle_id}`
+    + (a.conf_uid ? ` · 会话 ${a.conf_uid}` : '')
+    + (a.passed_at ? ` · 通过于 ${a.passed_at}` : '');
 }
 
 function updateOllama(){
@@ -2063,7 +2008,7 @@ $('#olUnload').onclick = ()=>{
 $('#olGoLive').onclick = ()=>{ location.hash = '#live'; };
 $('#idxGoLive').onclick = ()=>{
   location.hash = '#live';
-  toast('在「直播档案」里选一份、点「上播这份」', 'ok');
+  toast('在「线上 Pack」里选一个、点「上播」', 'ok');
 };
 
 function updateDirty(){
@@ -2269,6 +2214,7 @@ $('#btnSaveChara').onclick = async ()=>{
     character_name: $(P_NAME).value,
     human_name: $(P_HUMAN).value,
     live2d: $(P_LIVE2D).value,
+    conf_uid: $(P_UID).value,
   });
   if (j.ok){
     toast(j.msg, 'ok');
@@ -2307,6 +2253,7 @@ const P_NAME = '[data-arch="character_name"]';
 const P_HUMAN = '[data-arch="human_name"]';
 const P_PROMPT = '[data-arch="system_prompt"]';
 const P_LIVE2D = '#live2dSel';
+const P_UID = '[data-arch="conf_uid"]';
 
 function personaItems(){ return (STATE && STATE.personas) || []; }
 function trainItems(){ return (STATE && STATE.train_libs) || []; }
@@ -2482,6 +2429,7 @@ async function loadPersona(name, silent){
   }
   // 只回填运行层：训练那页的输入框一个字都不动（两套存档互不影响）
   setField(P_PROMPT, it.system_prompt ?? it.prompt);
+  setField(P_UID, it.conf_uid);
   setMfParams(it.params);
 
   // 载入完成 = 以这份存档为新基线：把回填造成的脏标记清掉，
@@ -2543,6 +2491,7 @@ $('#btnPersonaSaveLib').onclick = async ()=>{
     character_name: $(P_NAME).value,
     human_name: $(P_HUMAN).value,
     live2d: $(P_LIVE2D).value,
+    conf_uid: $(P_UID).value,
   });
   let j = await postJSON('/api/persona/save', payload(false));
   if (!j.ok && j.exists){
@@ -2666,27 +2615,50 @@ $('#btnPersonaDel').onclick = async ()=>{
    跟「当前生效的组合」聊：模型 / 人设 / 音色全读 conf，不给下拉。
    记录走 /api/chat/log，只留最近 50 条；这里不轮询重绘，免得滚到一半被冲掉。 */
 let CHAT_ITEMS = [];
+let CHAT_BUNDLES = [];   // 已出的包列表（对话测试下拉）
 
-function renderChatMeta(c){
+function renderChatBundle(){
   const box = $('#chatMeta'); if (!box) return;
-  const conf = (STATE && STATE.conf) || {};
-  const ps = (STATE && STATE.personas) || [];
-  const model = (c && c.model) || conf['llm.model'] || '';
-  const who = (c && c.persona) || (ps.find(p=>p.active) || {}).name || '';
-  const voice = (c && c.voice) || ((STATE.index || {}).conf_speaker || '');
-  const temp = (c && c.temperature != null) ? c.temperature : conf['llm.temperature'];
+  const bid = ($('#chatBundleSel') || {}).value || '';
+  const b = CHAT_BUNDLES.find(x => x.bundle_id === bid);
+  if (!b){ box.innerHTML = '<span style="color:var(--tx3)">（还没选包）</span>'; return; }
+  const d = b.deploy || {}, p = b.params || {}, st = b.static || {};
   box.innerHTML = [
-    ['模型', model || '（未设置）'],
-    ['角色存档', who || '（和任何存档都对不上）'],
-    ['音色', voice || '（自动取第一个）'],
-    ['LLM 温度', temp != null ? String(temp) : '—'],
+    ['包', b.bundle_id + (b.verified ? '' : '　未验')],
+    ['模型', p.model || '—'],
+    ['角色存档', st.persona_from || '—'],
+    ['音色', d.voice_name || '—'],
+    ['LLM 温度', p.temperature != null ? String(p.temperature) : '—'],
+    ['回答长度', p.num_predict != null ? String(p.num_predict) : '—'],
   ].map(([k,v])=>`<span>${k} <b>${escapeHtml(String(v))}</b></span>`).join('');
+}
+
+async function loadChatBundles(){
+  const sel = $('#chatBundleSel'); if (!sel) return;
+  try { const j = await api('/api/live/pack'); CHAT_BUNDLES = (j && j.items) || []; }
+  catch(e){ CHAT_BUNDLES = []; }
+  const inp = $('#chatIn'), send = $('#chatSend');
+  if (!CHAT_BUNDLES.length){
+    sel.innerHTML = '<option value="">（还没出包）</option>';
+    sel.disabled = true;
+    if (inp) inp.disabled = true;
+    if (send) send.disabled = true;
+    renderChatBundle();
+    return;
+  }
+  sel.innerHTML = CHAT_BUNDLES.map(b =>
+    `<option value="${esc(b.bundle_id)}">${esc(b.bundle_id)}${b.verified?'':'　（未验）'}${b.note ? '　'+escapeHtml(b.note) : ''}</option>`
+  ).join('');
+  sel.disabled = false;
+  if (inp) inp.disabled = false;
+  if (send) send.disabled = false;
+  sel.value = CHAT_BUNDLES[0].bundle_id;
+  renderChatBundle();
 }
 
 function renderChat(items, combo){
   const box = $('#chatBox'); if (!box) return;
   CHAT_ITEMS = (items || []).slice();
-  if (combo) renderChatMeta(combo);
   if (!CHAT_ITEMS.length){
     box.innerHTML = '<div class="chatempty">还没有对话，先说一句试试。</div>';
     return;
@@ -2707,6 +2679,7 @@ async function loadChat(){
     const j = await api('/api/chat/log');
     if (j && j.ok) renderChat(j.items, j.combo);
   } catch (e) { /* 服务还没重启过时没这个接口，静默 */ }
+  loadChatBundles();
 }
 
 /* 朗读音频不进页面 DOM：显示一个播放器只会让人以为要自己去点，
@@ -2732,7 +2705,8 @@ async function chatSay(){
   renderChat(before.concat([{role:'user', content:p, ts:Date.now()/1000}]), null);
 
   let j = null, broke = false;
-  try { j = await api('/api/chat/say', {prompt:p, tts: true}); }
+  const bid = ($('#chatBundleSel') || {}).value || '';
+  try { j = await api('/api/chat/say', {prompt:p, tts: true, bundle_id: bid}); }
   catch (e) { broke = true; j = {ok:false, msg:'请求断了：' + (e && e.message ? e.message : e)}; }
   finally {
     clearInterval(timer);
@@ -2755,11 +2729,12 @@ async function chatSay(){
   if (j.tts_error) toast('语音没出来：' + j.tts_error, 'err');
 }
 
+$('#chatBundleSel').onchange = ()=>renderChatBundle();
 $('#chatSend').onclick = ()=>chatSay();
 $('#chatClear').onclick = async ()=>{
   if (!CHAT_ITEMS.length) return;
   if (!confirm('清空这 ' + CHAT_ITEMS.length + ' 条对话记录？')) return;
-  const j = await api('/api/chat/clear');
+  const j = await api('/api/chat/clear', {});
   if (j && j.ok){ renderChat([], null); toast('已清空', 'ok'); }
   else toast('清空失败', 'err');
 };
@@ -2922,8 +2897,8 @@ function pickValue(){
    2026-10-21 起参考音频不再直接上线，必须先拼成混合音色（用到时才会写进
    `voices\blend\`，只选一个也算）。判据是文件在不在那个目录里，不是名字前缀。 */
 /* 概览只显示「线上现在用的是哪个音色」，不再提供切换控件：
-   音色已是直播档案的一部分，唯一上线入口是「上播某份档案」。
-   留着第二个写入口，档案就封不住人。 */
+   音色已冻在线上 Pack 里（连音频文件），唯一上线入口是「上播某个 Pack」。
+   留着第二个写入口，Pack 就封不住人。 */
 function fillVoicePickers(idx){
   const cur = idx.conf_speaker || '';
   const curMix = !!cur && isBlendVoice(voiceByKey(cur) || { name: shortLabel(cur) });
@@ -3508,7 +3483,7 @@ const actions = {
 Object.entries(actions).forEach(([sel, url])=>{
   if (!url) return;
   // 失败提示由 api() 统一弹（红色），这里只管成功
-  $(sel).onclick = async ()=>{ const j = await api(url); if (j.ok) toast(j.msg, 'ok'); refresh(); };
+  $(sel).onclick = async ()=>{ const j = await api(url, {}); if (j.ok) toast(j.msg, 'ok'); refresh(); };
 });
 /* 重启主服务：概览「运行状态」卡那个按钮。
    先停再起（中间留 1.2 秒让端口释放），不调 /api/server/restart 是因为要等旧进程真的退干净。
@@ -3550,8 +3525,8 @@ $('#btnDeskWin').onclick = ()=> deskAct('window', $('#btnDeskWin'));
 $('#btnBridgeRestart').onclick = async ()=>{
   // 桥本来就没在跑时别去「停」它 —— 那样会先白弹一条红字「没在运行」，看着像失败
   const bst = (STATE.status && STATE.status.bridge) || {};
-  if (bst.running) await api('/api/bridge/stop');
-  const j = await api('/api/bridge/start');
+  if (bst.running) await api('/api/bridge/stop', {});
+  const j = await api('/api/bridge/start', {});
   if (j.ok) toast('弹幕桥已重启，新的参数已生效', 'ok');
   refresh();
 };
@@ -3568,7 +3543,7 @@ $$('[data-task]').forEach(b=>{
 /* ---------------- LoRA 训练 ---------------- */
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 const T = {
-  // 「当前问答库」不再是独立下拉：它就是训练素材卡里 seeds 源下选中的那本。
+  // 「当前训练库」不再是独立下拉：它就是训练素材卡里 seeds 源下选中的那本。
   // 用 getter 是为了别处 `T.lib.value` 的写法一行都不用改，值始终是最新的。
   get lib(){ return { value: srcActiveLib() }; },
   persona: $('#trainLibSel'),
@@ -3581,13 +3556,13 @@ const T = {
   libPickInfo: $('#trainLibPickInfo'), state: $('#trainState'),
 };
 
-// 当前问答库的 slug（seeds 源选中的那本）；没勾问答库或没库时是空串
+// 当前训练库的 slug（seeds 源选中的那本）；没勾训练库或没库时是空串
 function srcActiveLib(){
   const it = srcItems().find(s => s.kind === 'seeds');
   return it ? (it.lib || '') : '';
 }
 
-// 模型名第三段：勾了问答库用库名（沿用老名字），只勾别的源就把它们串起来
+// 模型名第三段：勾了训练库用库名（沿用老名字），只勾别的源就把它们串起来
 function previewLibTag(){
   const on = srcItems().filter(s => s.on);
   if (on.some(s => s.kind === 'seeds')) return srcActiveLib();
@@ -3648,7 +3623,7 @@ function renderTrainPersonaName(){
   updatePreview();
 }
 
-// 训练配置里那块「问答库」只读显示，同样是「问答库」卡里选了什么就照过来
+// 训练配置里那块「训练库」只读显示，同样是「训练库」卡里选了什么就照过来
 function renderTrainLibName(){
   const box = T.libPick;
   if (!box) return;
@@ -3656,7 +3631,7 @@ function renderTrainLibName(){
   const l = (STATE.seeds || []).find(x => x.slug === lib);
   box.textContent = l
     ? `${l.display || lib} · ${l.count} ${l.new_fmt ? '个问题' : '条'}`
-    : '上面「训练素材」卡里还没有问答库';
+    : '上面「训练素材」卡里还没有训练库';
   box.style.color = l ? 'var(--tx)' : 'var(--err)';
 }
 
@@ -3675,7 +3650,7 @@ function initTrainPage(){
 }
 
 /* ---------------- 训练素材：三个源共用一个面板 ----------------
-   问答库 / 我说的话 / 直播历史 三份素材同构（一个目录 = questions.jsonl + answers/），
+   训练库 / 我说的话 / 直播历史 三份素材同构（一个目录 = questions.jsonl + answers/），
    所以编辑器只写一套，靠 tab 切「现在编辑哪个源」。
    列表只在切 tab / 翻页 / 搜索 / 改动之后拉，**不跟着 6 秒轮询刷** ——
    否则你正在看的东西会被凭空重建，滚到一半跳回顶部。 */
@@ -3714,15 +3689,20 @@ function renderSrcTabs(){
 
 function renderSrcStat(){
   const s = srcMeta(srcTab());
+  const isReg = srcTab() === 'regression';
+  const nb = $('#srcNew');
+  if (nb) nb.style.display = isReg ? 'none' : '';   // 回归题是刻意设计的，不随手新增
   const on = $('#srcOn');
   if (on){
     on.checked = !!s.on;
     // 空源（0 个问题）也允许勾，训练会在入口拦下并说清原因。
     // 以前连勾都不让勾：当前库一旦被换成空本，这个框就会「勾着又点不动」，
     // 只能靠换库脱身 —— 而换库下拉本身也在同一张卡里，很容易看花眼。
-    on.disabled = !s.exists;
-    on.title = !s.exists ? '这份素材还没有目录，先导入一次'
-             : (!s.total ? '这本还是空的，勾上去训练会被拦下' : '');
+    // 回归测试库不参与训练：开关永远禁用，别让人以为勾了会进训练。
+    on.disabled = !s.exists || isReg;
+    on.title = isReg ? '回归题只存不训，不参与训练'
+             : (!s.exists ? '这份素材还没有目录，先导入一次'
+             : (!s.total ? '这本还是空的，勾上去训练会被拦下' : ''));
   }
   const st = $('#srcStat');
   if (st){
@@ -3739,13 +3719,13 @@ function renderSrcStat(){
   const hint = $('#srcHint');
   if (hint) hint.textContent = s.hint || '';
   renderSrcActs();
-  // 训练配置里那两块只读显示跟着当前问答库走（以前挂在库下拉的 change 上）
+  // 训练配置里那两块只读显示跟着当前训练库走（以前挂在库下拉的 change 上）
   renderLibInfo();
   renderTrainLibName();
   updatePreview();
 }
 
-/* 维护按钮按源不同。问答库这一栏分成两行：
+/* 维护按钮按源不同。训练库这一栏分成两行：
    上面管「问题本」（哪本库、建库、删库），下面管「答案本」（谁写的、删这本）。
    以前全挤一行，两个下拉长得一样，只能靠猜。
    答案本**没有**「新建」按钮：本名由 teacher 决定，点训练时自动建（后端 answer_book_ensure），
@@ -3760,7 +3740,7 @@ function renderSrcActs(){
   } else if (k === 'live'){
     acts.push(['import', '扫描直播记录'], ['open', '打开目录']);
   }
-  // 问答库可能有好几本，切库的唯一入口就在这儿（以前是卡片里那个下拉）
+  // 训练库可能有好几本，切库的唯一入口就在这儿（以前是卡片里那个下拉）
   const libs = (STATE && STATE.seeds) || [];
   const cur = srcActiveLib();
   // 在用的库必须出现在下拉里。seeds_list 只认有 meta.json 的目录，缺 meta 的库
@@ -3775,7 +3755,10 @@ function renderSrcActs(){
   const libPick = (k === 'seeds' && opts.length) ? `<select id="srcLibSel" style="max-width:280px">`
     + opts.map(o => `<option value="${escAttr(o.slug)}"${o.slug === cur ? ' selected' : ''}>`
         + `${escapeHtml(o.text)}</option>`).join('')
-    + `</select>` : '';
+    + `</select>`
+    : (k === 'regression'
+        ? `<span style="font-size:12px;color:var(--tx3)">${escapeHtml(cur || '（还没有问题本）')} —— 回归题所在的问题本，去「训练库」里选</span>`
+        : '');
   // 答案本下拉：答案只跟 teacher（一个老师一本），所以「现在看的是谁写的」必须能看见、能切。
   // 不传 book 时后端会自己挑「答案最多的那本」—— 那种隐式选择最容易造成
   // 「界面看的是 A、训练用的是 B」。这里把选择权交出来，默认仍落在后端选的那本。
@@ -3869,7 +3852,7 @@ async function srcAct(act, btn){
   }
   if (act === 'del'){
     if (!s.lib) return;
-    if (!confirm(`删除问答库「${s.lib}」？里面的问题和答案会一起没掉，找不回来。`)) return;
+    if (!confirm(`删除训练库「${s.lib}」？里面的问题和答案会一起没掉，找不回来。`)) return;
     const j = await api('/api/seed/delete', {slug: s.lib});
     if (!j.ok) return toast(j.msg || '删除失败', 'err');
     toast(j.msg, 'ok');
@@ -4211,7 +4194,7 @@ function renderTrain(){
   }
   // 换基座只影响两处：模型名预览的最后一截、说明格里的名字和大小
   if (T.base) T.base.onchange = ()=>{ updatePreview(); renderTrain(); };
-  // 问答库：只有「问答库」卡里那个下拉能选，这里只是照过来显示
+  // 训练库：只有「训练库」卡里那个下拉能选，这里只是照过来显示
   const libs = STATE.seeds || [];
   const keepLib = T.lib ? T.lib.value : '';
   if (T.lib){
@@ -4283,7 +4266,7 @@ function renderAnswerHint(){
 if (T.persona) T.persona.addEventListener('change', ()=>{ updatePreview(); renderAnswerHint(); });
 if (T.teacher) T.teacher.addEventListener('change', renderAnswerHint);
 // 注意：这里以前还有一行 `T.lib.addEventListener('change', …)`。T.lib 现在是个 getter
-// （返回 {value: 当前问答库}，不再是 <select> 元素），挂事件会在脚本加载时抛 TypeError，
+// （返回 {value: 当前训练库}，不再是 <select> 元素），挂事件会在脚本加载时抛 TypeError，
 // 整个脚本从那一行往后全不执行 —— 表现是 init() 没跑、STATE 一直是 null、页面看着像死的。
 // 库的切换现在走训练素材卡里的下拉，事件挂在 renderSrcActs 里。
 
@@ -4346,7 +4329,7 @@ if ($('#btnTrainLora')) $('#btnTrainLora').onclick = async ()=>{
   }
 };
 
-/* 打包 / 删除问答库两个入口已经并进「训练素材」卡的维护按钮（srcAct），
+/* 打包 / 删除训练库两个入口已经并进「训练素材」卡的维护按钮（srcAct），
    这里不再各挂一次 —— 同一件事两个按钮，改一边忘另一边是这类 bug 的老家。 */
 
 /* ---------------- 日志 ---------------- */
@@ -4774,7 +4757,7 @@ $('#btnReload').onclick = ()=>{ location.reload(); };
   updateStatus();
   IDX_VOICE_SIG = ((STATE.index && STATE.index.voices) || []).map(v=>v.name).join('|');
   applyHash();
-  // 首屏就按这份数据铺一遍下拉（基座 / 问答库 / teacher / 训练档案）。
+  // 首屏就按这份数据铺一遍下拉（基座 / 训练库 / teacher / 训练档案）。
   // 只靠 6 秒轮询的话，刚打开那几秒这些下拉全是空的，看着像没数据。
   // 注意用 renderAll 而不是 refresh：数据刚才已经拿到手了，不必再请求一次。
   renderAll();

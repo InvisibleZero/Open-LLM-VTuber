@@ -33,6 +33,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(_HERE, ".."))
 
 BUNDLE_DIR = os.path.join(PROJECT_ROOT, "prompt_bundles")
+VOICE_DIR_NAME = "_voices"          # 音色按 sha256 存这里，多包共用一份
 BUNDLE_STATE = os.path.join(PROJECT_ROOT, "prompt_bundle_state.json")
 
 CONF_PATH = os.path.join(PROJECT_ROOT, "conf.yaml")
@@ -71,6 +72,54 @@ def _file_hash(path):
         return None
 
 
+def _sha256_file(path):
+    """整文件 sha256（音色按内容寻址用，要全长，不能截）。"""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _voice_store(speaker_path, bundle_dir=None):
+    """把音色**复制进包目录**，按 sha256 命名，同音色多包共用一份。
+
+    为什么复制而不是记路径：删掉源音色文件时，已上播的包不能跟着挂。
+    为什么按内容命名：十个包用同一个音色只存一份；改名/复制同名文件都不会搞混。
+    """
+    speaker_path = os.path.abspath(str(speaker_path or ""))
+    if not os.path.isfile(speaker_path):
+        raise PromptBundleError(f"音色文件不存在：{speaker_path}")
+    sha = _sha256_file(speaker_path)
+    store = os.path.join(bundle_dir or BUNDLE_DIR, VOICE_DIR_NAME)
+    os.makedirs(store, exist_ok=True)
+    dest = os.path.join(store, sha[:16] + ".wav")
+    if not os.path.isfile(dest) or _sha256_file(dest) != sha:
+        tmp = dest + ".tmp"
+        with open(speaker_path, "rb") as src, open(tmp, "wb") as out:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                out.write(chunk)
+        os.replace(tmp, dest)
+    return {"file": f"{VOICE_DIR_NAME}/{sha[:16]}.wav", "sha256": sha,
+            "name": os.path.splitext(os.path.basename(speaker_path))[0],
+            "from": speaker_path}
+
+
+def prompt_bundle_voice_check(bundle, bundle_dir=None):
+    """校验包里引用的音色还在、且内容没被换过。返回问题描述，空串=通过。"""
+    deploy = (bundle or {}).get("deploy") or {}
+    voice = deploy.get("voice") or {}
+    rel = voice.get("file") or ""
+    if not rel:
+        return ""                     # 老包没有 deploy，不校验（兼容）
+    path = os.path.join(bundle_dir or BUNDLE_DIR, rel.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return f"包 {bundle.get('bundle_id')} 的音色文件不在了：{rel}"
+    if voice.get("sha256") and _sha256_file(path) != voice["sha256"]:
+        return f"包 {bundle.get('bundle_id')} 的音色被换过（指纹不符）：{rel}"
+    return ""
+
+
 def _world_dir():
     from prompt_stack.prompt_layers import WORLD_DIR
     return WORLD_DIR
@@ -106,8 +155,19 @@ def prompt_bundle_fingerprint(bundle):
     return hashlib.sha256(_canonical(bundle).encode("utf-8")).hexdigest()[:16]
 
 
-def prompt_bundle_build(note="", world_dir=None, bundle_dir=None):
-    """从当前原件生成一个包。这一步**不做回归** —— 出来的包带着 regression=None。"""
+def prompt_bundle_build(note="", world_dir=None, bundle_dir=None,
+                        persona_text="", persona_from="", deploy=None,
+                        model="", temperature=None, num_predict=None):
+    """从当前原件生成一个包。这一步**不做回归** —— 出来的包带着 regression=None。
+
+    `persona_text` 必须由调用方给（来自角色存档），不再自己读 conf：
+    **人设正文的唯一权威是包**，而「角色存档 → conf → 包」那条链路上，
+    conf 是上播才写的，跳过上播就出包会冻进上一份旧人设。给空值时退回读 conf，
+    只是为了兼容老调用与测试。
+
+    `deploy` = 上播要写进 conf 的其余键：conf_uid / character_name / human_name /
+    live2d / voice_speaker / model_digest。给了就冻进包，音色会**复制进包目录**。
+    """
     from prompt_stack.prompt_layers import prompt_layer_budget_total, prompt_layer_spec
     from prompt_stack.prompt_program import live_program_lib
     from prompt_stack.prompt_turn import (prompt_conf_read,
@@ -120,6 +180,16 @@ def prompt_bundle_build(note="", world_dir=None, bundle_dir=None):
     conf = prompt_conf_read()
     lines = prompt_constraints_lines(os.path.join(world_dir, "constraints.md"))
 
+    persona_text = (persona_text or "").strip()
+    if not persona_text:
+        persona_text = conf["persona"]
+        persona_from = persona_from or "conf.yaml（兼容路径，未指定角色存档）"
+
+    deploy = dict(deploy or {})
+    voice_src = deploy.pop("voice_speaker", "")
+    if voice_src:
+        deploy["voice"] = _voice_store(voice_src, bundle_dir)
+
     bundle = {
         "version": 1,
         "bundle_id": time.strftime("pb_%Y%m%d_%H%M%S"),
@@ -128,7 +198,9 @@ def prompt_bundle_build(note="", world_dir=None, bundle_dir=None):
         "source_hashes": prompt_bundle_sources(world_dir),
         "static": {
             "constraints": "\n".join(lines),
-            "persona": conf["persona"],
+            "persona": persona_text,
+            # 人设是从哪份角色存档来的：以后能回答「这个包基于哪版人设」
+            "persona_from": persona_from,
             "style": "",                 # v8 之后风格并进人设，留字段占位
         },
         # 层表整份冻进来：预算、顺序、双挂都跟着包走
@@ -140,12 +212,23 @@ def prompt_bundle_build(note="", world_dir=None, bundle_dir=None):
         "budget_total": prompt_layer_budget_total(spec),
         # 企划：冻全库，运行时仍可热切换「当前是哪一局」
         "programs": [copy.deepcopy(x) for x in live_program_lib()["items"]],
-        "params": {"num_predict": NUM_PREDICT,
-                   "temperature": conf["temperature"],
-                   "model": conf["model"]},
+        "params": {"num_predict": int(num_predict or NUM_PREDICT),
+                   "temperature": float(temperature if temperature is not None
+                                        else conf["temperature"]),
+                   "model": (model or conf["model"])},
+        # 上播要写进 conf 的其余键：名字/形象/音色/会话域/模型指纹。
+        # 有了它，上播才能「只认包」，不去读角色存档或音色池。
+        "deploy": deploy,
         "regression": None,
     }
     bundle["fingerprint"] = prompt_bundle_fingerprint(bundle)
+    # 包 id 精确到秒；同一秒出两个包会互相覆盖。撞了就加后缀，
+    # 宁可名字难看，也不能让前一个包被静默覆盖。
+    base_id = bundle["bundle_id"]
+    n = 1
+    while os.path.isfile(os.path.join(bundle_dir, bundle["bundle_id"] + ".json")):
+        n += 1
+        bundle["bundle_id"] = f"{base_id}_{n}"
     path = os.path.join(bundle_dir, bundle["bundle_id"] + ".json")
     _write_json(path, bundle)
     return bundle
@@ -170,11 +253,65 @@ def prompt_bundle_load(bundle_id, bundle_dir=None):
         raise PromptBundleError(
             f"包 {bundle_id} 的指纹对不上（记的是 {want}，算出来 {got}）——"
             "文件被改过。产物不可变，改内容必须重新出包。")
+    issue = prompt_bundle_voice_check(data, bundle_dir)
+    if issue:
+        raise PromptBundleError(issue)
     data["_path"] = path
     return data
 
 
+def pack_conf_payload(pack, bundle_dir=None):
+    """Pack → 上播要写进 conf 的那组键。**纯函数**：不读任何外部文件。
+
+    这一层是「上播只认 Pack」的落点：所有键都能在包里找到出处，
+    没有一项来自角色存档、音色池或 conf 自己。
+    """
+    bundle_dir = bundle_dir or BUNDLE_DIR
+    deploy = pack.get("deploy") or {}
+    static = pack.get("static") or {}
+    params = pack.get("params") or {}
+    voice = deploy.get("voice") or {}
+
+    payload = {
+        # 会话标识：聊天历史目录名，也就是记忆域。它跟 pack id 无关，
+        # 否则每出一次包就换一个记忆域，观众的记忆会跟着清零。
+        "character.conf_uid": deploy.get("conf_uid") or "",
+        "character.persona_prompt": static.get("persona") or "",
+        "llm.model": params.get("model") or "",
+    }
+    if params.get("temperature") is not None:
+        payload["llm.temperature"] = float(params["temperature"])
+    for src, key in (("character_name", "character.character_name"),
+                     ("human_name", "character.human_name"),
+                     ("live2d", "character.live2d_model_name")):
+        if deploy.get(src):
+            payload[key] = deploy[src]
+
+    rel = voice.get("file") or ""
+    if rel:
+        payload["index.speaker"] = os.path.abspath(
+            os.path.join(bundle_dir, rel.replace("/", os.sep)))
+
+    emo = voice.get("emo") or {}
+    if emo:
+        vec = emo.get("emo_vector") or []
+        payload.update({
+            "index.emo_vector": ",".join(
+                f"{float(x):.2f}".rstrip("0").rstrip(".") for x in vec) if vec else "",
+            "index.emo_alpha": float(emo.get("emo_alpha", 1.0)),
+            "index.interval_silence": int(emo.get("interval_silence", 200)),
+            "index.max_tokens": int(emo.get("max_tokens", 120)),
+            "index.timeout": int(emo.get("timeout", 120)),
+        })
+    return payload
+
+
 def prompt_bundle_list(bundle_dir=None):
+    """包列表 + 详情摘要。界面要"一眼看全"，所以这里把它冻进去的东西都摊开：
+
+    静态块长度与来源、层表规模、企划清单、参数、deploy（会话域/名字/音色/模型指纹）、
+    回归通行证、源指纹。**只读**，不校验指纹（校验留给 load）。
+    """
     bundle_dir = bundle_dir or BUNDLE_DIR
     if not os.path.isdir(bundle_dir):
         return []
@@ -185,12 +322,52 @@ def prompt_bundle_list(bundle_dir=None):
         data = _read_json(os.path.join(bundle_dir, fn))
         if not data:
             continue
-        out.append({"bundle_id": data.get("bundle_id"),
-                    "created_at": data.get("created_at"),
-                    "note": data.get("note"),
-                    "fingerprint": data.get("fingerprint"),
-                    "verified": bool(((data.get("regression") or {}).get("passed")))},
-                   )
+        static = data.get("static") or {}
+        layers = data.get("layers") or {}
+        reg = data.get("regression") or {}
+        deploy = data.get("deploy") or {}
+        voice = deploy.get("voice") or {}
+        params = data.get("params") or {}
+        # 企划库在包**顶层**（不在 layers 里）：layers 只放层表与预算
+        programs = data.get("programs") or []
+        out.append({
+            "bundle_id": data.get("bundle_id"),
+            "created_at": data.get("created_at"),
+            "note": data.get("note"),
+            "fingerprint": data.get("fingerprint"),
+            "verified": bool(reg.get("passed")),
+            # —— 详情 ——
+            "static": {
+                "persona_from": static.get("persona_from") or "",
+                "persona_chars": len(static.get("persona") or ""),
+                "constraints_chars": len(static.get("constraints") or ""),
+                "style_chars": len(static.get("style") or ""),
+            },
+            "layers": {
+                "count": len(layers.get("layers") or []),
+                "budget_total": layers.get("total_budget_tokens"),
+                "static_budget": sum(int(x.get("budget") or 0)
+                                     for x in (layers.get("layers") or [])),
+            },
+            "programs": [{"id": p.get("id"), "label": p.get("label")}
+                         for p in programs],
+            "params": {"model": params.get("model"),
+                       "temperature": params.get("temperature"),
+                       "num_predict": params.get("num_predict")},
+            "deploy": {"conf_uid": deploy.get("conf_uid") or "",
+                       "character_name": deploy.get("character_name") or "",
+                       "human_name": deploy.get("human_name") or "",
+                       "live2d": deploy.get("live2d") or "",
+                       "voice_name": voice.get("name") or "",
+                       "voice_file": voice.get("file") or "",
+                       "voice_sha": (voice.get("sha256") or "")[:12],
+                       "model_digest": (deploy.get("model_digest") or "")[:20]},
+            "regression": {"passed": bool(reg.get("passed")),
+                           "passed_at": reg.get("passed_at") or "",
+                           "cases": reg.get("cases"),
+                           "fingerprint": (reg.get("fingerprint") or "")[:16]},
+            "source_hashes": data.get("source_hashes") or {},
+        })
     return out
 
 

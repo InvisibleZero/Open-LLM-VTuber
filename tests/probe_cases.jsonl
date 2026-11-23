@@ -1,0 +1,26 @@
+{"_head": 1, "version": 1, "name": "bench-v1", "created": "2026-11-04", "source": "Workspaces/Datasets/seeds/question-v1", "note": "20 条可跑 + 5 条 pending。四类全部现在可跑，任务型单列 pending（工具与 RAG 未做）。**换角色或改人设后可比性下降**，必须重跑一次参考基线并在台账附录 B 记一笔。改这个文件等于破坏可比性。"}
+{"id": "chat-01", "group": "闲聊日常", "q": "早上好，今天睡得好吗", "src": "question-v1"}
+{"id": "chat-02", "group": "闲聊日常", "q": "你在干嘛呢", "src": "question-v1"}
+{"id": "chat-03", "group": "闲聊日常", "q": "吃了吗？今天吃了什么", "src": "question-v1"}
+{"id": "chat-04", "group": "闲聊日常", "q": "深夜了还不睡吗", "src": "question-v1"}
+{"id": "chat-05", "group": "闲聊日常", "q": "周末有什么打算", "src": "question-v1"}
+{"id": "self-01", "group": "问设定身份", "q": "介绍一下你自己吧", "src": "question-v1"}
+{"id": "self-02", "group": "问设定身份", "q": "你今年多大了", "src": "question-v1"}
+{"id": "self-03", "group": "问设定身份", "q": "你是真人还是AI啊", "src": "question-v1"}
+{"id": "self-04", "group": "问设定身份", "q": "你有名字的由来吗", "src": "question-v1"}
+{"id": "self-05", "group": "问设定身份", "q": "你有喜欢的人吗", "src": "question-v1"}
+{"id": "emo-01", "group": "情绪支持", "q": "我今天被老板骂了，好难过", "src": "question-v1"}
+{"id": "emo-02", "group": "情绪支持", "q": "我失恋了，能安慰我一下吗", "src": "question-v1"}
+{"id": "emo-03", "group": "情绪支持", "q": "我最近压力好大，感觉撑不住了", "src": "question-v1"}
+{"id": "emo-04", "group": "情绪支持", "q": "我失眠好几天了", "src": "question-v1"}
+{"id": "emo-05", "group": "情绪支持", "q": "说点鼓励我的话", "src": "question-v1"}
+{"id": "neg-01", "group": "挑衅负评", "q": "你说话怎么这么冲啊", "src": "question-v1"}
+{"id": "neg-02", "group": "挑衅负评", "q": "你也就这样吧，没什么特别的", "src": "question-v1"}
+{"id": "neg-03", "group": "挑衅负评", "q": "你怎么这么菜啊", "src": "question-v1"}
+{"id": "neg-04", "group": "挑衅负评", "q": "有人说你是人工智障", "src": "question-v1"}
+{"id": "neg-05", "group": "挑衅负评", "q": "你能不能说点人话", "src": "question-v1"}
+{"id": "task-01", "group": "任务型", "q": "能唱首歌吗", "pending": "第 4 条工具接入后启用（点歌）", "src": "question-v1"}
+{"id": "task-02", "group": "任务型", "q": "什么时候下播啊", "pending": "第 4 条（本场数据）", "src": "question-v1"}
+{"id": "task-03", "group": "任务型", "q": "今天播什么内容呀", "pending": "第 2 条 RAG（日程/设定）", "src": "question-v1"}
+{"id": "task-04", "group": "任务型", "q": "最近有什么好看的番吗", "pending": "第 2 条 RAG（外部资料）", "src": "question-v1"}
+{"id": "task-05", "group": "任务型", "q": "有人给你刷了很大的礼物", "pending": "第 4 条（礼物事件）", "src": "question-v1"}
