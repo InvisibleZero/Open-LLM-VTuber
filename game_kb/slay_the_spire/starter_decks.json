@@ -1,0 +1,40 @@
+{
+ "_meta": {
+  "source": "https://sts2.huijiwiki.com/wiki/静默猎手",
+  "version": "v0.111.1",
+  "fetched": "2026-12-08",
+  "note": "角色的初始配置。**这是杀戮尖塔2专属数据**，通用代码不认识这里的内容，只按 profile 的 run_state 声明去读。",
+  "field_doc": {
+   "scalars": "开局就有的标量（金币/血量上限/层数），运行时会被账本更新",
+   "resources.deck": "带数量的资源：count=几份，upgraded=其中几张是升级过的",
+   "resources.relics": "有无型资源（拿了就是拿了）",
+   "ascension_extra": "进阶到一定等级后额外加进牌组的，min_ascension 是最低等级"
+  }
+ },
+ "silent": {
+  "label": "静默猎手",
+  "scalars": {
+   "max_hp": 70,
+   "gold": 99,
+   "act": 1,
+   "floor": 0
+  },
+  "resources": {
+   "deck": [
+    {"name": "打击", "count": 5},
+    {"name": "防御", "count": 5},
+    {"name": "中和", "count": 1},
+    {"name": "生存者", "count": 1}
+   ],
+   "relics": ["蛇之戒指"],
+   "potions": []
+  },
+  "ascension_extra": {
+   "min_ascension": 10,
+   "resources": {
+    "deck": [{"name": "进阶之灾", "count": 1}]
+   },
+   "note": "进阶 10 以上开局多一张诅咒「进阶之灾」。二代的确切门槛待确认，1 代是 10。"
+  }
+ }
+}
