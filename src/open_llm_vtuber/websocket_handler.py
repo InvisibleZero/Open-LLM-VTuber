@@ -526,6 +526,13 @@ class WebSocketHandler:
         self, websocket: WebSocket, client_uid: str, data: WSMessage
     ) -> None:
         """Handle triggers that start a conversation"""
+        # S1：消息到达（台账第 6 条）。只是打个时间戳，任何异常都吞掉 ——
+        # 埋点不许把对话搞挂。`chat()` 里的 begin() 会认领这个时刻当起点。
+        try:
+            from .utils.turn_timing import turn_timing_note_arrival
+            turn_timing_note_arrival()
+        except Exception:
+            pass
         await handle_conversation_trigger(
             msg_type=data.get("type", ""),
             data=data,

@@ -1,3 +1,4 @@
+import os
 import re
 from typing import List, Tuple, AsyncIterator, Optional, Union, Dict, Any
 import pysbd
@@ -170,6 +171,78 @@ def contains_end_punctuation(text: str) -> bool:
     return any(punct in text for punct in END_PUNCTUATIONS)
 
 
+# 「……」是她的停顿，不是句号，pysbd 不认它（2026-11-30 实测：整条 22 字会并成一段，
+# 首音 3.3 秒）。这里把它也当句边界，**保留省略号本身**，交给 TTS 渲染迟疑语气。
+_ELLIPSIS = re.compile(r"…{2,}")
+
+
+def _visible_len(text: str) -> int:
+    """去掉标点和空白之后的字数——判「够不够长可以单独成段」要看真字。"""
+    return len(re.sub(r"[\s…，。！？、；：,.!?;:]+", "", text or ""))
+
+
+def ellipsis_split(text: str, min_head: int = 2) -> Tuple[str, str]:
+    """在第一个「……」处切一刀。返回 (头, 剩余)；头里带着省略号。切不了返回 ("", 原文)。"""
+    for m in _ELLIPSIS.finditer(text or ""):
+        head = text[: m.end()]
+        if _visible_len(head) >= min_head:
+            return head, text[m.end():]
+    return "", text or ""
+
+
+# 长句兜底（2026-12-02）：她偶尔写出一整句没有标点的话（实测 23 / 28 字各出现过一次），
+# 切句器没有边界可切 → 整段拿去合成 → 首音从 2 秒涨到 4 秒。
+# 这里在**已经切出来的段**上再补一刀：过长且内部无标点时，
+#   ① 语气词（啊/呢/吧…）→ 切在它**后面**（"……电影院啊" | "反正…"）
+#   ② 连词（但是/反正/就是…）→ 切在它**前面**（"……啊" | "反正我不在乎…"）
+# 找不到这两类就**不切**（硬切会劈开词，实测「有点|烦」这种断法不能上线）。
+# 只对中文生效，英文一律不动。
+_TAIL_PARTICLES = "啊呢吧呀嘛哦呗啦哈咯嘞吗呐"   # 别加「了」：会从「为了|解」中间切开
+_JOIN_WORDS = ("但是", "不过", "而且", "反正", "然后", "所以", "就是", "因为",
+               "其实", "要是", "可是", "不然", "只是", "再说")
+
+
+def _is_cjk_dominant(text: str) -> bool:
+    """汉字占比过半才认——英文/数字混排硬切会把词拆坏。"""
+    t = re.sub(r"[\s\W_]+", "", text or "")
+    if not t:
+        return False
+    cjk = len(re.findall(r"[\u4e00-\u9fff]", t))
+    return cjk / len(t) >= 0.6
+
+
+def _split_long_segment(text: str, max_chars: int = 8, min_chars: int = 5) -> List[str]:
+    """把一段过长的中文按语气词 / 连词 / 字数切成多段。短于 max_chars 原样返回。"""
+    text = (text or "").strip()
+    if not text or _visible_len(text) <= max_chars or not _is_cjk_dominant(text):
+        return [text] if text else []
+
+    cuts = set()
+    for i, ch in enumerate(text):
+        if ch in _TAIL_PARTICLES:
+            cuts.add(i + 1)                      # 语气词留在前一段
+    for w in _JOIN_WORDS:
+        start = 0
+        while True:
+            j = text.find(w, start)
+            if j < 0:
+                break
+            if j > 0:
+                cuts.add(j)                      # 连词开新一段
+            start = j + 1
+
+    ok = sorted(c for c in cuts if min_chars <= _visible_len(text[:c]) <= max_chars)
+    if not ok:
+        return [text]                            # 没有自然切点就整段留着，宁长不劈词
+    cut = ok[0]
+    if cut <= 0 or cut >= len(text):
+        return [text]
+    if _visible_len(text[cut:]) < min_chars:
+        return [text]                            # 尾巴太短（如「办呢」）就别切了
+    head, rest = text[:cut].strip(), text[cut:].strip()
+    return [head] + _split_long_segment(rest, max_chars, min_chars)
+
+
 def segment_text_by_regex(text: str) -> Tuple[List[str], str]:
     """
     Segment text into complete sentences using regex pattern matching.
@@ -304,6 +377,11 @@ class SentenceDivider:
         faster_first_response: bool = True,
         segment_method: str = "pysbd",
         valid_tags: List[str] = None,
+        split_on_ellipsis: bool = None,
+        ellipsis_min_head: int = 2,
+        split_long: bool = None,
+        long_max_chars: int = 8,
+        long_min_chars: int = 5,
     ):
         """
         Initialize the SentenceDivider.
@@ -312,10 +390,33 @@ class SentenceDivider:
             faster_first_response: Whether to split first sentence at commas
             segment_method: Method for segmenting sentences
             valid_tags: List of valid tag names to detect
+            split_on_ellipsis: 是否把「……」也当句边界。None = 读环境变量
+                `VTUBER_SPLIT_ELLIPSIS`（**默认开**；要跑开/关对照就传 `=0`）。
+                2026-12-01 改默认值：她的短句是训出来的、停顿用「……」不用句号，
+                不认省略号会把 20 多字并成一段，切句等于没生效。
+            ellipsis_min_head: 省略号前至少几个真字才切（防「嗯……」独占一段）
+            split_long: 超长段（>long_max_chars 且无标点）再补一刀。None = 读环境变量
+                `VTUBER_SPLIT_LONG`（**默认开**；`=0` 关掉做对照）。
+                2026-12-02 新增：她偶尔写出 23 / 28 字不带标点的整句，切句器无从下手，
+                首音因此从 2 秒涨到 4 秒。长度阈值可用 `VTUBER_SPLIT_LONG_CHARS` 调。
+            long_max_chars: 超过多少字要补切（默认 8；2026-12-02 由 12 下调，听感与首音平衡点）
+            long_min_chars: 补切后每段的下限（低于 5 字会踩「算得比播得慢」）
         """
         self.faster_first_response = faster_first_response
         self.segment_method = segment_method
         self.valid_tags = valid_tags or ["think"]
+        if split_on_ellipsis is None:
+            split_on_ellipsis = os.environ.get("VTUBER_SPLIT_ELLIPSIS", "1") == "1"
+        self.split_on_ellipsis = split_on_ellipsis
+        self.ellipsis_min_head = ellipsis_min_head
+        if split_long is None:
+            split_long = os.environ.get("VTUBER_SPLIT_LONG", "1") == "1"
+        self.split_long = split_long
+        try:
+            self.long_max_chars = int(os.environ.get("VTUBER_SPLIT_LONG_CHARS", long_max_chars))
+        except ValueError:
+            self.long_max_chars = long_max_chars
+        self.long_min_chars = long_min_chars
         self._is_first_sentence = True
         self._buffer = ""
         # Replace active_tags dict with a stack to handle nesting
@@ -489,6 +590,20 @@ class SentenceDivider:
             if original_buffer_len > 0:
                 current_tags = self._get_current_tags()
 
+                # 省略号当句边界（默认开，`VTUBER_SPLIT_ELLIPSIS=0` 关）。
+                # 放在逗号分支之前：她惯用「前半句……后半句」，省略号比逗号更靠前也更像语气停顿。
+                if self.split_on_ellipsis:
+                    head, rest = ellipsis_split(self._buffer, self.ellipsis_min_head)
+                    if head:
+                        yield SentenceWithTags(
+                            text=head.strip(),
+                            tags=current_tags or [TagInfo("", TagState.NONE)],
+                        )
+                        self._buffer = rest.lstrip()
+                        self._is_first_sentence = False
+                        processed_something = True
+                        continue  # Restart processing loop
+
                 # Handle first sentence with comma if enabled
                 if (
                     self._is_first_sentence
@@ -546,6 +661,15 @@ class SentenceDivider:
             )
             self._buffer = ""  # Clear buffer after flushing
 
+    def _expand_long_segment(self, sentence: "SentenceWithTags") -> List["SentenceWithTags"]:
+        """超长段再切几刀。只改「合成粒度」，文字一字不增不减（拼回去等于原文）。"""
+        if not self.split_long:
+            return [sentence]
+        parts = _split_long_segment(sentence.text, self.long_max_chars, self.long_min_chars)
+        if len(parts) <= 1:
+            return [sentence]
+        return [SentenceWithTags(text=p, tags=sentence.tags) for p in parts]
+
     async def process_stream(
         self, segment_stream: AsyncIterator[Union[str, Dict[str, Any]]]
     ) -> AsyncIterator[Union[SentenceWithTags, Dict[str, Any]]]:
@@ -566,20 +690,22 @@ class SentenceDivider:
             if isinstance(item, dict):
                 # Before yielding the dict, process and yield any complete sentences formed so far
                 async for sentence in self._process_buffer():
-                    self._full_response.append(
-                        sentence.text
-                    )  # Track for complete response
-                    yield sentence
+                    for piece in self._expand_long_segment(sentence):
+                        self._full_response.append(
+                            piece.text
+                        )  # Track for complete response
+                        yield piece
                 # Now yield the dictionary
                 yield item
             elif isinstance(item, str):
                 self._buffer += item
                 # Process the buffer incrementally as string chunks arrive
                 async for sentence in self._process_buffer():
-                    self._full_response.append(
-                        sentence.text
-                    )  # Track for complete response
-                    yield sentence
+                    for piece in self._expand_long_segment(sentence):
+                        self._full_response.append(
+                            piece.text
+                        )  # Track for complete response
+                        yield piece
             else:
                 logger.warning(
                     f"SentenceDivider received unexpected type: {type(item)}"
@@ -587,8 +713,9 @@ class SentenceDivider:
 
         # After the stream finishes, flush any remaining text in the buffer
         async for sentence in self._flush_buffer():
-            self._full_response.append(sentence.text)
-            yield sentence
+            for piece in self._expand_long_segment(sentence):
+                self._full_response.append(piece.text)
+                yield piece
 
     @property
     def complete_response(self) -> str:

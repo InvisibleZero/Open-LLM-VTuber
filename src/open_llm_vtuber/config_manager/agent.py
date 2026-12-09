@@ -32,6 +32,13 @@ class BasicMemoryAgentConfig(I18nMixin, BaseModel):
     faster_first_response: Optional[bool] = Field(True, alias="faster_first_response")
     segment_method: Literal["regex", "pysbd"] = Field("pysbd", alias="segment_method")
     use_mcpp: Optional[bool] = Field(False, alias="use_mcpp")
+    # 这两个开关必须在模型里声明。不声明的话 pydantic 会把 conf 里的值直接丢掉，
+    # agent 那边的 .get("use_tool_gate", False) 永远拿到 False —— 开关写了等于没写。
+    use_tool_gate: Optional[bool] = Field(False, alias="use_tool_gate")
+    use_tool_prefetch: Optional[bool] = Field(False, alias="use_tool_prefetch")
+    # 活动记录：把「这句弹幕提到了什么」写进 activity_item（全局、不按观众）。
+    # 只记录、不影响对话；写库失败静默。默认关，验收后再开。
+    use_activity_log: Optional[bool] = Field(False, alias="use_activity_log")
     mcp_enabled_servers: Optional[List[str]] = Field([], alias="mcp_enabled_servers")
 
     DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
@@ -50,6 +57,18 @@ class BasicMemoryAgentConfig(I18nMixin, BaseModel):
         "use_mcpp": Description(
             en="Whether to use MCP (Model Context Protocol) for the agent (default: True)",
             zh="是否使用为智能体启用 MCP (Model Context Protocol) Plus（默认：False）",
+        ),
+        "use_tool_gate": Description(
+            en="Whether to gate tool injection by intent (deny = model cannot see any tools)",
+            zh="是否按意图闸过滤工具：判 deny 时模型连工具列表都看不到（默认：False）",
+        ),
+        "use_tool_prefetch": Description(
+            en="Whether to prefetch tool results by code before LLM generation (independent of use_tool_gate)",
+            zh="是否在生成前由代码直接查好工具结果塞进上下文（不依赖上面的闸门开关，默认：False）",
+        ),
+        "use_activity_log": Description(
+            en="Whether to record mentioned entities into activity_item (global, not per-viewer)",
+            zh="是否把「这句弹幕提到了什么」写进活动库 activity_item（全局、不按观众，默认：False）",
         ),
         "mcp_enabled_servers": Description(
             en="List of MCP servers to enable for the agent",

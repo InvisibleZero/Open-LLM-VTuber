@@ -419,7 +419,10 @@ class IndexTTSConfig(I18nMixin):
     use_emo_text: bool = Field(False, alias="use_emo_text")
     interval_silence: int = Field(200, alias="interval_silence")
     max_tokens: int = Field(120, alias="max_tokens")
-    timeout: int = Field(120, alias="timeout")
+    # 20 秒：这是「整段请求」的上限，含排在前面几句后面的等待，不是单句合成耗时。
+    # 单句合成实测 1~2.3 秒，一轮 4~5 句最后一句要等 6~8 秒，10 秒会误杀。
+    # 首次合成（模型正在加载）另有 60 秒宽限，在 index_tts.py 的 _COLD_TIMEOUT 里。
+    timeout: int = Field(20, alias="timeout")
 
     DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
         "api_url": Description(
@@ -451,7 +454,8 @@ class IndexTTSConfig(I18nMixin):
             en="Max text tokens per segment", zh="每段最大文本 token 数"
         ),
         "timeout": Description(
-            en="HTTP timeout in seconds", zh="请求超时秒数"
+            en="HTTP timeout in seconds, queueing included (first synthesis gets a 60s cold-start grace)",
+            zh="请求超时秒数（含排队；首次合成另有 60 秒冷启动宽限）",
         ),
     }
 

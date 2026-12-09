@@ -20,6 +20,11 @@ from .tts_interface import TTSInterface
 os.environ.setdefault("NO_PROXY", "localhost,127.0.0.1,::1")
 os.environ.setdefault("no_proxy", "localhost,127.0.0.1,::1")
 
+# 冷启动宽限：首次推理实测 29 秒（43 字），warm 超时（20 秒）接不住。
+# 只在「还没成功合成过 / 刚发现服务连不上」时发一次，发完就回落到 warm 超时——
+# 否则引擎卡死时每一句都要等 60 秒，比 120 秒的旧行为好不了多少。
+_COLD_TIMEOUT = 60.0
+
 
 class TTSEngine(TTSInterface):
     def __init__(
@@ -43,6 +48,13 @@ class TTSEngine(TTSInterface):
         self.interval_silence = interval_silence
         self.max_tokens = max_tokens
         self.timeout = timeout
+        # warm = 至少成功合成过一句。False 时下一句给一次冷启动宽限（_COLD_TIMEOUT），
+        # 宽限只发一次（_cold_left），发完不论成败都回落到 self.timeout。
+        self._warm = False
+        self._cold_left = 1
+        # 上一次失败属于哪一类（last_error_kind），给上层决定「要不要重试」：timeout / conn / httpNNN / ""。
+        # 不用异常传递是因为 generate_audio 的返回值约定不能改（面板试听等也在用）。
+        self.last_error_kind = ""
         self.session = requests.Session()
         self.session.trust_env = False  # ignore HTTP_PROXY from the shell
         self.file_extension = "wav"
@@ -97,15 +109,36 @@ class TTSEngine(TTSInterface):
             payload["use_emo_text"] = True
             payload["emo_text"] = text
 
+        self.last_error_kind = ""
+        if self._warm:
+            tmo = self.timeout
+        elif self._cold_left > 0:
+            self._cold_left -= 1
+            tmo = max(self.timeout, _COLD_TIMEOUT)
+        else:
+            tmo = self.timeout
         try:
-            r = self.session.post(self.api_url, json=payload, timeout=self.timeout)
+            r = self.session.post(self.api_url, json=payload, timeout=tmo)
+        except requests.exceptions.Timeout:
+            # 卡死：不再重试（重试只会把 10 秒变 20 秒），也不放开冷启动宽限——
+            # 引擎「活着但很慢」和「刚重启、正在加载」在这一层分不出来，
+            # 而前者更常见，选它。真重启了，下一句会抛连接错误，那时再给宽限。
+            self.last_error_kind = "timeout"
+            logger.error(f"IndexTTS 超时 {tmo:.0f}s（warm={self._warm}）: {text[:16]}")
+            return None
         except Exception as e:
+            self.last_error_kind = "conn"
+            self._warm = False        # 服务可能重启过，下一句重新给一次冷启动宽限
+            self._cold_left = 1
             logger.error(f"IndexTTS request failed: {e}")
             return None
 
         if r.status_code != 200:
+            self.last_error_kind = f"http{r.status_code}"
             logger.error(f"IndexTTS {r.status_code}: {r.text[:300]}")
             return None
+
+        self._warm = True
 
         with open(file_name, "wb") as f:
             f.write(r.content)

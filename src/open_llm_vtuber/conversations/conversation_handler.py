@@ -66,6 +66,8 @@ async def handle_conversation_trigger(
         user_input = data.get("text", "")
         # 弹幕桥在 payload 里带 {"uid":..,"name":..}，没带就保持 None。
         # 老桥连新服务不能因为这个字段报错，所以只在真有身份时才建 metadata。
+        # 先给 None：原来没有初始化，桥不带 sender 时后面用到 metadata 会 NameError。
+        metadata = None
         sender = data.get("sender") or {}
         uid = str(sender.get("uid") or "").strip()
         if uid:
@@ -78,6 +80,17 @@ async def handle_conversation_trigger(
             metadata = metadata or {}
             # 「这一轮要做什么」属于企划层，不属于观众原话 —— 放 metadata 带下去
             metadata["task_hint"] = task_hint
+        # 桥在入队时就串行抽好了「这句里有什么可查的专名」，随消息带下来。
+        # 主服务直接用，不用再等一次小模型（省 33 ms，模型冷启动时省 1.5 s）。
+        entity = str(data.get("lookup_entity") or "").strip()
+        if entity:
+            metadata = metadata or {}
+            metadata["lookup_entity"] = entity
+        # 桥连百科都查好了（还压成了口语），主服务直接用，不用再等网络
+        lookup_text = str(data.get("lookup_text") or "").strip()
+        if lookup_text:
+            metadata = metadata or {}
+            metadata["lookup_text"] = lookup_text
     else:  # mic-audio-end
         user_input = received_data_buffers[client_uid]
         received_data_buffers[client_uid] = np.array([])
