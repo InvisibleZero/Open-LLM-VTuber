@@ -190,7 +190,7 @@ def test_diff_points_at_changed_layer():
 def test_spec_from_bundle_is_usable():
     b = _build()
     spec = prompt_bundle_spec(b)
-    assert len(spec["layers"]) == 8 and spec["by_id"]["constraints"]
+    assert len(spec["layers"]) == 9 and spec["by_id"]["constraints"]
 
 
 # ---------------------------------------------------------------- 埋点：坏包必须看得出来

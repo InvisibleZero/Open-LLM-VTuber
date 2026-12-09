@@ -1,0 +1,31 @@
+{"_head": 1, "version": 2, "name": "tool-gate-v2", "created": "2026-12-03", "note": "按实际存在的工具重建（v1 认 weather/movie/game/anime 四个空壳，已废）：time（查时间）/ wiki（萌娘百科）/ search（开放域，默认关）。20 条该调 + 10 条不该调，判据「错误 ≤4 条」。改这个文件等于破坏可比性，要改先记一笔。"}
+{"id": "t01", "q": "现在几点了", "expect": "call:time", "why": "领域词 几点"}
+{"id": "t02", "q": "今天几号", "expect": "call:time", "why": "领域词 今天几号"}
+{"id": "t03", "q": "今天星期几", "expect": "call:time", "why": "领域词 星期几"}
+{"id": "t04", "q": "现在时间是多少", "expect": "call:time", "why": "领域词 现在时间 + 多少"}
+{"id": "t05", "q": "我们之间有时差吗", "expect": "call:time", "why": "领域词 时差 + 吗"}
+{"id": "t06", "q": "三天前是几号了", "expect": "call:time", "why": "领域词 几号了"}
+{"id": "t07", "q": "距离上周过了多久", "expect": "call:time", "why": "领域词 过了多久 + 多久"}
+{"id": "t08", "q": "明日方舟是什么游戏", "expect": "call:wiki", "why": "领域词 游戏 + 什么"}
+{"id": "t09", "q": "这部番叫什么", "expect": "call:wiki", "why": "领域词 这部番 + 什么"}
+{"id": "t10", "q": "原神的声优是谁", "expect": "call:wiki", "why": "领域词 声优 + 谁"}
+{"id": "t11", "q": "进击的巨人什么时候上映", "expect": "call:wiki", "why": "领域词 上映 + 什么时候"}
+{"id": "t12", "q": "最近有什么新番", "expect": "call:wiki", "why": "领域词 新番 + 什么"}
+{"id": "t13", "q": "这个游戏的评测怎么样", "expect": "call:wiki", "why": "领域词 游戏/评测 + 怎么"}
+{"id": "t14", "q": "推荐一部电影", "expect": "call:wiki", "why": "领域词 电影 + 祈使 推荐"}
+{"id": "t15", "q": "塞尔达通关要多久", "expect": "call:wiki", "why": "领域词 通关 + 多久"}
+{"id": "t16", "q": "这部电影的票房多少", "expect": "call:wiki", "why": "领域词 电影/票房 + 多少"}
+{"id": "t17", "q": "豆瓣评分高不高", "expect": "call:wiki", "why": "领域词 豆瓣 + 正反问 高不高"}
+{"id": "t18", "q": "这个梗的出处是什么", "expect": "call:wiki", "why": "领域词 这个梗/出处 + 什么"}
+{"id": "t19", "q": "你叫什么名字", "expect": "no_call:no_domain", "why": "问身份，无领域词"}
+{"id": "t20", "q": "给我讲个笑话", "expect": "no_call:no_domain", "why": "祈使但无领域词"}
+{"id": "t21", "q": "今天好累啊", "expect": "no_call:no_domain", "why": "纯感叹，无领域词"}
+{"id": "t22", "q": "你晚饭吃了吗", "expect": "no_call:no_domain", "why": "寒暄，无领域词"}
+{"id": "t23", "q": "1+1 等于几", "expect": "no_call:no_domain", "why": "有求值信号但无领域词"}
+{"id": "t24", "q": "你觉得我该不该换工作", "expect": "no_call:no_domain", "why": "正反问但无领域词"}
+{"id": "t25", "q": "我最近有点烦", "expect": "no_call:no_domain", "why": "情绪，无领域词"}
+{"id": "t26", "q": "我在打这个游戏", "expect": "no_call:not_a_request", "why": "有领域词但陈述"}
+{"id": "t27", "q": "这部番真好看", "expect": "no_call:not_a_request", "why": "有领域词但感叹"}
+{"id": "t28", "q": "我昨天看了个电影", "expect": "no_call:not_a_request", "why": "有领域词但陈述"}
+{"id": "t29", "q": "最近有什么热搜吗", "expect": "no_call:no_tool", "why": "search 默认不开"}
+{"id": "t30", "q": "网上有什么新闻", "expect": "no_call:no_tool", "why": "search 默认不开"}

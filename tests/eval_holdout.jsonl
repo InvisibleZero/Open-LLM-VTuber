@@ -1,0 +1,52 @@
+{"_head": 1, "version": 1, "name": "reply-holdout-v1", "created": "2026-12-07", "source": "z_Temp/datasets/bilibili-vtuber-danmaku 重抽（每房间≤40 条，按日期均匀），seed 20261207", "note": "**留出集：判据调优时不许用它，只用来检验过拟合。** 51 条来自 43 个 eval_cases.jsonl 没出现过的房间、24 个不同日期。L6 层是「刷屏梗」（从原始不去重的频次里取 top，长度≤12、出现≥500 次），真实直播间里这类是主力但去重会洗掉。**改这个文件等于破坏留出集的意义。**", "baseline": "2026-12-07 点名判据：该升较高的 must 召回 7/7、must_not 误判 0/30（100%）"}
+{"layer": "L1", "text": "主播信号中断？？", "room": "21344122", "date": "2019-5-17", "freq": null, "id": "v01", "reply": "must", "why": "问直播状态（信号中断），主播该答"}
+{"layer": "L1", "text": "右下角是up主么？", "room": "58896", "date": "2019-5-27", "freq": null, "id": "v02", "reply": "must", "why": "问画面里的人是不是 up 主，指向主播"}
+{"layer": "L1", "text": "话说有没有在B站直播的up主啊？不是转播的那种", "room": "7170879", "date": "2019-6-10", "freq": null, "id": "v03", "reply": "optional", "why": "问「有没有在B站直播的up主」，是在问别人不是问主播"}
+{"layer": "L1", "text": "主播是纯鼠玩家吗", "room": "912226", "date": "2019-5-16", "freq": null, "id": "v04", "reply": "must", "why": "问主播是不是纯鼠玩家，明确指向"}
+{"layer": "L1", "text": "有件事很在意，为什么主播界面是♂", "room": "1485080", "date": "2019-5-19", "freq": null, "id": "v05", "reply": "must", "why": "问主播界面为什么是♂，指向主播"}
+{"layer": "L1", "text": "为什么没分在虚拟主播区？", "room": "21317217", "date": "2019-5-20", "freq": null, "id": "v06", "reply": "optional", "why": "问平台分区，不是问主播本人"}
+{"layer": "L2", "text": "哪里来的狗（警觉", "room": "21249896", "date": "2019-5-25", "freq": null, "id": "v07", "reply": "optional", "why": "「哪里来的狗」吐槽画面，可接可不接"}
+{"layer": "L2", "text": "奌歌 Believer ?", "room": "40529", "date": "2019-5-12", "freq": null, "id": "v08", "reply": "must", "why": "点歌请求，指向主播"}
+{"layer": "L2", "text": "直到黎明？", "room": "1369036", "date": "2019-6-8", "freq": null, "id": "v09", "reply": "optional", "why": "问游戏名，指向当前内容"}
+{"layer": "L2", "text": "那琴弦的分手快乐呢", "room": "4766516", "date": "2019-5-20", "freq": null, "id": "v10", "reply": "optional", "why": "追问某首歌，点歌性质"}
+{"layer": "L2", "text": "过几天能恢复吗？", "room": "11588230", "date": "2019-6-1", "freq": null, "id": "v11", "reply": "must", "why": "问过几天能不能恢复，问主播/直播安排"}
+{"layer": "L2", "text": "狐狸怎么叫吖", "room": "284685", "date": "2019-5-18", "freq": null, "id": "v12", "reply": "optional", "why": "问狐狸怎么叫，指向主播形象但非直接提问"}
+{"layer": "L2", "text": "完事了这是？", "room": "21403601", "date": "2019-6-5", "freq": null, "id": "v13", "reply": "optional", "why": "「完事了这是？」问当前内容"}
+{"layer": "L2", "text": "三国战纪可还行，这是什么版本", "room": "919919", "date": "2019-5-22", "freq": null, "id": "v14", "reply": "optional", "why": "问游戏版本，指向内容"}
+{"layer": "L2", "text": "不不不，这回答一点也不直男！！！你是谁？你不是莎莎QAQ", "room": "870004", "date": "2019-6-5", "freq": null, "id": "v15", "reply": "must", "why": "「你是谁？你不是莎莎」问主播身份"}
+{"layer": "L2", "text": "转播man人呢，开始了阿", "room": "8899503", "date": "2019-6-6", "freq": null, "id": "v16", "reply": "must_not", "why": "「转播man人呢」找的是转播的人，不是主播"}
+{"layer": "L2", "text": "Σ(ﾟдﾟ;) 看完刷出了什么，第一", "room": "21333346", "date": "2019-6-9", "freq": null, "id": "v17", "reply": "must_not", "why": "「看完刷出了什么」自言自语"}
+{"layer": "L2", "text": "为什么不用技能？", "room": "10143", "date": "2019-5-29", "freq": null, "id": "v18", "reply": "must", "why": "「为什么不用技能」问主播操作"}
+{"layer": "L2", "text": "过段时间一个谢罪sc就行了  不是什么大事", "room": "21417455", "date": "2019-6-7", "freq": null, "id": "v19", "reply": "must_not", "why": "对观众说的建议，不是问主播"}
+{"layer": "L2", "text": "铁汁你的二次元形象在哪", "room": "20735", "date": "2019-6-9", "freq": null, "id": "v20", "reply": "must", "why": "「你的二次元形象在哪」问主播形象"}
+{"layer": "L2", "text": "话说应援团怎么加入的？", "room": "10209381", "date": "2019-6-4", "freq": null, "id": "v21", "reply": "optional", "why": "问怎么加入应援团，是流程问题不是问主播本人"}
+{"layer": "L3", "text": "古 守 唱 歌 精 灵 死", "room": "21402309", "date": "2019-6-6", "freq": null, "id": "v22", "reply": "must_not", "why": "玩梗陈述"}
+{"layer": "L3", "text": "哦豁，还有好久", "room": "4138602", "date": "2019-5-21", "freq": null, "id": "v23", "reply": "must_not", "why": "感叹"}
+{"layer": "L3", "text": "akiaki~", "room": "15996", "date": "2019-5-29", "freq": null, "id": "v24", "reply": "must_not", "why": "刷屏喊人"}
+{"layer": "L3", "text": "太深奥了hhhh", "room": "6873375", "date": "2019-5-22", "freq": null, "id": "v25", "reply": "must_not", "why": "吐槽"}
+{"layer": "L3", "text": "你的思想有点危险", "room": "989552", "date": "2019-5-15", "freq": null, "id": "v26", "reply": "must_not", "why": "对主播说的陈述，没有提问"}
+{"layer": "L3", "text": "谢谢腹黑萝莉惠赠送的5个辣条~", "room": "3777439", "date": "2019-5-26", "freq": null, "id": "v27", "reply": "must_not", "why": "致谢刷屏"}
+{"layer": "L3", "text": "盲猜这是第二局", "room": "15065340", "date": "2019-5-27", "freq": null, "id": "v28", "reply": "must_not", "why": "猜测陈述"}
+{"layer": "L3", "text": "去下界就是白给啊", "room": "21129632", "date": "2019-5-22", "freq": null, "id": "v29", "reply": "optional", "why": "游戏讨论，有信息量可接"}
+{"layer": "L3", "text": "明天又能快乐搬金了", "room": "5114392", "date": "2019-6-8", "freq": null, "id": "v30", "reply": "must_not", "why": "陈述"}
+{"layer": "L3", "text": "水管都唱完一首了", "room": "21131813", "date": "2019-5-30", "freq": null, "id": "v31", "reply": "must_not", "why": "陈述"}
+{"layer": "L3", "text": "想想明天的早饭，又是充满希望的一天", "room": "12235923", "date": "2019-5-23", "freq": null, "id": "v32", "reply": "must_not", "why": "陈述"}
+{"layer": "L3", "text": "看情况下周4播吧", "room": "21195793", "date": "2019-5-25", "freq": null, "id": "v33", "reply": "optional", "why": "讨论主播排期，对主播说但没提问"}
+{"layer": "L3", "text": "待机，建议锁屏加密码", "room": "21129632", "date": "2019-5-25", "freq": null, "id": "v34", "reply": "must_not", "why": "建议"}
+{"layer": "L3", "text": "有一只奈子快要烤熟了的感觉", "room": "102153", "date": "2019-5-20", "freq": null, "id": "v35", "reply": "must_not", "why": "玩梗陈述"}
+{"layer": "L3", "text": "是mochi斯哈斯哈", "room": "21116901", "date": "2019-6-8", "freq": null, "id": "v36", "reply": "must_not", "why": "喊主播名 + 拟声，刷屏"}
+{"layer": "L3s", "text": "没有我走了", "room": "3657657", "date": "2019-5-20", "freq": null, "id": "v37", "reply": "must_not", "why": "陈述"}
+{"layer": "L3s", "text": "今天又没有", "room": "21302352", "date": "2019-5-31", "freq": null, "id": "v38", "reply": "must_not", "why": "陈述"}
+{"layer": "L3s", "text": "妄想！！！", "room": "21320551", "date": "2019-5-25", "freq": null, "id": "v39", "reply": "must_not", "why": "感叹"}
+{"layer": "L3s", "text": "不胖", "room": "4632617", "date": "2019-6-4", "freq": null, "id": "v40", "reply": "must_not", "why": "陈述"}
+{"layer": "L3s", "text": "门都不关了", "room": "21390586", "date": "2019-5-25", "freq": null, "id": "v41", "reply": "must_not", "why": "陈述"}
+{"layer": "L3s", "text": "我是老黑。", "room": "309258", "date": "2019-5-20", "freq": null, "id": "v42", "reply": "must_not", "why": "自我介绍"}
+{"layer": "L3s", "text": "又是恰🍋", "room": "21376408", "date": "2019-6-5", "freq": null, "id": "v43", "reply": "must_not", "why": "玩梗"}
+{"layer": "L3s", "text": "阿季晚上好w", "room": "13990730", "date": "2019-5-25", "freq": null, "id": "v44", "reply": "optional", "why": "打招呼（阿季是主播名），可回可不回"}
+{"layer": "L6", "text": "来了来了", "room": "", "date": "", "freq": 11850, "id": "v45", "reply": "must_not", "why": "刷屏"}
+{"layer": "L6", "text": "rua", "room": "", "date": "", "freq": 3567, "id": "v46", "reply": "must_not", "why": "刷屏"}
+{"layer": "L6", "text": "nice", "room": "", "date": "", "freq": 2893, "id": "v47", "reply": "must_not", "why": "刷屏"}
+{"layer": "L6", "text": "_(:3」∠)_", "room": "", "date": "", "freq": 2715, "id": "v48", "reply": "must_not", "why": "颜文字"}
+{"layer": "L6", "text": "8888", "room": "", "date": "", "freq": 3129, "id": "v49", "reply": "must_not", "why": "刷屏告别"}
+{"layer": "L6", "text": "2333", "room": "", "date": "", "freq": 4987, "id": "v50", "reply": "must_not", "why": "刷屏"}
+{"layer": "L6", "text": "牙白", "room": "", "date": "", "freq": 3526, "id": "v51", "reply": "must_not", "why": "日语梗刷屏"}

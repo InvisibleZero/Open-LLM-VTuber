@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
-"""数据层测试：层表能读能验、企划库能读写、状态能热切换。
+"""数据层测试：层表能读能验。
+
+（企划库测试已独立到 `tests/test_live_program.py`——企划是唯一不进包、可拆卸的
+内容，要能脱离 prompt_stack 单独回归。）
 
 跟项目里其他测试一样，直接跑：`python tests/test_prompt_stack_data.py`
 不装 pytest。所有临时文件都在临时目录里，**不碰**正在直播用的那份层表与状态。
@@ -22,7 +25,6 @@ import yaml
 # 模块要按路径取，不能用 `from prompt_stack import x` ——
 # 包里的同名函数会把子模块盖掉（`prompt_layer_spec` 既是模块名也是函数名）。
 spec_mod = importlib.import_module("prompt_stack.prompt_layers")
-program_mod = importlib.import_module("prompt_stack.prompt_program")
 from prompt_stack.prompt_layers import (          # noqa: E402
     PromptLayerSpecError,
     prompt_layer_budget_total,
@@ -89,15 +91,20 @@ def _spec_error(tmp_dir, layers, cap=4000, strict=False):
 
 def test_real_layer_table_loads():
     spec = prompt_layer_spec()
+    # 2026-12-07 加了 topic（分支主题），插在 program 之后、style 之前。
+    # 顺序即 yaml 里的声明顺序，body 段内的实际渲染顺序看 render_order。
     assert [x["id"] for x in spec["layers"]] == [
-        "constraints", "persona", "program", "style",
+        "constraints", "persona", "program", "style", "topic",
         "memory", "world", "history", "input"]
 
 
 def test_real_budget_total_counts_tail_repeat():
     spec = prompt_layer_spec()
-    # 硬约束头尾双挂 → 120 记 240；history 按轮数计，不进 token 之和
-    assert prompt_layer_budget_total(spec) == 240 + 600 + 200 + 150 + 120 + 200 + 40
+    # 硬约束头尾双挂 → 120 记 240；history 按轮数计，不进 token 之和。
+    # program 400（2026-12-04 从 200 上调：企划层要装 task_text/style/subject/task_hint 四段）
+    # topic 200（2026-12-07 新增：分支主题，主动发言时给「已说过什么 + 下一步聊什么」）
+    assert prompt_layer_budget_total(spec) == (240 + 600 + 400 + 150 + 200
+                                              + 120 + 200 + 40)
     assert prompt_layer_budget_total(spec) <= spec["total_budget_tokens"]
 
 
@@ -236,91 +243,6 @@ def test_strict_sources_rejects_missing_file():
     ]
     msg = _spec_error(_tmpdir(), layers, strict=True)
     assert "nope.md" in msg
-
-
-# ---------------------------------------------------------------- 企划库
-
-def _use_tmp_program(tmp_dir):
-    return _swap(program_mod,
-                 LIVE_PROGRAM_LIB=os.path.join(tmp_dir, "lib.json"),
-                 LIVE_PROGRAM_STATE=os.path.join(tmp_dir, "state.json"))
-
-
-def _reset_cache():
-    with program_mod._cache_lock:
-        program_mod._cache.update({"lib_mtime": None, "state_mtime": None, "item": None})
-
-
-def test_program_ensure_migrates_three_defaults():
-    with _swap(program_mod, LIVE_PROGRAM_LIB=os.path.join(_tmpdir(), "lib.json"),
-               LIVE_PROGRAM_STATE=os.path.join(_tmpdir(), "state.json")):
-        lib = program_mod.live_program_ensure()
-        assert [x["id"] for x in lib["items"]] == ["chat", "game", "reaction"]
-        assert os.path.isfile(program_mod.LIVE_PROGRAM_LIB)
-
-
-def test_program_current_defaults_when_no_state():
-    with _use_tmp_program(_tmpdir()):
-        _reset_cache()
-        program_mod.live_program_ensure()
-        cur = program_mod.live_program_current()
-        assert cur["id"] == "chat" and cur["source"] == "default"
-
-
-def test_program_switch_is_hot_and_visible():
-    tmp = _tmpdir()
-    with _use_tmp_program(tmp):
-        _reset_cache()
-        program_mod.live_program_ensure()
-        program_mod.live_program_current()          # 先读一次，让缓存热起来
-        program_mod.live_program_set("game")
-        cur = program_mod.live_program_current()
-        assert cur["id"] == "game" and cur["source"] == "on_air"
-        assert cur["max_chars_per_segment"] == 30
-
-
-def test_program_set_rejects_unknown_id():
-    with _use_tmp_program(_tmpdir()):
-        _reset_cache()
-        program_mod.live_program_ensure()
-        try:
-            program_mod.live_program_set("nope")
-        except ValueError:
-            return
-    raise AssertionError("切到不存在的企划应当报错")
-
-
-def test_program_falls_back_when_air_id_removed():
-    with _use_tmp_program(_tmpdir()):
-        _reset_cache()
-        lib = program_mod.live_program_ensure()
-        program_mod.live_program_set("reaction")
-        lib["items"] = [x for x in lib["items"] if x["id"] != "reaction"]
-        program_mod.live_program_write(lib)
-        cur = program_mod.live_program_current()
-        assert cur["source"] == "default" and cur["id"] == "chat"
-
-
-def test_program_write_rejects_bad_policy():
-    with _use_tmp_program(_tmpdir()):
-        _reset_cache()
-        lib = program_mod.live_program_ensure()
-        lib["items"][0]["rag_policy"] = "whatever"
-        try:
-            program_mod.live_program_write(lib)
-        except ValueError:
-            return
-    raise AssertionError("不合法的 rag_policy 应当被拒")
-
-
-def test_lib_file_is_valid_json_after_write():
-    tmp = _tmpdir()
-    with _use_tmp_program(tmp):
-        _reset_cache()
-        program_mod.live_program_ensure()
-        with open(program_mod.LIVE_PROGRAM_LIB, encoding="utf-8") as f:
-            data = json.load(f)
-        assert data["version"] == 1 and len(data["items"]) == 3
 
 
 if __name__ == "__main__":

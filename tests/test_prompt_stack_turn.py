@@ -15,7 +15,7 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from prompt_stack import prompt_program as program_mod      # noqa: E402
+from live_program import store as program_mod      # noqa: E402
 from prompt_stack.prompt_turn import (                      # noqa: E402
     FALLBACK_REPLY,
     NUM_PREDICT,
@@ -141,6 +141,44 @@ def test_task_hint_goes_into_program_layer():
     b = _build(task_hint="这条是礼物，感谢一句。")
     assert "感谢一句" in b["system"]
     assert "感谢一句" not in b["messages"][-1]["content"]
+
+
+def test_subject_goes_into_program_layer(tmp_path):
+    """当前对象（在玩/看在什么）必须拼进 system，模型才能消解「这个游戏」。"""
+    real_lib, real_state = program_mod.LIVE_PROGRAM_LIB, program_mod.LIVE_PROGRAM_STATE
+    try:
+        program_mod.LIVE_PROGRAM_LIB = os.path.join(tmp_path, "lib.json")
+        program_mod.LIVE_PROGRAM_STATE = os.path.join(tmp_path, "state.json")
+        with program_mod._cache_lock:
+            program_mod._cache.update({"lib_mtime": None, "state_mtime": None, "item": None})
+        program_mod.live_program_ensure()
+        program_mod.live_program_set("game")
+        program_mod.live_program_set_subject("明日方舟", "game")
+        b = _build()
+        assert "明日方舟" in b["system"]
+        assert "当前正在玩" in b["system"]
+    finally:
+        program_mod.LIVE_PROGRAM_LIB, program_mod.LIVE_PROGRAM_STATE = real_lib, real_state
+        with program_mod._cache_lock:
+            program_mod._cache.update({"lib_mtime": None, "state_mtime": None, "item": None})
+
+
+def test_empty_subject_tells_model_to_ask(tmp_path):
+    """没设当前对象 → 明确禁止猜，遇到指代要反问。"""
+    real_lib, real_state = program_mod.LIVE_PROGRAM_LIB, program_mod.LIVE_PROGRAM_STATE
+    try:
+        program_mod.LIVE_PROGRAM_LIB = os.path.join(tmp_path, "lib.json")
+        program_mod.LIVE_PROGRAM_STATE = os.path.join(tmp_path, "state.json")
+        with program_mod._cache_lock:
+            program_mod._cache.update({"lib_mtime": None, "state_mtime": None, "item": None})
+        program_mod.live_program_ensure()
+        program_mod.live_program_set("game")     # 切企划会把 subject 清空
+        b = _build()
+        assert "反问" in b["system"]
+    finally:
+        program_mod.LIVE_PROGRAM_LIB, program_mod.LIVE_PROGRAM_STATE = real_lib, real_state
+        with program_mod._cache_lock:
+            program_mod._cache.update({"lib_mtime": None, "state_mtime": None, "item": None})
 
 
 def test_memory_layer_carries_source_marker():
