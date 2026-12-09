@@ -48,10 +48,13 @@ layers:
     source_kind: program_store
     source_ref: live_program
     condition: program_set
-    budget: 200
+    # 2026-12-04：200 → 400。企划层现在要装四段（小类 task_text / style_override /
+    # 「当前正在玩：X」或反问约束 / task_hint），200 token（约 100 汉字）经常顶到
+    # 上限被裁，裁剪顺序 trim_order=4 会先丢尾部的 task_hint。总预算 4000 有余量。
+    budget: 400
     budget_unit: token
     conflict_rank: 3
-    trim_order: 4
+    trim_order: 5
     can_trim: true
     render_position: body
     render_order: 0
@@ -65,7 +68,26 @@ layers:
     budget: 150
     budget_unit: token
     conflict_rank: 4
-    trim_order: 5
+    trim_order: 6
+    can_trim: true
+    render_position: body
+    render_order: 2
+    render_again_at_tail: false
+
+  # 2026-12-07 新增：分支主题。跟 `input` 层（弹幕原话）**故意分开**——
+  # 两者性质不同：弹幕是外部数据、不能裁；分支主题是内部上下文、可裁。
+  # 主动发言时渲染「已经说过什么 + 下一步聊什么」，回弹幕时只渲染「当前在聊什么」
+  # （给「下一步」会诱导模型忽略观众继续说自己的）。
+  # 详细理由见 live_topic/store.py 的模块说明。
+  - id: topic
+    label: 分支主题
+    source_kind: topic_store
+    source_ref: live_topic
+    condition: topic_set
+    budget: 200
+    budget_unit: token
+    conflict_rank: 5
+    trim_order: 4
     can_trim: true
     render_position: body
     render_order: 1
@@ -82,9 +104,12 @@ layers:
     trim_order: 3
     can_trim: true
     render_position: body
-    render_order: 2
+    render_order: 3
     render_again_at_tail: false
 
+  # 2026-11-25：试过改成 condition: always / budget 1100（全量常驻），
+  # 实测没通过（使用率 0.917→0.85、污染 0→22%，见方案 A9.10），已回滚。
+  # 结论：43 条这个规模下，章级注入（1~2 章 / 约 450 token）才是这一档的最优。
   - id: world
     label: 世界事实
     source_kind: sqlite_world
@@ -96,7 +121,7 @@ layers:
     trim_order: 2
     can_trim: true
     render_position: body
-    render_order: 3
+    render_order: 4
     render_again_at_tail: false
 
   - id: history

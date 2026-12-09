@@ -12,6 +12,38 @@ from .utils.path import validate_file
 
 DEFAULT_CONFIG_PATH = "mcp_servers.json"
 
+# 项目根：src/open_llm_vtuber/mcpp/server_registry.py 往上三层
+_PROJECT_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _resolve_command(cmd):
+    """把相对 command 按项目根补全；裸命令（uvx/npx/node）原样返回。
+
+    为什么需要：`mcp_servers.json` 里本地 server 的 python 路径如果写死绝对路径，
+    项目一挪就起不来。这里让配置可以写相对项目根的路径。
+    """
+    if not isinstance(cmd, str):
+        return cmd
+    if cmd in ("uvx", "npx", "node"):
+        return cmd
+    p = Path(cmd)
+    if p.is_absolute():
+        return str(p)
+    return str((_PROJECT_ROOT / cmd).resolve())
+
+
+def _resolve_arg(arg):
+    """只补「明显是本地文件」的参数：以 ./ 开头或以 .py 结尾。
+
+    **不能按「含 / 就补」判断**：`--local-timezone=Asia/Shanghai` 含 /，
+    但它不是路径，补了就把参数改坏了。
+    """
+    if not isinstance(arg, str):
+        return arg
+    if arg.startswith("./") or arg.startswith(".\\") or arg.endswith(".py"):
+        return str((_PROJECT_ROOT / arg).resolve())
+    return arg
+
 
 class ServerRegistry:
     """MCP Server Manager for managing server files."""
@@ -59,7 +91,8 @@ class ServerRegistry:
                 )
                 continue
 
-            command = server_details["command"]
+            command = _resolve_command(server_details["command"])
+            resolved_args = [_resolve_arg(a) for a in server_details["args"]]
             if command == "npx":
                 if not self.npx_available:
                     logger.warning(
@@ -83,7 +116,7 @@ class ServerRegistry:
             self.servers[server_name] = MCPServer(
                 name=server_name,
                 command=command,
-                args=server_details["args"],
+                args=resolved_args,
                 env=server_details.get("env", None),
                 cwd=server_details.get("cwd", None),
                 timeout=server_details.get("timeout", None),

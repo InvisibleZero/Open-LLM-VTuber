@@ -1,0 +1,7 @@
+{
+ "version": 1,
+ "scopes": {
+  "moegirl_search": ["common"],
+  "moegirl_page": ["common"]
+ }
+}

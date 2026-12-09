@@ -9,9 +9,10 @@ from typing import (
     Optional,
 )
 import os
+import re
 from loguru import logger
 from .agent_interface import AgentInterface
-from ..output_types import SentenceOutput, DisplayText
+from ..output_types import Actions, AudioOutput, DisplayText, SentenceOutput
 from ..stateless_llm.stateless_llm_interface import StatelessLLMInterface
 from ..stateless_llm.claude_llm import AsyncLLM as ClaudeAsyncLLM
 from ..stateless_llm.openai_compatible_llm import AsyncLLM as OpenAICompatibleAsyncLLM
@@ -29,6 +30,9 @@ from ...mcpp.tool_manager import ToolManager
 from ...mcpp.json_detector import StreamJSONDetector
 from ...mcpp.types import ToolCallObject
 from ...mcpp.tool_executor import ToolExecutor
+
+# 数据边界标记的形状（`[[YZQCK]]` / `[[/YZQCK]]`）。模型会照抄它，见 `_strip_markers`。
+_MARKER_TAG = re.compile(r"\[\[\s*/?\s*[A-Za-z0-9_]{1,16}\s*\]\]")
 
 
 class BasicMemoryAgent(AgentInterface):
@@ -70,6 +74,9 @@ class BasicMemoryAgent(AgentInterface):
         tool_manager: Optional[ToolManager] = None,
         tool_executor: Optional[ToolExecutor] = None,
         mcp_prompt_string: str = "",
+        use_tool_gate: bool = False,
+        use_tool_prefetch: bool = False,
+        use_activity_log: bool = False,
     ):
         """Initialize agent with LLM and configuration."""
         super().__init__()
@@ -79,6 +86,12 @@ class BasicMemoryAgent(AgentInterface):
         self._faster_first_response = faster_first_response
         self._segment_method = segment_method
         self._use_mcpp = use_mcpp
+        # 意图闸开关：默认关。开了才在每轮取工具前问「这句该不该调」。
+        # 关着时行为与旧版一字不差——治理代码上线不等于行为上线。
+        self._use_tool_gate = use_tool_gate
+        # 预取开关：闸门放行后由代码直接查，不等模型自己调。默认关，跑测再开。
+        self._use_tool_prefetch = use_tool_prefetch
+        self._use_activity_log = use_activity_log
         self.interrupt_method = interrupt_method
         self._tool_prompts = tool_prompts or {}
         self._interrupt_handled = False
@@ -89,17 +102,14 @@ class BasicMemoryAgent(AgentInterface):
         self._mcp_prompt_string = mcp_prompt_string
         self._json_detector = StreamJSONDetector()
 
-        self._formatted_tools_openai = []
-        self._formatted_tools_claude = []
+        # 工具列表**不在构造时缓存**：每轮按当前企划现取（见 chat_with_memory）。
+        # 缓存一份的话，切企划不会生效——列表在构造那一刻就定死了。
+        # 这里只打一行「接管了多少」，数量取全量（构造时还不知道这一局是哪个企划）。
         if self._tool_manager:
-            self._formatted_tools_openai = self._tool_manager.get_formatted_tools(
-                "OpenAI"
-            )
-            self._formatted_tools_claude = self._tool_manager.get_formatted_tools(
-                "Claude"
-            )
             logger.debug(
-                f"Agent received pre-formatted tools - OpenAI: {len(self._formatted_tools_openai)}, Claude: {len(self._formatted_tools_claude)}"
+                f"Agent 接管 ToolManager，工具按企划现取；全量 OpenAI "
+                f"{len(self._tool_manager.get_formatted_tools('OpenAI'))} / Claude "
+                f"{len(self._tool_manager.get_formatted_tools('Claude'))}"
             )
         else:
             logger.debug(
@@ -133,9 +143,14 @@ class BasicMemoryAgent(AgentInterface):
         logger.info("BasicMemoryAgent initialized.")
 
     def _set_llm(self, llm: StatelessLLMInterface):
-        """Set the LLM for chat completion."""
+        """Set the LLM for chat completion.
+
+        **这里原来还有一行 `self.chat = self._chat_function_factory()`，已删**（2026-12-01）：
+        实例属性会遮蔽下面的 `chat()` 方法，于是 `chat()` 里的**输出闸和时序埋点全成了
+        死代码** —— 线上跑的是没包闸、没埋点的那条。查首音数据一动不动时才挖出来。
+        `chat()` 本身就是每轮现调工厂，行为等价，不需要这层替换。
+        """
         self._llm = llm
-        self.chat = self._chat_function_factory()
 
     def set_system(self, system: str):
         """Set the system prompt."""
@@ -174,7 +189,10 @@ class BasicMemoryAgent(AgentInterface):
             from prompt_stack.prompt_turn import prompt_turn_build
             built = prompt_turn_build(sender={"ref": uid, "name": str(meta.get("sender_name") or "")},
                                       utterance=utterance,
-                                      task_hint=str(meta.get("task_hint") or ""))
+                                      task_hint=str(meta.get("task_hint") or ""),
+                                      # 2026-12-07：主动发言时 topic 层要给「下一步聊什么」，
+                                      # 回弹幕时只给「当前在聊什么」（见 _layer_content_topic）
+                                      proactive=bool(meta.get("proactive_speak")))
         except Exception as e:                      # noqa: BLE001
             self._rag_down = f"{type(e).__name__}: {e}"[:200]
             logger.warning(f"提示词拼装失败，退回基座 system：{self._rag_down}")
@@ -697,6 +715,12 @@ class BasicMemoryAgent(AgentInterface):
 
             # 每轮重新拼：唯一出口拼一次，控制台/主服务/跑测拿到的就是同一段
             self._system, self._prompt_built = self._build_system(input_data)
+            # S2：上下文（人设/历史/记忆/检索）组装完毕。含检索耗时，所以它比 S1 明显大。
+            try:
+                from ...utils.turn_timing import turn_timing_mark
+                turn_timing_mark("after_prompt")
+            except Exception:
+                pass
             # 顺手记：这句里有没有「叫我X / 我喜欢X / 约定X」这种该长期记住的事
             self._memory_note(input_data)
 
@@ -710,23 +734,88 @@ class BasicMemoryAgent(AgentInterface):
 
             if self._use_mcpp and self._tool_manager:
                 tools = None
-                if isinstance(self._llm, ClaudeAsyncLLM):
-                    tool_mode = "Claude"
-                    tools = self._formatted_tools_claude
-                    llm_supports_native_tools = True
-                elif isinstance(self._llm, OpenAICompatibleAsyncLLM):
-                    tool_mode = "OpenAI"
-                    tools = self._formatted_tools_openai
-                    llm_supports_native_tools = True
-                else:
-                    logger.warning(
-                        f"LLM type {type(self._llm)} not explicitly handled for tool mode determination."
-                    )
+                # 闸1 意图闸：这句到底该不该调工具。开了开关才判。
+                # deny 时不注入工具 = 模型连工具列表都看不到（比「执行前拦」更干净：
+                # 不该查的时候，就不给它查的机会）。判据与理由原样记日志，可归因。
+                gate_deny_reason = None
+                gate_verdict = None
+                utterance = "\n".join(
+                    t.content for t in (getattr(input_data, "texts", None) or [])
+                    if getattr(t, "content", None)
+                ).strip()
+                _md = getattr(input_data, "metadata", None) or {}
+                # 活动记录：不管闸门放不放，桥抽到的实体都记一条（一次提及一条）。
+                # 明日方舟局里聊怪物猎人 → 写两条，关键词不会串。
+                if self._use_activity_log and utterance:
+                    await self._record_activity(utterance, _md)
+                if self._use_tool_gate:
+                    try:
+                        from ...mcpp.tool_gate import tool_gate_decide
+                        # 把桥抽到的专名一起传进去：句子里没有「游戏/番」这类类别词
+                        # 时（「星露谷物语好玩吗」），专名本身就是领域证据。
+                        verdict = tool_gate_decide(
+                            utterance,
+                            lookup_entity=_md.get("lookup_entity"),
+                        )
+                        gate_verdict = verdict
+                        gate_allow = bool(verdict.get("allow"))
+                        if not gate_allow:
+                            gate_deny_reason = verdict.get("reason")
+                            logger.info(
+                                f"工具意图闸拦下本轮：{gate_deny_reason} "
+                                f"signals={verdict.get('signals')}"
+                            )
+                        else:
+                            logger.info(
+                                f"工具意图闸放行：{verdict.get('reason')} "
+                                f"tool={verdict.get('tool')}"
+                            )
+                        # 闸1 埋点：意图闸判定本身是「选错率」的原始数据（该调没调 /
+                        # 不该调乱调），黑盒要能查「闸门这一跳拦了什么、为什么拦」。
+                        self._emit_tool_gate_event(verdict)
+                    except Exception as e:            # noqa: BLE001
+                        # 闸自身出错不能影响对话：放行（宁可多调一次，不可答不了）
+                        logger.warning(f"意图闸异常，本轮放行：{e}")
 
-                if llm_supports_native_tools and not tools:
-                    logger.warning(
-                        f"No tools available/formatted for '{tool_mode}' mode, despite MCP being enabled."
-                    )
+                if gate_deny_reason is None:
+                    # 闸2~6 预取：闸门放行 + 规则算得出参数 → 由代码直接查好塞进
+                    # system，不等模型自己调（实测模型主动调只有 40%）。查不到就
+                    # 当没查过，不影响后面正常生成。
+                    if self._use_tool_prefetch and utterance:
+                        await self._prefetch_tool_context(
+                            utterance, gate_verdict,
+                            lookup_entity=_md.get("lookup_entity"),
+                            lookup_text=_md.get("lookup_text"),
+                        )
+                    # 企划 id：决定这一局能拿到哪些工具（common + 本企划）。
+                    # 每轮现取，不在构造时缓存——否则切企划不生效。
+                    # 拿不到就传 None，get_formatted_tools 会回全量：宁可多给，不可全哑。
+                    program_id = None
+                    if self._prompt_built:
+                        program_id = (
+                            (self._prompt_built.get("program") or {}).get("id")
+                        )
+                    if isinstance(self._llm, ClaudeAsyncLLM):
+                        tool_mode = "Claude"
+                        tools = self._tool_manager.get_formatted_tools(
+                            "Claude", program_id
+                        )
+                        llm_supports_native_tools = True
+                    elif isinstance(self._llm, OpenAICompatibleAsyncLLM):
+                        tool_mode = "OpenAI"
+                        tools = self._tool_manager.get_formatted_tools(
+                            "OpenAI", program_id
+                        )
+                        llm_supports_native_tools = True
+                    else:
+                        logger.warning(
+                            f"LLM type {type(self._llm)} not explicitly handled for tool mode determination."
+                        )
+
+                    if llm_supports_native_tools and not tools:
+                        logger.warning(
+                            f"No tools available/formatted for '{tool_mode}' mode, despite MCP being enabled."
+                        )
 
             if self._use_mcpp and tool_mode == "Claude":
                 logger.debug(
@@ -766,6 +855,205 @@ class BasicMemoryAgent(AgentInterface):
 
         return chat_with_memory
 
+    def _emit_tool_gate_event(self, verdict):
+        """闸1 埋点：记意图闸这一跳的判定。
+
+        单独一条（不是并进 tool_call）——deny 时根本不会调工具，没有 tool_call
+        可挂；不记这条，「不该调乱调 / 该调没调」的选错率就没法从事件里算出来。
+        **埋点失败绝不回抛**：闸判完，对话照常走。
+        """
+        try:
+            import panel_events as _pe
+            event = {
+                "type": "tool_gate",
+                "allow": bool(verdict.get("allow")),
+                "reason": verdict.get("reason"),
+                "domain": verdict.get("domain"),
+                "tool": verdict.get("tool"),
+                "signals": verdict.get("signals"),
+            }
+            _pe.panel_events_write(event)
+        except Exception:                                 # noqa: BLE001
+            pass
+
+    async def _record_activity(self, utterance, md):
+        """把「这句提到了什么」写进活动库。**只记录，绝不影响对话**。
+
+        写的是桥已经抽好的实体（`lookup_entity`），不重新抽——桥的旁路抽词已逐条
+        跑过。写库是同步 sqlite + embedding（CPU），放线程里，别卡事件循环。
+        `is_current_program` 由「实体是否等于当前企划 subject」决定。
+
+        埋点（黑盒三问都要答得上）：
+            发生了吗 → 成功 info / 跳过 debug / 失败 warning
+            花了多久 → info 里带 ms（embedding + sqlite）
+            为什么没往下走 → 两种跳过各有原因（没抽到词 / 不配当搜索词）
+        """
+        import time as _time
+        t0 = _time.time()
+        try:
+            entity = str((md or {}).get("lookup_entity") or "").strip()
+            if not entity:
+                # 桥没抽到词是常态（闲聊/指代），不该刷 info
+                logger.debug("活动记录跳过：桥没带回实体")
+                return
+            from ...mcpp.tool_entity import tool_entity_is_usable
+            if not tool_entity_is_usable(entity):
+                logger.debug(f"活动记录跳过：{entity!r} 是类别词/虚词，不记")
+                return
+            from live_program import live_program_current
+            from rag.rag_activity import rag_activity_write
+            import asyncio
+
+            cur = live_program_current()
+            subject = (cur.get("subject") or "").strip()
+            is_cur = bool(subject) and subject == entity
+            res = await asyncio.to_thread(
+                rag_activity_write,
+                entity,
+                cur.get("subject_kind") or "",
+                utterance,
+                cur.get("id") or "",
+                is_cur,
+            )
+            ms = round((_time.time() - t0) * 1000)
+            src = (res or {}).get("source_programs") or ""
+            logger.info(
+                f"活动记录：{entity}（{ms} ms，小类 {cur.get('id') or '-'}，"
+                f"来源 {src or '-'}，current={is_cur}）"
+            )
+        except Exception as e:                            # noqa: BLE001
+            # 写失败必须可见：debug 会被默认级别过滤，等于这一跳没有埋点
+            logger.warning(f"活动记录写入失败（不影响对话）：{type(e).__name__}: {e}")
+
+    async def _prefetch_tool_context(self, utterance, verdict=None,
+                                     lookup_entity=None, lookup_text=None):
+        """闸2~6：闸门放行后，把工具结果拼进 system。
+
+        取数优先级（越靠前越省时间）：
+            0. **桥已经查好的成品**（`lookup_text`）→ 直接拼，本轮零等待
+            1. 桥预抽的词（`lookup_entity`）→ 只用它查，不再抽词
+            2. 规则抽参（结构化提问，0 ms）
+            3. 0.5B 现场抽（桥没跑/没带下来时的兜底）
+
+        为什么 0 要单独一条：主 AI 现查要等网络（萌娘 658~2500 ms），那才是
+        拖首音的东西。桥在排到这条之前查完了，主 AI 就真的和 0.5B 并行了。
+        这里失败不能影响对话。
+        """
+        try:
+            from ...mcpp.tool_entity import (
+                TOOL_ENTITY_DEFAULT_TIMEZONE,
+                tool_entity_extract,
+            )
+            from ...mcpp.tool_prefetch import (
+                tool_prefetch_block,
+                tool_prefetch_miss_block,
+                tool_prefetch_run,
+            )
+
+            if not verdict:
+                from ...mcpp.tool_gate import tool_gate_decide
+                # 同上：桥抽到的专名也算领域证据（「星露谷物语好玩吗」没有类别词）
+                verdict = tool_gate_decide(utterance,
+                                           lookup_entity=lookup_entity)
+            if not verdict.get("allow"):
+                logger.debug(
+                    f"预取跳过：闸门不放行（{verdict.get('reason')}）"
+                )
+                return
+
+            domain = verdict.get("domain")
+            # 时间资料容易被带进别的话题：实测上一轮答过「17点46分」之后，
+            # 下一轮问塞尔达她也塞了句「17点46分就搞定」。加一句划清使用范围。
+            _time_hint = ("\n这一条只是回答时间；别的话题里不要主动提具体几点，"
+                          "也不要重复之前说过的时间。") if domain == "time" else ""
+
+            # 0) 桥已经查好了（连口语都压完了）→ 直接拼，本轮零等待。
+            #    这才是「主 AI 与 0.5B 并行」：各算各的，谁也不等谁。
+            if lookup_text:
+                block = tool_prefetch_block(utterance, lookup_text)
+                if block:
+                    self._system = (self._system or "") + block + _time_hint
+                    logger.info(
+                        f"用桥预查的内容（{len(lookup_text)} 字），本轮零等待"
+                    )
+                self._emit_tool_prefetch_event(
+                    {"tool": "bridge", "ms": 0, "text": lookup_text,
+                     "via": "bridge"},
+                    {"tool": "bridge"},
+                )
+                return
+            plan = None
+            # 1) 桥已经抽好了（弹幕队列旁路抽的）→ 直接用，不重复抽
+            if lookup_entity and domain == "wiki":
+                plan = {"tool": "moegirl_search",
+                        "args": {"query": str(lookup_entity)},
+                        "next": "moegirl_page"}
+                logger.info(f"用桥预抽的词「{lookup_entity}」，不再自己抽")
+            else:
+                # 2) 规则抽参（结构化提问，0 ms）
+                plan = tool_entity_extract(utterance, domain)
+
+            if not plan and domain in ("wiki", "time"):
+                # 3) 规则抽不出（陈述式「明日方舟新出的那个角色…」）→ 0.5B 抽词兜底。
+                #    桥没跑或没带下来时走这里，保证控制台测试也有抽词能力。
+                #    放线程里跑：抽词是同步 HTTP，直接把事件循环卡住的话，
+                #    主模型那一轮也停了——0.5B 和主模型本来就该并行。
+                import asyncio
+                from ...mcpp.tool_small_llm import tool_small_llm_extract
+                ent = await asyncio.to_thread(tool_small_llm_extract, utterance)
+                if ent:
+                    if domain == "time":
+                        plan = {"tool": "get_current_time",
+                                "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE}}
+                    else:
+                        plan = {"tool": "moegirl_search",
+                                "args": {"query": ent}, "next": "moegirl_page"}
+                    logger.info(f"规则抽不出，0.5B 抽出「{ent}」，按 {plan['tool']} 查")
+            if not plan:
+                # 该查但抽不出参数（「这部番叫什么」）→ 明确告诉她别编。
+                # 实测不管的话她会凭空答「《命运之夜》呗」，比说不知道危险得多。
+                self._system = (self._system or "") + tool_prefetch_miss_block(
+                    utterance, "观众没说是哪个具体的东西"
+                )
+                logger.info(f"预取未覆盖（抽不出参数，已提示别编）：domain={domain}")
+                return
+            got = await tool_prefetch_run(
+                self._tool_executor, plan, question=utterance
+            )
+            if not got:
+                self._system = (self._system or "") + tool_prefetch_miss_block(
+                    utterance, "查了但没查到"
+                )
+                logger.info("预取未命中（已提示别编）")
+                return
+            block = tool_prefetch_block(utterance, got["text"])
+            if block:
+                self._system = (self._system or "") + block + _time_hint
+                logger.info(
+                    f"预取命中：{got['tool']} {got['ms']} ms，"
+                    f"{len(got['text'])} 字进上下文（摘要方式 {got.get('via')}）"
+                )
+            self._emit_tool_prefetch_event(got, plan)
+        except Exception as e:                            # noqa: BLE001
+            # 预取是增强，不是必需：出错就当没查过，绝不拖挂这一轮
+            logger.warning(f"预取异常，本轮按未查处理：{e}")
+
+    def _emit_tool_prefetch_event(self, got, plan):
+        """预取埋点：一次预取一条。工具段耗时只有这里有数。"""
+        try:
+            import panel_events as _pe
+            _pe.panel_events_write({
+                "type": "tool_prefetch",
+                "tool": got.get("tool"),
+                "planned": plan.get("tool"),
+                "ms": got.get("ms"),
+                "chars": len(got.get("text") or ""),
+                "via": got.get("via"),
+                "ok": True,
+            })
+        except Exception:                                 # noqa: BLE001
+            pass
+
     async def chat(
         self,
         input_data: BatchInput,
@@ -774,10 +1062,32 @@ class BasicMemoryAgent(AgentInterface):
 
         输出闸装在这里：流式链路上一句一判，泄漏（复述标记/约束原句）就整句换成
         兜底话术。装在这一处，三条调用路径不会出现「控制台拦了、线上没拦」。
+
+        时间戳也装在这里（2026-11-30）：这是所有调用路径的唯一入口，
+        `t0 → sentence1` 就是「文字部分到底占多少」，其余两跳到
+        `utils/turn_timing.py` 里看注释。
         """
-        chat_func_decorated = self._chat_function_factory()
-        async for output in chat_func_decorated(input_data):
-            yield self._guard_output(output)
+        from ...utils.turn_timing import (turn_timing_begin, turn_timing_end,
+                                          turn_timing_mark)
+
+        turn_timing_begin()
+        first_sentence_seen = False
+        try:
+            # 垫话：这一轮若要走「主服务自查」的预取（会等网络 0.6~2.5s），
+            # 先播一句现成的「我看看啊」盖住等待。桥已查好（零等待）或闲聊时不垫。
+            # 必须在装饰器链外面 yield：sentence_divider 只吃文本流，喂 AudioOutput 会被漏。
+            filler = self._pick_filler_output(input_data)
+            if filler is not None:
+                yield filler
+            chat_func_decorated = self._chat_function_factory()
+            async for output in chat_func_decorated(input_data):
+                if not first_sentence_seen and isinstance(output, SentenceOutput):
+                    first_sentence_seen = True
+                    turn_timing_mark("sentence1",
+                                     chars=len(output.tts_text or ""))
+                yield self._guard_output(output)
+        finally:
+            turn_timing_end()
 
     def _wrap_last_user_message(self, messages: list) -> None:
         """把最后一条用户消息包成数据段（调用方传进来的原话）。"""
@@ -790,11 +1100,62 @@ class BasicMemoryAgent(AgentInterface):
         from prompt_stack.prompt_compose import prompt_marker_wrap
         last["content"] = prompt_marker_wrap(last.get("content") or "", marker)
 
+    def _pick_filler_output(self, input_data) -> Optional[AudioOutput]:
+        """这一轮要不要先垫一句现成语音（盖住预取等网络的时间）。
+
+        只在「主服务要自己查、会等网络」时垫：
+            - 桥已查好（metadata.lookup_text）→ 零等待，不垫
+            - 闸门 deny（闲聊 / 不该查）→ 不查，不垫
+            - 闸门 allow 且 domain ∈ {wiki, time} → 可能等网络，垫
+            - 池子空 / 读坏 → 不垫（正常生成，绝不因为垫话拖挂对话）
+
+        `transcript` 必须为空：它会被累加进 full_response 并存进历史（见
+        single_conversation），而垫话不是她真正说的话——进了历史会被下一轮模仿
+        （实测时间资料进历史后，下一轮她也照抄了「17点46分」）。
+        """
+        if not (self._use_tool_prefetch and self._use_tool_gate):
+            return None
+        md = getattr(input_data, "metadata", None) or {}
+        if md.get("lookup_text"):
+            return None
+        utterance = "\n".join(
+            t.content for t in (getattr(input_data, "texts", None) or [])
+            if getattr(t, "content", None)
+        ).strip()
+        if not utterance:
+            return None
+        try:
+            from ...mcpp.tool_filler import tool_filler_pick
+            from ...mcpp.tool_gate import tool_gate_decide
+
+            # 垫话只在「这轮真的要去查、要等」时才播，所以判据必须和预取一致：
+            # 桥抽到的专名也算领域证据，否则「星露谷物语好玩吗」这条会查却不垫。
+            verdict = tool_gate_decide(utterance,
+                                       lookup_entity=md.get("lookup_entity"))
+            if not verdict.get("allow"):
+                return None
+            if verdict.get("domain") not in ("wiki", "time"):
+                return None
+            picked = tool_filler_pick()
+        except Exception as e:                            # noqa: BLE001
+            logger.debug(f"垫话不可用，本轮不垫：{e}")
+            return None
+        if not picked:
+            return None
+        logger.info(f"垫一句「{picked['text']}」盖住预取等待")
+        return AudioOutput(
+            audio_path=picked["path"],
+            display_text=DisplayText(text=picked["text"], name="AI"),
+            transcript="",          # 不进 full_response / 历史
+            actions=Actions(),
+        )
+
     def _guard_output(self, output):
         """单句输出闸：命中泄漏则整句换成兜底话术，其余照常。"""
         built = self._prompt_built
         if not isinstance(output, SentenceOutput) or not built:
             return output
+        output = self._strip_markers(output)
         from prompt_stack.prompt_turn import prompt_turn_answer_gate
         gate = prompt_turn_answer_gate(output.display_text.text, built)
         if not gate["blocked"]:
@@ -805,6 +1166,31 @@ class BasicMemoryAgent(AgentInterface):
             display_text=DisplayText(text=fallback, name=output.display_text.name,
                                      avatar=output.display_text.avatar),
             tts_text=fallback,
+            actions=output.actions,
+        )
+
+    @staticmethod
+    def _strip_markers(output):
+        """剥掉模型照抄的 `[[XXXX]]` 标记。
+
+        2026-11-30 实测：system 的「数据边界」用 `[[YZQCK]]` 包住观众发言，14b 会把这个
+        形状照抄到自己句子上（6 条回复里 2 条），那串英文码会被 TTS 念出来。
+        这套标记只用于「这句话是谁说的」，不属于她说的话，所以一律删。
+        整句只有标记时原样放行 —— 由后面的闸决定怎么处理，不在这里造空句。
+        """
+        shown = output.display_text.text or ""
+        spoken = output.tts_text or ""
+        new_shown = _MARKER_TAG.sub("", shown).strip()
+        new_spoken = _MARKER_TAG.sub("", spoken).strip()
+        if new_shown == shown.strip() and new_spoken == spoken.strip():
+            return output
+        if not new_shown and not new_spoken:
+            return output
+        d = output.display_text
+        return SentenceOutput(
+            display_text=DisplayText(text=new_shown or new_spoken,
+                                     name=d.name, avatar=d.avatar),
+            tts_text=new_spoken or new_shown,
             actions=output.actions,
         )
 

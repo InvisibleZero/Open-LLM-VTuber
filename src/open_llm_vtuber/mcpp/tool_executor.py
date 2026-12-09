@@ -1,3 +1,4 @@
+import asyncio
 import json
 import datetime
 from loguru import logger
@@ -13,6 +14,20 @@ from typing import (
 from .types import ToolCallObject
 from .mcp_client import MCPClient
 from .tool_manager import ToolManager
+from .tool_guard import (
+    tool_guard_budget,
+    tool_guard_cache_get,
+    tool_guard_cache_key,
+    tool_guard_cache_set,
+    tool_guard_cache_ttl,
+    tool_guard_fail_kind,
+    tool_guard_fail_phrase,
+    tool_guard_summarize,
+    tool_guard_validate_args,
+)
+
+# 工具摘要长度上限：一条工具结果进上下文前压到这么多字，防止原始 JSON 灌满上下文
+_TOOL_SUMMARY_CHARS = 80
 
 
 class ToolExecutor:
@@ -20,9 +35,12 @@ class ToolExecutor:
         self,
         mcp_client: MCPClient,
         tool_manager: ToolManager,
+        default_city: str = None,
     ):
         self._mcp_client = mcp_client
         self._tool_manager = tool_manager
+        # 主播所在地：模型没给城市时用它补，不让模型编（编出来的城市天气对不上）
+        self._default_city = default_city
 
     def parse_tool_call(self, call: Union[Dict[str, Any], ToolCallObject]) -> tuple:
         """Parse tool call from different formats.
@@ -173,22 +191,54 @@ class ToolExecutor:
 
             logger.info(f"Executing tool: {call}")
 
+            # 闸2 参数校验：类型/必填/枚举，剥多余字段，城市缺失补主播所在地。
+            # 校验不过不整条失败——归成一次可降级的工具错误，让模型有话说。
+            reject_reason = None
+            if not parse_error:
+                tool_info = self._tool_manager.get_tool(tool_name)
+                schema = tool_info.input_schema if tool_info else {}
+                verdict = tool_guard_validate_args(
+                    tool_name, tool_input, schema, default_city=self._default_city
+                )
+                if not verdict["ok"]:
+                    reject_reason = verdict["reason"]
+                    is_error = True
+                    parse_error = True  # 复用解析错误的分支，走同一条降级路径
+                    result_content = f"Error: 参数不合法({verdict['detail']})"
+                    logger.warning(
+                        f"Tool '{tool_name}' 参数校验未过：{verdict['reason']} {verdict['detail']}"
+                    )
+                else:
+                    tool_input = verdict["args"]
+                    if verdict["stripped"]:
+                        logger.info(
+                            f"Tool '{tool_name}' 剥掉多余参数：{verdict['stripped']}"
+                        )
+
             if parse_error:
                 logger.warning(
                     f"Skipping tool call due to parsing error: {result_content}"
                 )
+                # 闸6 降级：参数坏了也给一句人话，别让「调了但没声音」
+                phrase = tool_guard_fail_phrase("error")
                 status_update = {
                     "type": "tool_call_status",
                     "tool_id": tool_id
                     or f"parse_error_{datetime.datetime.now(datetime.timezone.utc).isoformat()}",
                     "tool_name": tool_name or "Unknown Tool",
                     "status": "error",
-                    "content": result_content,
+                    "content": phrase,
                     "timestamp": datetime.datetime.now(
                         datetime.timezone.utc
                     ).isoformat()
                     + "Z",
                 }
+                self._emit_tool_event(
+                    tool_name, tool_input,
+                    cache="skip", ms=0, ok=False, degraded=True,
+                    summary_chars=0, args_ok=False,
+                    fail_kind=reject_reason or "parse_error",
+                )
                 yield status_update
                 # Even on parse error, we might need to format a result for the LLM
                 # Use dummy values or the error message
@@ -196,7 +246,7 @@ class ToolExecutor:
                     caller_mode,
                     tool_id
                     or f"parse_error_{datetime.datetime.now(datetime.timezone.utc).isoformat()}",
-                    result_content,
+                    phrase,
                     True,  # is_error
                 )
                 if formatted_result:
@@ -215,16 +265,48 @@ class ToolExecutor:
             }
 
             # Execute the tool
+            _t_tool0 = datetime.datetime.now()
             (
                 is_error,
                 text_content,
                 metadata,
                 content_items,
             ) = await self.run_single_tool(tool_name, tool_id, tool_input)
+            tool_ms = int(
+                (datetime.datetime.now() - _t_tool0).total_seconds() * 1000
+            )
+
+            # 闸5 摘要：原始 JSON 不进上下文。剥 URL/括号/表情、压空白、截到
+            # _TOOL_SUMMARY_CHARS。只对文本做——图片等仍走原来的块结构。
+            raw_text = text_content or ""
+            summary_text = tool_guard_summarize(raw_text, _TOOL_SUMMARY_CHARS)
+
+            # 闸6 降级：工具失败时把错误详情换成可念的人话，保证「挂了也有声」。
+            # 成功但结果为空，也补一句——否则模型拿到空串只能干瞪眼。
+            fail_kind = tool_guard_fail_kind(is_error, raw_text)
+            degraded = False
+            if fail_kind is not None:
+                summary_text = tool_guard_fail_phrase(fail_kind)
+                degraded = True
+                logger.info(
+                    f"Tool '{tool_name}' 降级（{fail_kind}）：{summary_text}"
+                )
 
             # Determine content for status update and LLM result format
             status_content = text_content  # Default to text content
-            llm_formatted_content = text_content  # Default to text content for LLM
+            llm_formatted_content = summary_text  # 默认给模型摘要版
+
+            # 闸6 埋点：一次调用一条，字段对齐方案 B6。
+            self._emit_tool_event(
+                tool_name, tool_input,
+                cache=(metadata or {}).get("cache", "skip"),
+                ms=tool_ms,
+                ok=not is_error,
+                degraded=degraded,
+                summary_chars=len(summary_text),
+                args_ok=True,
+                fail_kind=fail_kind,
+            )
 
             if content_items:
                 image_items = [
@@ -300,10 +382,58 @@ class ToolExecutor:
         )
         yield {"type": "final_tool_results", "results": tool_results_for_llm}
 
+    def _emit_tool_event(
+        self, tool_name, args, cache, ms, ok, degraded, summary_chars,
+        args_ok=True, fail_kind=None, trace_id=None,
+    ):
+        """闸6 埋点：一次工具调用一条，走 panel_events（异步攒批，不阻塞主流程）。
+
+        字段对齐方案 B6。`gate`（意图闸判定）不在这里记——它在 agent 层发生，
+        执行器层记了会语义漂移（deny 时根本走不到这里）。这里只记执行器层
+        能确认的事实：参数过没过（args_ok）、降级 kind（fail_kind）。
+
+        **埋点失败绝不能影响工具调用**——本项目最不能接受的是「埋点把直播搞挂」，
+        所以整段包 try/except 并只 warn。
+        """
+        try:
+            # panel_events 在项目根（run_server.py 启动，根目录在 sys.path）。
+            # 埋点不许污染主流程，导入失败就只是没有埋点，不抛。
+            import panel_events as _pe
+
+            tid = trace_id or _pe.panel_events_current_trace()
+            event = {
+                "type": "tool_call",
+                "tool": tool_name,
+                "args": args if isinstance(args, dict) else {"_raw": str(args)},
+                "args_ok": bool(args_ok),
+                "cache": cache,
+                "ms": ms,
+                "ok": bool(ok),
+                "degraded": bool(degraded),
+                "summary_chars": int(summary_chars),
+            }
+            # 空值三分：None 一律整键省掉，不留 {"x": null}。
+            # trace_id 拿不到就省键（主服务进程里 current_trace 恒 None）；
+            # fail_kind 为 None 表示「没降级」，也省键。
+            if tid:
+                event["trace_id"] = tid
+            if fail_kind:
+                event["fail_kind"] = fail_kind
+            _pe.panel_events_write(event)
+        except Exception as e:                                # noqa: BLE001
+            try:
+                logger.warning(f"tool_call 埋点失败（不影响调用）：{e}")
+            except Exception:
+                pass
+
     async def run_single_tool(
         self, tool_name: str, tool_id: str, tool_input: Any
     ) -> tuple[bool, str, Dict[str, Any], List[Dict[str, Any]]]:
         """Run a single tool using MCPClient.
+
+        闸3/4 在这里落地：
+          - 缓存前置：同工具同参数在 TTL 内直接返回，不碰网络；
+          - 超时：按工具预算 `asyncio.wait_for`，超时抛可捕获异常，不拖整轮。
 
         Returns:
             tuple: (is_error, text_content, metadata, content_items)
@@ -330,14 +460,31 @@ class ToolExecutor:
             content_items = [{"type": "error", "text": text_content}]
             is_error = True
         else:
+            # 闸4：缓存前置。键 = 工具名 + 规范化参数；TTL 按工具名分档。
+            cache_key = tool_guard_cache_key(tool_name, tool_input)
+            ttl = tool_guard_cache_ttl(tool_name)
+            hit, cached = tool_guard_cache_get(cache_key) if ttl > 0 else (False, None)
+            if hit:
+                logger.info(f"Tool '{tool_name}' 缓存命中：{cache_key}")
+                metadata = {"cache": "hit"}
+                text_content = cached
+                content_items = [{"type": "text", "text": cached}]
+                return is_error, text_content, metadata, content_items
+
+            # 闸3：按工具预算超时。超时归成可捕获错误，不抛到整轮。
+            budget = tool_guard_budget(tool_name)
             try:
-                result_dict = await self._mcp_client.call_tool(
-                    server_name=tool_info.related_server,
-                    tool_name=tool_name,
-                    tool_args=tool_input,
+                result_dict = await asyncio.wait_for(
+                    self._mcp_client.call_tool(
+                        server_name=tool_info.related_server,
+                        tool_name=tool_name,
+                        tool_args=tool_input,
+                    ),
+                    timeout=budget,
                 )
 
                 metadata = result_dict.get("metadata", {})
+                metadata["cache"] = "miss"
                 content_items = result_dict.get("content_items", [])
 
                 # Check if the first content item is an error reported by MCPClient
@@ -352,6 +499,9 @@ class ToolExecutor:
 
                 if not is_error:
                     logger.info(f"Tool '{tool_name}' executed successfully.")
+                    # 闸4 回填：只缓存成功且有内容的文本结果（空结果缓存没意义）
+                    if ttl > 0 and text_content.strip():
+                        tool_guard_cache_set(cache_key, text_content, ttl)
                     if content_items:
                         logger.info(f"Content items from tool '{tool_name}':")
                         for item in content_items:
@@ -368,6 +518,13 @@ class ToolExecutor:
                                     )
                                     logger.info(f"    {key}: {log_value}")
 
+            except asyncio.TimeoutError:
+                logger.warning(
+                    f"Tool '{tool_name}' 超时（预算 {budget}s），降级为可捕获错误"
+                )
+                text_content = f"Error: timeout after {budget}s"
+                content_items = [{"type": "error", "text": text_content}]
+                is_error = True
             except (ValueError, RuntimeError, ConnectionError) as e:
                 logger.exception(f"Error executing tool '{tool_name}': {e}")
                 text_content = f"Error executing tool '{tool_name}': {e}"

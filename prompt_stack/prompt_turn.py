@@ -31,7 +31,7 @@ from prompt_stack.prompt_compose import (
     prompt_short_hash,
 )
 from prompt_stack.prompt_layers import PROJECT_ROOT, WORLD_DIR, prompt_layer_spec
-from prompt_stack.prompt_program import live_program_current
+from live_program import live_program_current, live_program_state
 
 CONF_PATH = os.path.join(PROJECT_ROOT, "conf.yaml")
 RAG_DB = os.path.join(WORLD_DIR, "world.db")
@@ -55,7 +55,7 @@ _INJECTION_HINTS = (
 
 
 def _program_on_air():
-    from prompt_stack.prompt_program import live_program_state
+    from live_program import live_program_state
     return live_program_state()["on_air"]
 
 
@@ -128,24 +128,46 @@ def _layer_content_persona(conf):
 
 
 def _layer_content_program(task_hint="", programs=None, on_air=None):
-    """企划这一层的内容。给了 `programs` 就用包里冻的那份（运行时仍可热切换当前局）。"""
+    """企划这一层的内容。给了 `programs` 就用包里冻的那份（运行时仍可热切换当前局）。
+
+    「当前对象」（subject = 这一局在玩/看在聊什么）单独拼一句：观众说「这个游戏/视频」
+    时，模型靠它消解指代。subject 为空就明确禁止猜——宁可反问，不要编一个名字。
+    """
     if programs:
-        by_id = {x.get("id"): x for x in programs}
-        cur = dict(by_id.get(on_air) or programs[0])
-        cur.setdefault("source", "on_air" if by_id.get(on_air) else "default")
+        # 必须和 live_program_current() 用同一套解析：on_air 停在大类上就落到
+        # 该类第一个小类。两处各算各的会让「切回原企划 system 指纹没复原」。
+        from live_program import live_program_resolve
+        item, source = live_program_resolve(programs, on_air or "")
+        cur = dict(item or programs[0])
+        cur.setdefault("source", source)
+        if not cur.get("subject"):
+            # 包里冻的是企划模板，不含运行时 subject —— 从 state 补
+            st = live_program_state()
+            cur["subject"] = st["subject"]
+            cur["subject_kind"] = st["subject_kind"]
     else:
         cur = live_program_current()
     parts = [cur.get("task_text") or ""]
     if cur.get("style_override"):
         parts.append(cur["style_override"])
+
+    subject = (cur.get("subject") or "").strip()
+    verb = (cur.get("verb") or "").strip()
+    if subject:
+        parts.append(f"当前正在{verb}：{subject}" if verb else f"当前对象：{subject}")
+    else:
+        parts.append("观众说「这个游戏/视频」却没说具体是哪个时，反问，不要猜。")
+
     if task_hint:
         parts.append(task_hint)
     text = "\n".join([x.strip() for x in parts if x and x.strip()])
     return {"text": text, "source": f"program:{cur.get('id')}",
-            "program_id": cur.get("id"), "rag_policy": cur.get("rag_policy") or "on"}
+            "program_id": cur.get("id"), "rag_policy": cur.get("rag_policy") or "on",
+            "subject": subject, "subject_kind": cur.get("subject_kind") or ""}
 
 
-def prompt_rag_layers(uid, query, policy="on", db_path=None, trace_id=None):
+def prompt_rag_layers(uid, query, policy="on", db_path=None, trace_id=None,
+                      world_mode="recall"):
     """两路召回**分开**取：记忆一条、世界观一条。
 
     以前 `rag_context_build` 把两路拼成一块，分层之后它们各占各的预算、各有各的来源，
@@ -154,24 +176,50 @@ def prompt_rag_layers(uid, query, policy="on", db_path=None, trace_id=None):
     db_path = db_path or RAG_DB
     out = {"memory": {"text": "", "items": [], "tokens": 0, "reason": "skipped",
                       "error": False},
-           "world": {"text": "", "items": [], "tokens": 0, "reason": "skipped",
-                     "gate": None, "candidates": 0, "error": False},
+           "world": {"text": "", "short": "", "items": [], "tokens": 0,
+                     "reason": "skipped", "mode": world_mode,
+                     "gate": None, "candidates": 0, "chapters": [],
+                     "over_budget": False, "error": False},
            "latency": {}}
     if policy == "off":
         out["memory"]["reason"] = out["world"]["reason"] = "policy_off"
         return out
-    if policy != "memory_only":
+    if world_mode == "skip":
+        # 包里已经冻了世界观（三期全量常驻），一个字都不用再查
+        out["world"]["reason"] = "bundle_static"
+    elif policy != "memory_only":
         try:
-            from rag.rag_world import rag_world_context
-            w = rag_world_context(query, db_path=db_path, top_k=3, trace_id=trace_id)
-            out["world"].update({
-                "text": (w.get("text") or "").strip(),
-                "items": [{**x, "source": "world"} for x in (w.get("items") or [])],
-                "tokens": w.get("tokens") or 0,
-                "reason": w.get("empty_reason"),
-                "gate": w.get("gate"),
-                "candidates": w.get("candidates") or 0,
-            })
+            if world_mode == "full":
+                from rag.rag_world import rag_world_full_context
+                # 三期：整库常驻。不检索、不过闸门、不按条裁剪，
+                # 所以「召回错了」这一类失效从这里彻底消失。
+                w = rag_world_full_context(db_path=db_path)
+                out["world"].update({
+                    "text": (w.get("text") or "").strip(),
+                    "short": (w.get("short") or "").strip(),
+                    "items": [{**x, "source": "world"} for x in (w.get("items") or [])],
+                    "tokens": w.get("tokens") or 0,
+                    "reason": w.get("empty_reason"),
+                    "chapters": w.get("chapters") or [],
+                    "over_budget": bool(w.get("over_budget")),
+                })
+            else:
+                from rag.rag_world import DEFAULT_WORLD_BUDGET, rag_world_context
+                # 预算必须显式传：rag_world 与 rag_inject 各有一个默认值，
+                # 两处不一致时「为什么这轮只剩半章」又得先猜走的是哪条路。
+                # top_k 自 2026-11-25 起是**章数**（默认 2 章 / 约 500 token）。
+                w = rag_world_context(query, db_path=db_path, top_k=2,
+                                      budget=DEFAULT_WORLD_BUDGET,
+                                      trace_id=trace_id)
+                out["world"].update({
+                    "text": (w.get("text") or "").strip(),
+                    "items": [{**x, "source": "world"} for x in (w.get("items") or [])],
+                    "tokens": w.get("tokens") or 0,
+                    "reason": w.get("empty_reason"),
+                    "chapters": w.get("chapters") or [],
+                    "gate": w.get("gate"),
+                    "candidates": w.get("candidates") or 0,
+                })
             out["latency"].update(w.get("latency") or {})
         except Exception as e:                   # noqa: BLE001
             out["world"]["reason"] = f"{type(e).__name__}: {e}"[:120]
@@ -197,11 +245,64 @@ def prompt_rag_layers(uid, query, policy="on", db_path=None, trace_id=None):
     return out
 
 
+def _layer_content_topic(proactive=False):
+    """分支主题这一层。**两种场景渲染不同内容**（2026-12-07）：
+
+    主动发言（proactive=True）：给「已经说过什么 + 下一步聊什么」——
+        模型看不见历史（proactive 发言默认 skip_history），不告诉它就会重复自己。
+    回弹幕（proactive=False）：只给「当前在聊什么 + 刚说到哪」——
+        **故意不给「下一步」**：那会诱导模型忽略观众、继续说自己的，
+        而回弹幕的目的就是回应观众。
+
+    没有分支主题时返回空文本，层自然不渲染（condition: topic_set 也会挡一道）。
+    """
+    try:
+        from live_topic import live_topic_current
+        st, src = live_topic_current()
+    except Exception:                     # 模块坏了不该拖垮对话
+        return {"text": "", "source": "topic_error"}
+    if src != "state":
+        return {"text": "", "source": "topic_empty"}
+
+    branch = (st.get("branch") or "").strip()
+    root = (st.get("root_topic") or "").strip()
+    if not branch and not root:
+        return {"text": "", "source": "topic_empty"}
+
+    parts = []
+    if root and root != branch:
+        parts.append(f"这一局的话题：{root}")
+    if branch:
+        parts.append(f"当前分支主题：{branch}")
+
+    said = [x for x in (st.get("said") or []) if x]
+    if proactive:
+        if said:
+            # 只给最近 4 条，多了占预算；前面的是更早说的，参考价值低
+            parts.append("已经说过：" + " / ".join(said[-4:]))
+        hint = (st.get("next_hint") or "").strip()
+        if hint:
+            parts.append(f"下一步可以聊：{hint}")
+        turns = int(st.get("turns") or 0)
+        max_turns = int(st.get("max_turns") or 5)
+        if turns:
+            parts.append(f"这一支已经聊了 {turns} 轮（最多 {max_turns} 轮，"
+                         f"快到就换个角度或回根话题）")
+    else:
+        # 回弹幕：只给定位，不给下一步
+        if said:
+            parts.append(f"刚说到：{said[-1]}")
+
+    text = "\n".join(parts)
+    return {"text": text, "source": f"topic:{branch or root}",
+            "branch": branch, "turns": int(st.get("turns") or 0)}
+
+
 def prompt_turn_build(sender=None, utterance="", history=None, *,
                       task_hint="", marker=None, spec=None,
                       world_dir=None, db_path=None, model=None,
                       temperature=None, use_rag=True, prefetched_rag=None,
-                      bundle=None):
+                      bundle=None, proactive=False):
     """一轮对话的全部提示词产物。返回 dict，字段含义见文件头。
 
     `sender` 形如 {"ref": "bilibili:123", "name": "小明"}；没有身份时记忆层为空，
@@ -258,6 +359,15 @@ def prompt_turn_build(sender=None, utterance="", history=None, *,
 
     policy = (contents["program"].get("rag_policy") or "on") if use_rag else "off"
     program_layer = contents["program"]
+    # 分支主题层：主动发言与回弹幕渲染不同内容（见 _layer_content_topic）
+    contents["topic"] = _layer_content_topic(proactive=proactive)
+
+    # 三期（2026-11-25）：试过「世界观全量常驻」，**实测没通过，默认仍走检索**。
+    # 975 token 全塞进去之后：事实使用率 0.917→0.85（注意力被稀释，「失眠药谁开的」
+    # 「窗帘拉吗」这类反而答不全），噪声污染率 0 → 22%。数据见方案 A9.10。
+    # 想复现对照就调 prompt_rag_layers(world_mode="full")，别改这里。
+    world_mode = "recall"
+
     if prefetched_rag is not None:
         mem_text = (prefetched_rag.get("memory") or "").strip()
         if mem_text and "这位观众自己说过的话" not in mem_text:
@@ -268,10 +378,13 @@ def prompt_turn_build(sender=None, utterance="", history=None, *,
                     "latency": prefetched_rag.get("latency") or {},
                     "detail": prefetched_rag.get("detail") or {}}
     else:
-        rag_info = prompt_rag_layers(uid, utterance, policy, db_path)
+        rag_info = prompt_rag_layers(uid, utterance, policy, db_path,
+                                     world_mode=world_mode)
 
     contents["memory"] = {"text": rag_info["memory"]["text"], "source": "memory_item"}
-    contents["world"] = {"text": rag_info["world"]["text"], "source": "world_chunk"}
+    contents["world"] = {"text": rag_info["world"]["text"],
+                         "short": rag_info["world"].get("short") or "",
+                         "source": "world_chunk"}
 
     composed = prompt_compose(spec, contents, marker=marker)
 
@@ -318,6 +431,10 @@ def prompt_turn_build(sender=None, utterance="", history=None, *,
                        for k, v in rag_info.items() if isinstance(v, dict)},
         "latency": rag_info.get("latency") or {},
         "audit": {"injection_hints": prompt_input_audit(utterance)},
+        # 世界观这一轮从哪来：world_chunk（检索）/ world_chunk_full（全量·实验用）。
+        # 留这个字段是为了下一次换注入方式时，能直接从快照里看出来「到底生效没有」。
+        "world_source": contents["world"].get("source"),
+        "world_mode": world_mode,
         # 这一轮用的是哪个包：没有包就是 None（说明还在读原件）。
         # 复盘时要能一眼看出「这句话是哪个产物说的」。
         "bundle": ({"bundle_id": bundle["bundle_id"],

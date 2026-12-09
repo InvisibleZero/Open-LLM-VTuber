@@ -23,7 +23,9 @@ from rag.rag_gate import (RAG_GATE_ENABLED, RAG_GATE_GAP_MIN,
 from rag.rag_memory import rag_memory_context
 from rag.rag_world import rag_world_context
 
-DEFAULT_WORLD_TOKENS = 200      # 世界观片段的预算
+# 2026-11-25：200 → 520，跟 rag_world.DEFAULT_WORLD_BUDGET 同步。
+# 世界观注入单位改成「章」后，200 装不下一章（约 250 token）会被砍成半截。
+DEFAULT_WORLD_TOKENS = 520      # 世界观片段的预算
 DEFAULT_MEMORY_TOKENS = 120     # 记忆片段的预算，够 3 条短事实
 
 # 注入块的抬头。调用方（主服务 / 控制台对话测试）拼在 system 人设之后，
@@ -67,6 +69,10 @@ def rag_context_build(uid, query, db_path=None, top_k=3,
     `rerank` 默认开：2026-11-06 A/B 实测 r@1 65%→80%、r@3 80%→90%，
     代价是检索 p50 从 7ms 到 68ms（仍在 100ms 预算内）。它只改排序，
     不解决「该不该注入」。`gate` 现在归世界观模块管，这里只负责透传。
+
+    **2026-11-25 起 `rerank` 在章级扩展下不再生效**：`rag_world_context` 默认
+    `expand_chapters=True`，整章都注入之后重排只剩排序意义，20 条候选 CPU 约 170ms
+    不值。要重排就显式传 `expand_chapters=False`（评估集那条路）。
     """
     db_path = db_path or os.environ.get("RAG_WORLD_DB")
     if not db_path:

@@ -78,6 +78,14 @@ class AgentFactory:
                 ),
                 segment_method=basic_memory_settings.get("segment_method", "pysbd"),
                 use_mcpp=basic_memory_settings.get("use_mcpp", False),
+                # 意图闸默认关：治理代码先落地，行为开关交给配置一点点开。
+                use_tool_gate=basic_memory_settings.get("use_tool_gate", False),
+                use_tool_prefetch=basic_memory_settings.get(
+                    "use_tool_prefetch", False
+                ),
+                use_activity_log=basic_memory_settings.get(
+                    "use_activity_log", False
+                ),
                 interrupt_method=interrupt_method,
                 tool_prompts=tool_prompts,
                 tool_manager=tool_manager,

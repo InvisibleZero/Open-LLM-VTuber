@@ -18,6 +18,7 @@
     prompt_bundle_load()      加载并校验指纹，被改过直接拒
     prompt_bundle_active()    当前生效的包（没有就返回 None，退回读原件）
     prompt_bundle_activate()  把某个包设为本场生效
+    prompt_bundle_delete()    删一个包（拒删生效包；顺带清没人再引用的音色副本）
     prompt_bundle_diff()      两个包差在哪一层、差多少 token
     prompt_bundle_drift()     原件变了没、影响哪些包
 """
@@ -39,6 +40,7 @@ BUNDLE_STATE = os.path.join(PROJECT_ROOT, "prompt_bundle_state.json")
 CONF_PATH = os.path.join(PROJECT_ROOT, "conf.yaml")
 
 _BUNDLE_ID_RE = re.compile(r"^pb_[0-9]{8}_[0-9]{6}$")
+_VOICE_FILE_RE = re.compile(r"^[0-9a-f]{16}\.wav$")   # _voices/ 里的副本名（sha256 前 16 位）
 
 
 class PromptBundleError(ValueError):
@@ -169,7 +171,7 @@ def prompt_bundle_build(note="", world_dir=None, bundle_dir=None,
     live2d / voice_speaker / model_digest。给了就冻进包，音色会**复制进包目录**。
     """
     from prompt_stack.prompt_layers import prompt_layer_budget_total, prompt_layer_spec
-    from prompt_stack.prompt_program import live_program_lib
+    from live_program import live_program_lib
     from prompt_stack.prompt_turn import (prompt_conf_read,
                                           prompt_constraints_lines, NUM_PREDICT)
 
@@ -387,6 +389,78 @@ def prompt_bundle_activate(bundle_id, bundle_dir=None):
     _write_json(BUNDLE_STATE, {"active": bundle_id,
                                "activated_at": time.strftime("%Y-%m-%dT%H:%M:%S")})
     return {"active": bundle_id}
+
+
+def _voice_refs(bundle_dir):
+    """还剩哪些包引用哪些音色副本。返回 (文件名集合, 能不能安全清理)。
+
+    「能不能安全清理」判得很保守：任何一个包读不出来、或老包没有 `deploy.voice.file`，
+    都判为不能清 —— 漏算一个引用就会删掉别的包正在用的音色，代价远大于省下几 MB。
+    """
+    refs, safe = set(), True
+    for fn in os.listdir(bundle_dir):
+        if not fn.endswith(".json"):
+            continue
+        data = _read_json(os.path.join(bundle_dir, fn))
+        if not data:
+            safe = False
+            continue
+        rel = (((data.get("deploy") or {}).get("voice")) or {}).get("file") or ""
+        if not rel:
+            safe = False          # 不知道它引用什么，整轮不清理
+            continue
+        refs.add(os.path.basename(rel))
+    return refs, safe
+
+
+def _sweep_orphan_voices(bundle_dir):
+    """删包之后清掉没人再引用的音色副本，返回删掉的文件名。
+
+    只动 `_voices/` 下形如 `<16 位 hex>.wav` 的副本（`_voice_store` 自己造的那种）；
+    源音色（voices/、voice-packs/）一个都不碰。
+    """
+    store = os.path.join(bundle_dir, VOICE_DIR_NAME)
+    if not os.path.isdir(store):
+        return []
+    refs, safe = _voice_refs(bundle_dir)
+    if not safe:
+        return []
+    dropped = []
+    for fn in sorted(os.listdir(store)):
+        if not _VOICE_FILE_RE.match(fn) or fn in refs:
+            continue
+        try:
+            os.remove(os.path.join(store, fn))
+            dropped.append(fn)
+        except OSError:
+            pass
+    return dropped
+
+
+def prompt_bundle_delete(bundle_id, bundle_dir=None):
+    """删一个包：真删文件（产物不可变，没有回收站），顺带清孤立音色副本。
+
+    只拒一种：**当前生效的包**。`prompt_bundle_state()` 还指着它，文件没了就成了坏引用
+    —— 线上不会当场崩，而是静默退回读原件，只有 `prompt_bundle_health()` 才看得出来。
+    指纹对不上的包不拦：坏包正是该删的那个，拦了就没法清理。
+    """
+    bundle_dir = bundle_dir or BUNDLE_DIR
+    if prompt_bundle_state().get("active") == bundle_id:
+        raise PromptBundleError(
+            f"{bundle_id} 是当前生效的包，不能删 —— 先上播别的包（或等直播结束）再删")
+    path = prompt_bundle_path(bundle_id, bundle_dir)      # 顺带校验 id 形状
+    if not os.path.isfile(path):
+        raise PromptBundleError(f"包不存在：{path}")
+    data = _read_json(path) or {}
+    voice_rel = (((data.get("deploy") or {}).get("voice")) or {}).get("file") or ""
+    try:
+        os.remove(path)
+    except OSError as e:
+        raise PromptBundleError(f"删不掉 {bundle_id}：{e}")
+    return {"bundle_id": bundle_id,
+            "note": data.get("note") or "",
+            "voice": voice_rel,
+            "orphan_voices": _sweep_orphan_voices(bundle_dir)}
 
 
 _bundle_state = {"active": None, "error": None}

@@ -22,13 +22,16 @@ from prompt_stack.prompt_layers import (              # noqa: F401
     prompt_layer_source_check,
     prompt_layer_spec,
 )
-from prompt_stack.prompt_program import (             # noqa: F401
+# 企划已独立到 live_program 包（唯一不进包、可拆卸的内容）。这里只做转发，
+# 保证 `from prompt_stack import live_program_current` 这类老 import 仍可用。
+from live_program import (                            # noqa: F401
     LIVE_PROGRAM_LIB,
     LIVE_PROGRAM_STATE,
     live_program_current,
     live_program_ensure,
     live_program_lib,
     live_program_set,
+    live_program_set_subject,
     live_program_state,
     live_program_write,
 )
@@ -39,5 +42,6 @@ __all__ = [
     "prompt_layer_source_check",
     "LIVE_PROGRAM_LIB", "LIVE_PROGRAM_STATE",
     "live_program_lib", "live_program_write", "live_program_state",
-    "live_program_current", "live_program_set", "live_program_ensure",
+    "live_program_current", "live_program_set", "live_program_set_subject",
+    "live_program_ensure",
 ]

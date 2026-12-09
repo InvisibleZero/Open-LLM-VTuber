@@ -53,8 +53,27 @@ def prompt_marker_new(rng=None):
     return "".join(rng.choice(_MARKER_ALPHABET) for _ in range(_MARKER_LEN))
 
 
+def _single_text_part(content):
+    """把 OpenAI 多模态的 content 还原成纯文本；做不到就返回 None。
+
+    客户端发 `text-input` 时 content 是 `[{"type": "text", "text": "..."}]`，
+    而弹幕桥发的是纯字符串 —— 所以这条分支以前没被走过，`.replace` 直接崩
+    （2026-12-01 用 ws 冒充观众喂输入时踩到）。只有**单文本段**才还原：
+    多段/带图的原样返回，宁可少包一层标记，也不猜结构。
+    """
+    if (isinstance(content, list) and len(content) == 1
+            and isinstance(content[0], dict)
+            and isinstance(content[0].get("text"), str)):
+        return content[0]["text"]
+    return None
+
+
 def prompt_marker_escape(text, marker):
     """把数据里出现的本轮标记串替换掉，防止观众自己打出一个「数据段结束」。"""
+    if isinstance(text, list):
+        text = _single_text_part(text)
+        if text is None:
+            return None                     # 复杂多模态：不处理，交给调用方原样放行
     text = text or ""
     if not marker:
         return text
@@ -64,6 +83,8 @@ def prompt_marker_escape(text, marker):
 def prompt_marker_wrap(text, marker):
     """把不可信内容包成数据段。**只包内容，不包指令。**"""
     body = prompt_marker_escape(text, marker)
+    if body is None:                        # 认不出的形状：原样返回，不在这里崩
+        return text
     return f"[[{marker}]]\n{body}\n[[/{marker}]]"
 
 

@@ -1,0 +1,62 @@
+{
+ "version": 1,
+ "note": "工具描述的中文覆盖表。MCP 官方参考 server 的描述都是英文（如 Get current time in a specific timezone），本地中文模型对不上，实测大面积漏调。这里按「什么时候用 / 什么时候别用 / 参数怎么填」重写，ToolManager 加载时覆盖原描述。改这个文件会直接改变模型调不调工具，改完必须重跑 scripts/tool_cases_eval.py。",
+ "tools": {
+  "get_current_time": {
+   "description": "查当前时间。观众问现在几点、今天几号、星期几、今年是哪年时调用。时区不填就用 Asia/Shanghai，不要反问观众在哪个城市。",
+   "params": {
+    "timezone": "IANA 时区名，例如 Asia/Shanghai、America/New_York。观众没指定就固定填 Asia/Shanghai。"
+   }
+  },
+  "convert_time": {
+   "description": "把一个具体时间从一个时区换算到另一个时区。观众问「我们之间有时差吗」「你那边现在几点」时调用。",
+   "params": {
+    "time": "要换算的时间，ISO 格式，例如 2026-12-03T16:00:00",
+    "source_timezone": "原时区，例如 Asia/Shanghai",
+    "target_timezone": "目标时区，例如 America/New_York"
+   }
+  },
+  "get_time_ago": {
+   "description": "算若干天、小时、分钟之前是几号几点。观众问「三天前是几号」「距离上周过了多久」「多久以前」时调用。",
+   "params": {
+    "timezone": "IANA 时区名，观众没指定就固定填 Asia/Shanghai。",
+    "days_ago": "往前推几天，整数",
+    "hours_ago": "往前推几小时，整数",
+    "minutes_ago": "往前推几分钟，整数",
+    "seconds_ago": "往前推几秒，整数"
+   }
+  },
+  "moegirl_search": {
+   "description": "在萌娘百科搜索词条标题。观众问到具体的动漫、番剧、游戏、电影、角色、声优、梗、作品、概念时，先用它找到准确词条名。观众只是在感叹或陈述（「这部番真好看」「我在打这个游戏」）时不要调用。",
+   "params": {
+    "query": "要搜的词条名或关键词，例如 明日方舟、吕蒙、文艺复兴",
+    "limit": "返回几条候选标题，默认 3"
+   }
+  },
+  "moegirl_page": {
+   "description": "取萌娘百科某个词条的首段定义，返回能直接念出来的短文本。要先用 moegirl_search 拿到准确标题，再调它取内容。",
+   "params": {
+    "title": "词条的准确标题，来自 moegirl_search 的返回结果",
+    "max_chars": "最多返回多少字，一般不用填"
+   }
+  },
+  "search": {
+   "description": "搜网页，返回若干条标题、网址和摘要。只用于新闻、热搜、时事这类萌娘百科没有的实时信息。问动漫、游戏、角色、声优、作品时不要用它，改用 moegirl_search。",
+   "params": {
+    "query": "搜索关键词"
+   }
+  },
+  "fetch_content": {
+   "description": "抓取某个网址的正文，去掉导航和广告后返回可读文本。只有已经拿到具体链接、需要读全文时才用，普通问答不需要。",
+   "params": {
+    "url": "完整的网址，http 或 https 开头"
+   }
+  },
+  "expand_link": {
+   "description": "把搜索结果里的 ref:// 短链接还原成完整网址。通常由 fetch_content 内部处理，不需要单独调用。",
+   "params": {
+    "token": "ref:// 开头的短链接令牌"
+   }
+  }
+ }
+}

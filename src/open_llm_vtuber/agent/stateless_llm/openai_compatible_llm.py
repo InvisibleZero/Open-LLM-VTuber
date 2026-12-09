@@ -187,7 +187,16 @@ class AsyncLLM(StatelessLLMInterface):
                     continue
                 elif chunk.choices[0].delta.content is None:
                     chunk.choices[0].delta.content = ""
-                yield chunk.choices[0].delta.content
+                # S3：首个 token（台账第 6 条）。只记第一个**有内容**的 chunk ——
+                # 空 delta 是心跳，记它等于把 S3 提前成「连接建立」，会低估算字时间。
+                _content = chunk.choices[0].delta.content
+                if _content:
+                    try:
+                        from ...utils.turn_timing import turn_timing_mark
+                        turn_timing_mark("first_token")
+                    except Exception:
+                        pass
+                yield _content
 
             # If stream ends while still in a tool call, make sure to yield the tool call
             if in_tool_call and accumulated_tool_calls:
