@@ -1,0 +1,45 @@
+{
+ "version": 1,
+ "speaker": "E:\\_AI\\Projects\\VTuber\\Open-LLM-VTuber\\prompt_bundles\\_voices\\4a7dc4e475c8e7af.wav",
+ "emo_vector": "0.5,0,0,0,0,0,0,0.2",
+ "generated_at": "2026-12-03T15:55:30",
+ "items": [
+  {
+   "file": "filler_01.wav",
+   "text": "我看看啊",
+   "seconds": 1.34,
+   "chars": 4
+  },
+  {
+   "file": "filler_02.wav",
+   "text": "等我一下",
+   "seconds": 1.29,
+   "chars": 4
+  },
+  {
+   "file": "filler_03.wav",
+   "text": "这个得查查",
+   "seconds": 1.51,
+   "chars": 5
+  },
+  {
+   "file": "filler_04.wav",
+   "text": "让我想想",
+   "seconds": 1.43,
+   "chars": 4
+  },
+  {
+   "file": "filler_05.wav",
+   "text": "稍等，我翻一下",
+   "seconds": 1.45,
+   "chars": 7
+  },
+  {
+   "file": "filler_06.wav",
+   "text": "嗯，我查查",
+   "seconds": 1.35,
+   "chars": 5
+  }
+ ],
+ "total_seconds": 8.37
+}

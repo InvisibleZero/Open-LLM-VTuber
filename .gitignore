@@ -103,3 +103,11 @@ prompt_bundles/
 prompt_bundles_archive/
 instrumentation*.json
 z_Temp/
+
+# 运行时产物与缓存（2026-12-09 加）
+# .cache/ = moegirl 检索缓存（SQLite，可重建）
+# runs/ = 游戏跑测的当局状态
+# live_topic_state.json = 分支主题当前进度（运行时状态，不是配置）
+.cache/
+runs/
+live_topic_state.json
