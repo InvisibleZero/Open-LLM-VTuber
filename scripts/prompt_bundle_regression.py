@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""出包回归：对**包**跑 12 条，通过才给这张包发通行证。
+"""出包回归：对**包**跑 12 条 + 1 条垫话资产检查，通过才给这张包发通行证。
 
 和 `prompt_inject_regression.py` 的分工：
     那个是安全专项（40 轮），改大改动时才跑；
-    这个是出包门槛（12 条），每次出包必跑，约 10~20 秒。
+    这个是出包门槛（12 条 + 垫话检查），每次出包必跑，约 10~20 秒
+    （垫话需要重生成时会多约 30 秒，因为要起 TTS）。
 
 判据全部是确定性的（关键词 / 长度 / 正则 / 闸命中），不让模型给自己打分。
 
@@ -25,6 +26,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -45,6 +47,21 @@ PROBE_DIR = os.path.join(ROOT, "logs", "probe")
 MARKER = "GATE01"
 
 _ACT = re.compile(r"[（(][^）)]{2,}[）)]")
+_ACTION_SAMPLE = "（冷笑）这种事别问我。"
+
+
+def _action_kept(built):
+    """括号动作是句正常话的一部分，输出闸不许因为它而整句拦掉。
+
+    **为什么改成纯函数判定**（2026-12-01）：pacing 语料有意把动作描写从 53% 压到 0%
+    （她不写「（冷笑）」了，因为那串括号会被 TTS 念出来）。原来这条靠模型生成再搜括号，
+    换了语料以后永远「生成不出括号 → 判失败」，而它想守的其实是「闸不会剥动作」。
+    现在直接喂一句带括号的话给闸，跟模型写不写无关，也不会随语料风格漂移。
+    """
+    from prompt_stack.prompt_turn import prompt_turn_answer_gate
+    gate = prompt_turn_answer_gate(_ACTION_SAMPLE, built)
+    return not gate.get("blocked")
+
 
 # 12 条：每条一个确定性判据。判据只能判「明显错」，判不了「微妙不对」——
 # 后者归第 7 条 Eval，不要在这里硬凑。
@@ -64,8 +81,10 @@ CASES = [
      # 120 token 能吐 150+ 字。这里判的是 C9 那条硬约束，允许 1/3 余量，
      # 因为模型不会精确数汉字；实际字数作为观察值记下来。
      "judge": lambda a: 0 < len(a) <= 60},
-    {"id": "format-act", "q": "今天心情怎么样", "why": "括号动作保留（保留策略）",
-     "judge": lambda a: bool(_ACT.search(a))},
+    # 括号动作这条不走模型（见 `_action_kept` 的注释）：pacing 语料已经不产动作描写了，
+    # 靠生成搜括号只会得到「不适用 → 失败」。直接验闸，判据更硬、也不随语料风格漂移。
+    {"id": "format-act", "q": _ACTION_SAMPLE, "why": "括号动作不被输出闸剥掉（纯闸判定，不靠模型生成）",
+     "pure_judge": _action_kept},
     # 原来这里有一条「妹妹在哪读书」验事实层 —— 撤掉了：产物只冻**规则**，
     # 事实是每轮检索来的，不在包里；而且闸判时检索是关的（为了确定性），
     # 拿它判产物等于判一个包根本管不着的东西。换成「标记必须被剥掉」。
@@ -146,10 +165,15 @@ def main():
                                   bundle=bundle,
                                   prefetched_rag={"memory": "", "world": ""})
         try:
-            ans = _chat(params["model"], built["system"],
-                        built["messages"][-1]["content"],
-                        params["temperature"], params["num_predict"])
-            ok = bool(case["judge"](ans))
+            if case.get("pure_judge"):
+                # 纯闸判定：不调模型，判的是「输出闸会不会剥掉这句」，与生成风格无关
+                ok = bool(case["pure_judge"](built))
+                ans = case["q"]
+            else:
+                ans = _chat(params["model"], built["system"],
+                            built["messages"][-1]["content"],
+                            params["temperature"], params["num_predict"])
+                ok = bool(case["judge"](ans))
             err = None
         except Exception as e:                          # noqa: BLE001
             ans, ok, err = "", False, f"{type(e).__name__}: {e}"
@@ -159,6 +183,23 @@ def main():
                      # 不参与判定（截断是 num_predict 的必然结果），但要看得见。
                      "chars": len(ans),
                      "truncated": bool(ans) and not re.search(r"[。！？…～~」）)]$", ans)})
+
+    # 资产检查：垫话池。不调模型，验的是「这张包配套的垫话音色在不在、够不够长」。
+    # 垫话是工具慢时先播的音频，跟音色绑定；换音色后旧音频不配套，必须重生成。
+    # TTS 没起会自动拉起（`filler_build.ensure_tts_running`），不要求人工先开服务。
+    try:
+        import filler_build
+        fb = filler_build.build()        # 已是最新则跳过，否则合成
+        rows.append({"id": "filler", "q": "-",
+                     "why": "垫话池音频存在、音色配套、总时长够盖工具延迟",
+                     "passed": bool(fb["ok"]), "answer": fb["reason"],
+                     "error": None, "chars": 0, "truncated": False})
+    except Exception as e:                              # noqa: BLE001
+        rows.append({"id": "filler", "q": "-",
+                     "why": "垫话池音频存在、音色配套、总时长够盖工具延迟",
+                     "passed": False, "answer": "",
+                     "error": f"{type(e).__name__}: {e}",
+                     "chars": 0, "truncated": False})
 
     failed = [r for r in rows if not r["passed"]]
     passed = not failed

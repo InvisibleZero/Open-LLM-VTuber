@@ -7,6 +7,10 @@
       "ddg-search": {
         "command": "uvx",
         "args": ["duckduckgo-mcp-server"]
+      },
+      "moegirl": {
+        "command": ".venv/Scripts/python.exe",
+        "args": ["scripts/moegirl_server.py"]
       }
     }
 }

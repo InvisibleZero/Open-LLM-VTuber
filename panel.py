@@ -4422,6 +4422,58 @@ def rebuild_model(model_name):
     return {"ok": True, "msg": "正在重建模型，看日志"}
 
 
+def llm_warm(model=None, keep_alive=None):
+    """把模型先搬进显存，省掉「第一条弹幕先愣 19 秒」。
+
+    为什么值得单独做：加载是 15G 从磁盘进显存，一次性约 20 秒（2026-11-30 实测
+    19440ms），而它落在第一条弹幕上 —— 观众看到的是她不出声。预热把这段挪到
+    没人看的时候（上播完、开播前）。
+
+    `keep_alive` 不传就跟随主服务（conf 里是 -1，永不卸载）：预热完 5 分钟就凉
+    等于没热。已在显存里直接返回 `already`，不重复占一次加载。
+    """
+    from prompt_stack.prompt_turn import prompt_conf_read
+
+    conf = prompt_conf_read()
+    model = (model or conf.get("model") or "").strip()
+    if not model:
+        return {"ok": False, "msg": "不知道预热哪个模型（conf 里 ollama_llm.model 是空的）"}
+    if keep_alive is None:
+        keep_alive = -1
+
+    try:
+        ps = no_proxy_open(OLLAMA_BASE + "/api/ps", timeout=5)
+        for m in (ps.get("models") or []):
+            if model in ((m.get("name") or ""), (m.get("model") or "")):
+                return {"ok": True, "already": True, "model": model, "ms": 0}
+    except Exception:                 # noqa: BLE001  查不到就老实加载一遍
+        pass
+
+    body = {"model": model,
+            "messages": [{"role": "user", "content": "在吗"}],
+            "stream": False, "keep_alive": keep_alive,
+            "options": {"num_predict": 1, "temperature": 0}}
+    t0 = time.time()
+    try:
+        no_proxy_open(OLLAMA_BASE + "/api/chat", body, timeout=900)
+    except Exception as e:            # noqa: BLE001
+        return {"ok": False, "model": model, "msg": f"{type(e).__name__}: {e}"[:160]}
+    return {"ok": True, "already": False, "model": model,
+            "ms": int((time.time() - t0) * 1000)}
+
+
+def llm_warm_view(body):
+    """接口：预热。上播后自动调一次，也可以手动点。"""
+    want = str((body or {}).get("model") or "").strip() or None
+    r = llm_warm(model=want)
+    if r.get("ok"):
+        log(f"预热模型 {r.get('model')}："
+            f"{'本来就在显存里' if r.get('already') else str(r.get('ms')) + 'ms'}", "live")
+    else:
+        log(f"预热失败：{r.get('msg')}", "live")
+    return r
+
+
 def chat_test(prompt, model=None, history=None, record=True, sender=None,
               prefetched_rag=None, bundle_id=None):
     """一次问答。system / 消息 / 参数全部走唯一出口 `prompt_turn_build()`。
@@ -5054,7 +5106,7 @@ def prompt_program_view(_body=None):
     `probe_hash` 用固定标记拼一次 system 的指纹，只为了回答
     「切了企划到底有没有生效」——界面不需要跑模型就能看到它变没变。
     """
-    from prompt_stack import live_program_current, live_program_lib
+    from live_program import live_program_current, live_program_lib
     lib = live_program_lib()
     return {"ok": True, "items": lib["items"],
             "current": live_program_current(),
@@ -5074,14 +5126,242 @@ def prompt_program_switch(body):
 
     跟「上播」是两件事：上播写 conf 并停启服务（十几秒失声），企划是热切换。
     切错了再切回来就行，不需要重新上播。
+
+    切到一个已经不存在的 id（比如刚被删的小类）是**可预期的用户操作**，
+    必须返回 `{ok:false}` 让界面提示，不能抛出去变成 HTTP 500。
     """
-    from prompt_stack import live_program_set
+    from live_program import live_program_set
     pid = str((body or {}).get("id") or "").strip()
     before = prompt_probe_hash()
-    r = live_program_set(pid)
+    try:
+        r = live_program_set(pid)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
     after = prompt_probe_hash()
     log(f"切企划 → {pid}（system 指纹 {before} → {after}）", "live")
     return {"ok": True, **r, "probe_hash": after, "changed": before != after}
+
+
+def activity_list_view(_body=None):
+    """活动记录（直播间页「活动记录」卡）。只读。
+
+    **当前对象是小类的分支**，所以这里只返回「当前小类」的东西：
+      `options`  该小类的候选对象 = 小类配置的 subjects ∪ 该小类下活动记录的关键词
+      `items`    该小类下的活动记录（别的小类的不混进来）
+      `activity_current`  只有 program_id 等于当前小类才算，否则是切换前的脏值
+
+    `lib` 仍然全量返回（大类 / 小类两个下拉要填）。
+    """
+    from rag.rag_activity import (rag_activity_current, rag_activity_list)
+    from live_program import live_program_current, live_program_lib
+    cur = live_program_current()
+    sid = cur.get("id") or ""
+    # 只有 on_air 是小类才有对象归属；当前是大类时 items / options 都为空
+    # 只看 active：手动删掉的对象会被归档，不能再从活动记录里冒回候选
+    items = (rag_activity_list(limit=100, program_id=sid, status="active")
+             if cur.get("sub") else [])
+    act_cur = rag_activity_current()
+    if act_cur and act_cur.get("program_id") != sid:
+        act_cur = None                      # 上一个局留下来的，不算当前
+    seen, options = set(), []
+    for name in (cur.get("subjects") or []):
+        if name not in seen:
+            seen.add(name)
+            options.append(name)
+    for x in items:
+        k = (x.get("keyword") or "").strip()
+        if k and k not in seen:
+            seen.add(k)
+            options.append(k)
+    # 来源：一条活动记录按**作品名**唯一，`source_programs` 记它在哪些小类出现过
+    # （既玩过也看过时仍是一条记忆）。另外小类配置的 `subjects` 也要算——
+    # 手动配了但还没被弹幕写过活动的，同样要能看出「另一个小类里也有它」。
+    lib_items = live_program_lib()["items"]
+    label_of = {x.get("id"): (x.get("label") or x.get("id")) for x in lib_items}
+    cat_of = {x.get("id"): (x.get("category") or x.get("id")) for x in lib_items}
+    cat_label = {x.get("id"): (x.get("label") or x.get("id"))
+                 for x in lib_items if not x.get("sub")}
+
+    def _src(pid, count, last_seen, frm):
+        """来源条目：带上是**哪个大类**（游戏 / 视频 / 杂谈），不只小类名。"""
+        cid = cat_of.get(pid, pid)
+        return {"sub": pid, "label": label_of.get(pid, pid),
+                "category": cid, "cat_label": cat_label.get(cid, cid),
+                "count": count, "last_seen": last_seen, "from": frm}
+
+    others = [x for x in lib_items if x.get("sub") and x.get("id") != sid]
+    item_by_kw = {x.get("keyword"): x for x in items}
+    sources = {}
+    for kw in options:
+        found = {}
+        it = item_by_kw.get(kw) or {}
+        raw = (it.get("source_programs") or "").strip(",")
+        src_ids = [x for x in raw.split(",") if x.strip()]
+        if not src_ids and it.get("program_id"):
+            src_ids = [it["program_id"]]
+        for pid in src_ids:
+            found[pid] = _src(pid, it.get("mention_count") or 1,
+                              it.get("last_seen"), "activity")
+        for o in others:
+            if kw in (o.get("subjects") or []) and o["id"] not in found:
+                found[o["id"]] = _src(o["id"], 0, None, "config")
+        if found:
+            sources[kw] = list(found.values())
+    return {"ok": True, "items": items, "options": options, "sources": sources,
+            "activity_current": act_cur, "program": cur,
+            "lib": lib_items}
+
+
+def activity_option_add(body):
+    """给**指定小类**加一个候选对象（默认当前小类），写 live_program_lib。
+
+    `sub` 由前端显式传下拉里选中的小类：对象是小类的分支，加错小类等于加到别的局里。
+    不依赖「后端 current 恰好等于前端下拉」——两者一旦不同步就会加错（实测踩过）。
+    """
+    from live_program import live_program_current, live_program_subject_option_add
+    b = body or {}
+    name = str(b.get("name") or "").strip()
+    if not name:
+        return {"ok": False, "error": "对象名不能为空"}
+    sid = str(b.get("sub") or "").strip()
+    if not sid:
+        cur = live_program_current()
+        sid = cur.get("id") or ""
+        if not cur.get("sub"):
+            return {"ok": False, "error": "当前还没选小类，先选一个小类再加对象"}
+    try:
+        r = live_program_subject_option_add(sid, name)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    log(f"小类 {sid} 加候选对象 → {name}", "live")
+    return {"ok": True, **r}
+
+
+def activity_option_delete(body):
+    """从**指定小类**（默认当前小类）里删一个对象。
+
+    两件事一起做，缺一不可：
+      1) 从该小类的 `subjects` 配置里删（否则下拉还在）
+      2) **把该小类从这条活动记录的来源里摘掉**（否则下次刷新它又从活动记录冒回来）
+    注意是「摘来源」不是「删记录」：同一个作品既玩过也看过时是一条记忆带两个来源，
+    在恐怖游戏里删掉它，不该连带把恐怖视频那条来源也删掉。来源摘空了才整条归档。
+    """
+    from live_program import live_program_current, live_program_subject_option_remove
+    b = body or {}
+    name = str(b.get("name") or "").strip()
+    sid = str(b.get("sub") or "").strip()
+    if not sid:
+        cur = live_program_current()
+        sid = cur.get("id") or ""
+        if not cur.get("sub"):
+            return {"ok": False, "error": "当前没选小类"}
+    if not name:
+        return {"ok": False, "error": "对象名为空"}
+    try:
+        r = live_program_subject_option_remove(sid, name)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    detached, archived = 0, 0
+    try:
+        from rag.rag_activity import rag_activity_remove_source
+        res = rag_activity_remove_source(name, sid)
+        detached = 1 if res.get("removed") else 0
+        archived = 1 if res.get("archived") else 0
+    except Exception as e:                                # noqa: BLE001
+        log(f"摘除活动来源失败（不影响删除）：{e}", "live")
+    log(f"小类 {sid} 删对象 → {name}"
+        f"（摘来源 {detached}，整条归档 {archived}）", "live")
+    return {"ok": True, **r, "detached": detached, "archived": archived}
+
+
+def activity_set_subject(body):
+    """设「当前对象」（这一局在玩/看在聊什么）。只写 live_program state，不动企划。
+
+    对象类型（game/video/topic）不从这里传——它由当前小类的大类推断，
+    操作者只需要选对象，不需要回答「这是游戏还是视频」。
+    """
+    from live_program import live_program_set_subject
+    b = body or {}
+    subject = str(b.get("subject") or "").strip()
+    r = live_program_set_subject(subject)
+    log(f"设当前对象 → {subject or '(空)'}（{r.get('subject_kind') or '-'}）", "live")
+    return {"ok": True, **r}
+
+
+def program_sub_add(body):
+    """新增一个小类（写 live_program_lib）。id 用「大类.s+标签哈希」，避免中文进 id。"""
+    import hashlib
+    from live_program import live_program_lib, live_program_write
+    b = body or {}
+    cat = str(b.get("category") or "").strip()
+    label = str(b.get("label") or "").strip()
+    if not cat or not label:
+        return {"ok": False, "error": "缺 category 或 label"}
+    lib = live_program_lib()
+    items = lib["items"]
+    if cat not in {x["id"] for x in items if not x.get("sub")}:
+        return {"ok": False, "error": f"没有这个大类：{cat}"}
+    sid = cat + ".s" + hashlib.md5(label.encode("utf-8")).hexdigest()[:6]
+    if any(x.get("id") == sid for x in items):
+        return {"ok": False, "error": f"已存在：{label}"}
+    items.append({"id": sid, "category": cat, "sub": "s" + sid.split(".s")[-1],
+                  "label": label, "verb": "", "note": "", "task_text": "",
+                  "style_override": "", "max_chars_per_segment": 0,
+                  "rag_policy": "on", "subjects": []})
+    try:
+        live_program_write({"version": 2, "items": items})
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    log(f"新增小类 {label} → {sid}", "live")
+    return {"ok": True, "id": sid}
+
+
+def program_sub_delete(body):
+    """删一个小类。**正在用的也能删**——删完自动切到同大类剩下的另一个。
+
+    以前的写法是「正在上播就拒绝」，但「切到即使用」，等于某些小类永远删不掉
+    （用户实测遇到）。正确行为是删掉后自动落到同类下一个，而不是拦住不让删。
+
+    唯一的硬约束是「每个大类至少留一个小类"：删到 0 个就没得切，对象也无处挂。
+    这时提示先加一个再删。
+    """
+    from live_program import (live_program_current, live_program_lib,
+                              live_program_set, live_program_state,
+                              live_program_write)
+    b = body or {}
+    sid = str(b.get("id") or "").strip()
+    lib = live_program_lib()
+    items = lib["items"]
+    target = next((x for x in items if x.get("id") == sid), None)
+    if not target or not target.get("sub"):
+        return {"ok": False, "error": f"没有这个小类：{sid}"}
+    same_cat = [x for x in items if x.get("category") == target.get("category")
+                and x.get("sub")]
+    if len(same_cat) <= 1:
+        return {"ok": False,
+                "error": "这是该大类唯一的小类，删了就没得切换。先加一个再删"}
+    in_use = live_program_state().get("on_air") == sid
+    remain = [x for x in same_cat if x.get("id") != sid]
+    lib["items"] = [x for x in items if x.get("id") != sid]
+    try:
+        live_program_write(lib)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    switched_to = None
+    if in_use and remain:
+        # 删的正是当前局 → 自动切到同类剩下的第一个（切企划会清空当前对象）
+        nxt = remain[0]
+        live_program_set(nxt["id"])
+        switched_to = {"id": nxt["id"], "label": nxt.get("label") or nxt["id"]}
+    # 这个局的活动记录一并归档：小类都没了，留着只会占召回
+    try:
+        from rag.rag_activity import rag_activity_archive_program
+        rag_activity_archive_program(sid)
+    except Exception as e:                                # noqa: BLE001
+        log(f"归档该小类活动记录失败（不影响删除）：{e}", "live")
+    log(f"删除小类 {sid}"
+        + (f"，自动切到 {switched_to['id']}" if switched_to else ""), "live")
+    return {"ok": True, "id": sid, "switched_to": switched_to}
 
 
 def prompt_bundle_view(_body=None):
@@ -5325,6 +5605,30 @@ def pack_go_on_air(body):
             "pack_id": pid, "conf_keys": n}
 
 
+def pack_delete(body):
+    """删一个 Pack：真删文件和没人再引用的音色副本，不碰 conf、不停服务。
+
+    唯一拒的是**生效包**（由 `prompt_bundle_delete` 判）：删了它线上会静默退回读原件，
+    比报错难查得多。直播中删「别的包」放行 —— 桥已经把配置读进内存，不受影响。
+    """
+    from prompt_stack.prompt_bundle import PromptBundleError, prompt_bundle_delete
+
+    body = body if isinstance(body, dict) else {}
+    pid = str(body.get("id") or "").strip()
+    if not pid:
+        return {"ok": False, "msg": "没选包（id 为空）"}
+    try:
+        r = prompt_bundle_delete(pid)
+    except PromptBundleError as e:
+        return {"ok": False, "msg": str(e)}
+    dropped = r.get("orphan_voices") or []
+    log(f"删包 {pid}（备注：{r.get('note') or '—'}）"
+        + (f"，清掉没人引用的音色 {len(dropped)} 个" if dropped else ""), "live")
+    return {"ok": True,
+            "msg": f"已删除 {pid}" + (f"，清掉音色副本 {len(dropped)} 个" if dropped else ""),
+            "bundle_id": pid, "orphan_voices": dropped}
+
+
 def pack_off_air(_body=None):
     """下线：停主服务，生效包和配置都不动。"""
     from prompt_stack.prompt_bundle import prompt_bundle_state
@@ -5371,8 +5675,27 @@ def broadcast_start(body):
                 "msg": f"配置已上播（{pid}），主服务在跑，但桥没起来：{br.get('msg')}"}
 
     log(f"开播 {pid}：配置已写、主服务在跑、桥已启动", "live")
-    return {"ok": True, "pack_id": pid,
-            "msg": f"已开播：{pid}（配置已写、主服务在跑、桥已启动）"}
+
+    # 预热放后台：加载 15G 约 20 秒，别让「开播」这个请求卡在那里。
+    # 它落在「桥已启动、观众还没进来」这个缝里，正好不占任何人的时间。
+    threading.Thread(target=_llm_warm_and_log, daemon=True).start()
+
+    return {"ok": True, "pack_id": pid, "warm": "started",
+            "msg": f"已开播：{pid}（配置已写、主服务在跑、桥已启动，模型正在预热）"}
+
+
+def _llm_warm_and_log():
+    """开播后的后台预热。失败只记日志：它只是省时间，不参与能不能播。"""
+    try:
+        r = llm_warm()
+    except Exception as e:                       # noqa: BLE001
+        log(f"预热异常（不影响开播）：{type(e).__name__}: {e}", "live")
+        return
+    if r.get("ok"):
+        log(f"预热完成 {r.get('model')}："
+            f"{'本来就在显存里' if r.get('already') else str(r.get('ms')) + 'ms'}", "live")
+    else:
+        log(f"预热失败（不影响开播）：{r.get('msg')}", "live")
 
 
 def broadcast_stop(_body=None):
@@ -6328,6 +6651,11 @@ POST_ROUTES = {
     "/api/save/chara": save_chara,
     # 提示词：切企划是写操作（只写状态文件，不重启主服务）
     "/api/prompt/program/set": prompt_program_switch,
+    "/api/activity/subject": activity_set_subject,
+    "/api/activity/option/add": activity_option_add,
+    "/api/activity/option/delete": activity_option_delete,
+    "/api/program/sub": program_sub_add,
+    "/api/program/sub/delete": program_sub_delete,
     # 出包分发：出包与上线。回归走脚本（12 次生成，不在界面里卡着）
     "/api/prompt/bundle/build": prompt_bundle_build_view,
     "/api/prompt/bundle/activate": prompt_bundle_activate_view,
@@ -6350,10 +6678,13 @@ POST_ROUTES = {
     "/api/live/profile/create": live_profile_create,
     "/api/live/profile/fork": live_profile_fork,
     "/api/live/profile/bind": live_profile_bind_bundle,
-    # 线上 Pack：出包 / 上播 / 下线。上播只读 Pack，不碰档案。
+    # 线上 Pack：出包 / 上播 / 下线 / 删除。上播只读 Pack，不碰档案。
     "/api/live/pack/build": pack_build_view,
     "/api/live/pack/onair": pack_go_on_air,
     "/api/live/pack/offair": _noarg(pack_off_air),
+    "/api/live/pack/delete": pack_delete,
+    # 预热模型：把「第一条弹幕等 20 秒」挪到开播前。开播时会自动调一次
+    "/api/llm/warm": llm_warm_view,
     "/api/live/profile/delete": live_profile_delete,
     # 上播是全系统唯一能改「线上是谁」的入口（模型 + 人设 + 音色 + 会话标识一起写）
     "/api/live/profile/onair": live_profile_go_on_air,
@@ -6445,6 +6776,7 @@ GET_ROUTES = {
     # 提示词分层：只读两个是 GET；切换企划是写操作、在 POST_ROUTES 里
     "/api/prompt/layers": _noarg(prompt_layers_view),
     "/api/prompt/program": _noarg(prompt_program_view),
+    "/api/activity/list": _noarg(activity_list_view),
     "/api/prompt/bundle": _noarg(prompt_bundle_view),
     # 线上 Pack：列表只读
     "/api/live/pack": _noarg(pack_view),

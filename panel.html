@@ -1055,11 +1055,40 @@
             <button class="btn" id="btnBroadcastStop">停播</button>
             <span style="width:8px"></span>
             <button class="btn" id="btnPackReload">刷新</button>
+            <button class="btn danger" id="btnPackDelete" title="删掉选中的包文件（生效包不能删）">删除</button>
           </div>
           <div class="hint" style="margin-top:10px">
             <b>开播</b> = 把这个 Pack 上播（写 <code>conf.yaml</code> + 重启主服务）再起弹幕桥 ——
             正在直播会断十几秒。它先校验：通行证、包指纹、音色指纹、模型权重指纹，任一不对就拒绝。
             <b>停播</b>只停弹幕桥；主服务和配置都不动，要停服务去「概览」页。
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>活动记录 <span class="tag">大类 → 小类 → 当前对象</span></h2>
+          <p class="desc">三层是包含关系：<b>小类</b>决定提示词（二游 / 恐怖游戏 各有各的说法），
+            <b>当前对象</b>是小类下的具体实例，同时是向量库检索的关键词。
+            观众说「这个游戏」时，模型靠当前对象消解指代。</p>
+          <div class="field">
+            <label>大类 <span class="hint" style="display:inline">选中即切到该大类的第一个小类</span></label>
+            <select id="actCat"></select>
+          </div>
+          <div class="field">
+            <label>小类 <span class="hint" style="display:inline">决定提示词 · 选中即热切</span></label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="actSub" style="flex:1"></select>
+              <button class="btn" id="actSubAdd" title="新增小类">＋</button>
+              <button class="btn danger" id="actSubDel" title="删除当前小类">−</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>当前对象 <span class="hint" style="display:inline">该小类下的具体实例 · 向量库关键词</span></label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="actSubjectSel" style="flex:1"></select>
+              <button class="btn" id="actSubjectAdd" title="给当前小类新增对象并设为当前">＋</button>
+              <button class="btn danger" id="actSubjectDel" title="从当前小类删除该对象">−</button>
+            </div>
+            <div class="hint" id="actHint">没有对象时，模型遇到「这个游戏」会反问，不会瞎猜。</div>
           </div>
         </div>
 
@@ -1468,6 +1497,190 @@ function initLivePage(){
   // 敏感词黑名单：从服务端那份读一次，之后由 SENS 自己维护（改动只标「待保存」）
   SENS = ((STATE.bridge && STATE.bridge.sensitive) || []).slice();
   renderSens();
+  bindActivityCard();
+  loadActivity();
+}
+
+/* ---------------- 活动记录（直播间页） ----------------
+   三层是**包含关系**，不是并列：大类 → 小类 → 当前对象。
+     小类     决定提示词（二游 / 恐怖游戏 各有各的说话方式）
+     当前对象  小类下的具体实例（明日方舟），同时是向量库检索的关键词
+   所以对象候选只来自**当前小类**（后端 options 已按小类合并了配置与活动记录），
+   切小类时候选跟着换，不会把别的小类的游戏混进来。 */
+let ACT = { lib: [], program: {}, items: [], options: [], sources: {} };
+
+function actCats(){ return (ACT.lib || []).filter(x => !x.sub); }
+function actSubsUnder(cat){ return (ACT.lib || []).filter(x => x.sub && x.category === cat); }
+/* 下拉里**实际选中**的小类。不能拿 ACT.program 代替：用户刚改了大类、后端还没回来的
+   那一瞬，两者会不同步，＋ 就会把对象加到上一个局里去（实测踩过）。 */
+function actSelSub(){
+  const el = $('#actSub');
+  const sid = (el && el.value) || '';
+  return (ACT.lib || []).find(x => x.id === sid) || {};
+}
+
+async function loadActivity(){
+  let r = null;
+  try { r = await api('/api/activity/list'); } catch (e) { }
+  if (!r || !r.ok){ toast('活动记录读取失败'); return; }
+  ACT = { lib: r.lib || [], program: r.program || {},
+          items: r.items || [], options: r.options || [],
+          sources: r.sources || {} };
+  renderActCat();
+  renderActSub();
+  renderActSubject();
+  updateActHint();
+}
+
+function renderActCat(){
+  const sel = $('#actCat'); if (!sel) return;
+  const cats = actCats();
+  sel.innerHTML = '';
+  cats.forEach(c=>{
+    const o = document.createElement('option');
+    o.value = c.id; o.textContent = c.label || c.id;
+    sel.appendChild(o);
+  });
+  const cur = ACT.program.category || (cats[0] || {}).id || '';
+  if (cur) sel.value = cur;
+}
+
+function renderActSub(){
+  const sel = $('#actSub'); if (!sel) return;
+  const cat = (($('#actCat') || {}).value) || '';
+  const subs = actSubsUnder(cat);
+  sel.innerHTML = '';
+  subs.forEach(s=>{
+    const o = document.createElement('option');
+    o.value = s.id; o.textContent = s.label || s.id;
+    sel.appendChild(o);
+  });
+  // 优先选后端当前局；对不上（刚换大类）就落在第一个，别留空
+  if (ACT.program.id && subs.some(s=>s.id === ACT.program.id)) sel.value = ACT.program.id;
+  else if (subs.length) sel.value = subs[0].id;
+}
+
+function renderActSubject(){
+  const sel = $('#actSubjectSel'); if (!sel) return;
+  const cur = ACT.program.subject || '';
+  const sub = actSelSub();
+  // 候选只来自当前小类：配置里预置的 + 该小类下真实出现过的（后端已合并去重）
+  const opts = (ACT.options || []).slice();
+  if (cur && !opts.includes(cur)) opts.unshift(cur);
+  sel.innerHTML = '';
+  const o0 = document.createElement('option');
+  o0.value = ''; o0.textContent = sub.id ? '（未设置）' : '（先选小类）';
+  sel.appendChild(o0);
+  opts.forEach(k=>{
+    const o = document.createElement('option'); o.value = k; o.textContent = k;
+    sel.appendChild(o);
+  });
+  sel.value = cur;          // 空就落在「未设置」，不自动选中第一个候选
+  sel.disabled = !sub.id;
+}
+
+function updateActHint(){
+  const h = $('#actHint'); if (!h) return;
+  const p = ACT.program || {};
+  const sub = actSelSub();
+  if (!sub.id){
+    h.textContent = '当前停在大类上（没有小类）。选一个小类后，才能给它挂具体对象。';
+    return;
+  }
+  if (!p.subject){
+    h.textContent = `小类「${sub.label || sub.id}」下还没有当前对象。模型遇到「这个游戏/视频」会反问，不会瞎猜。`;
+    return;
+  }
+  // 来源：同一作品按名字只记一条记忆，来源可能跨大类（既玩过也看过）。
+  // 每个来源都标出**大类**，否则「恐怖游戏 / 恐怖视频」看不出是玩还是看。
+  const rel = (ACT.sources || {})[p.subject] || [];
+  const others = rel.filter(r => r.sub !== sub.id);
+  const tail = others.length
+    ? '。也来自：' + others.map(r => `${r.label}（${r.cat_label}）${
+        r.count > 0 ? `×${r.count}` : ''}`).join('、')
+    : '';
+  h.textContent = `当前：${p.subject} · ${sub.label || sub.id}（${
+    (rel.find(r => r.sub === sub.id) || {}).cat_label || p.subject_kind || '-'}）${tail}`;
+}
+
+function bindActivityCard(){
+  const $cat = $('#actCat'), $sub = $('#actSub');
+  // 换大类 = **切到该大类第一个小类**（不是只改前端筛选）。
+  // 只改前端会让界面显示「杂谈/闲聊」而实际还在「游戏/玩游戏」，
+  // ＋ 就会把对象加到上一个局里、提示也写着错的小类（实测踩过）。
+  if ($cat) $cat.onchange = async ()=>{
+    const subs = actSubsUnder($cat.value);
+    if (!subs.length){ renderActSub(); renderActSubject(); updateActHint(); return; }
+    const r = await api('/api/prompt/program/set', {id: subs[0].id});
+    if (r && r.ok){ toast('已切到 ' + (subs[0].label || subs[0].id)); loadActivity(); }
+    else toast('切换失败', 'err');
+  };
+
+  // 当前对象下拉：选中即写成当前对象（空 = 清空）。类型由后端按大类推断，不传 kind。
+  const $sj = $('#actSubjectSel');
+  if ($sj) $sj.onchange = async ()=>{
+    const v = $sj.value;
+    const r = await api('/api/activity/subject', {subject: v});
+    if (r && r.ok){ toast(v ? '已设为当前对象' : '已清空当前对象'); loadActivity(); }
+    else toast('保存失败', 'err');
+  };
+
+  if ($sub) $sub.onchange = async ()=>{
+    const id = $sub.value; if (!id) return;
+    const r = await api('/api/prompt/program/set', {id});
+    if (r && r.ok){ toast('已切到 ' + id); loadActivity(); }
+    else toast('切换失败', 'err');
+  };
+
+  const subAdd = $('#actSubAdd');
+  if (subAdd) subAdd.onclick = async ()=>{
+    const cat = (($('#actCat') || {}).value) || '';
+    const label = prompt('新小类名字（如：二游 / 恐怖游戏 / 恐怖视频）'); if (!label) return;
+    const r = await api('/api/program/sub', {category: cat, label: label.trim()});
+    if (r && r.ok){ toast('已新增小类'); loadActivity(); }
+    else toast((r && r.error) || '新增失败', 'err');
+  };
+
+  const subDel = $('#actSubDel');
+  if (subDel) subDel.onclick = async ()=>{
+    const id = (($('#actSub') || {}).value) || ''; if (!id) return;
+    if (!confirm('删掉这个小类？它下面挂的候选对象也一起没了。'
+                 + '如果它正在用，会自动切到同类另一个。')) return;
+    const r = await api('/api/program/sub/delete', {id});
+    if (r && r.ok){
+      toast(r.switched_to ? `已删除，已切到「${r.switched_to.label}」` : '已删除');
+      loadActivity();
+    } else toast((r && r.error) || '删除失败', 'err');
+  };
+
+  // ＋ 新增对象：加到**下拉里选中的那个小类**（显式传 sub，不靠后端猜当前局），并设为当前对象
+  const sjAdd = $('#actSubjectAdd');
+  if (sjAdd) sjAdd.onclick = async ()=>{
+    const sub = actSelSub();
+    if (!sub.id){ toast('先选一个小类', 'err'); return; }
+    const name = prompt(`给「${sub.label || sub.id}」加一个对象（游戏名 / 视频名 / 话题）`);
+    if (!name || !name.trim()) return;
+    const n = name.trim();
+    const a = await api('/api/activity/option/add', {sub: sub.id, name: n});
+    if (!a || !a.ok){ toast((a && a.error) || '新增失败', 'err'); return; }
+    await api('/api/activity/subject', {subject: n});
+    toast('已新增并设为当前对象'); loadActivity();
+  };
+
+  // − 删除对象：从**下拉里选中的那个小类**的候选里移除（连活动记录一起归档，别让它冒回来）
+  const sjDel = $('#actSubjectDel');
+  if (sjDel) sjDel.onclick = async ()=>{
+    const name = (($('#actSubjectSel') || {}).value) || '';
+    const sub = actSelSub();
+    if (!name){ toast('先选中要删的对象', 'err'); return; }
+    if (!confirm(`从「${sub.label || sub.id}」删掉「${name}」？`
+                 + '如果它是当前对象，会自动改成候选里下一个。')) return;
+    const r = await api('/api/activity/option/delete', {sub: sub.id, name});
+    if (r && r.ok){
+      toast(r.subject ? `已删除，当前对象改为「${r.subject}」` : '已删除');
+      loadActivity();
+    } else toast((r && r.error) || '删除失败', 'err');
+  };
 }
 
 /* ---------------- 敏感词黑名单（胶囊列表 + 批量输入） ----------------
@@ -1716,6 +1929,13 @@ function pkRender(){
 
   $('#btnBroadcastStart').disabled = !it || !it.verified;
   $('#btnBroadcastStop').disabled = !bridgeRunning();
+  const delBtn = $('#btnPackDelete');
+  if (delBtn){
+    const isOnAir = !!it && it.bundle_id === PK.on_air;
+    delBtn.disabled = !it || isOnAir;
+    delBtn.title = !it ? '还没有任何 Pack'
+      : (isOnAir ? '生效包不能删：先上播别的包' : '删掉选中的包文件（不可恢复）');
+  }
   renderOlOnAir();
   pkStatusText();          // 桥的启停也会影响「开播中」这行字
 }
@@ -1755,6 +1975,29 @@ $('#pkCfgModel').onchange = pkVramHint;
 $('#pkSel').onchange = ()=>{ PK.sel = $('#pkSel').value; pkRender(); };
 
 $('#btnPackReload').onclick = ()=>pkLoad();
+
+$('#btnPackDelete').onclick = async ()=>{
+  const it = pkCurrent();
+  if (!it) return;
+  if (it.bundle_id === PK.on_air){
+    toast('这是当前生效的包，先上播别的包再删', 'err');
+    return;
+  }
+  const lines = [
+    `删除 Pack ${it.bundle_id}？`,
+    '',
+    '包文件会真删（产物不可变，没有回收站）。',
+    it.note ? `备注：${it.note}` : '',
+    it.fingerprint ? `指纹：${String(it.fingerprint).slice(0, 12)}` : '',
+    '',
+    '不会动 conf、不会停服务；这个包的音色副本没人再用会一起清掉。',
+  ];
+  if (!confirm(lines.join('\n'))) return;
+  const j = await api('/api/live/pack/delete', {id: it.bundle_id});
+  if (j && j.ok) toast(j.msg, 'ok');
+  else if (j) toast(j.msg, 'err');
+  await pkLoad();
+};
 
 $('#btnBroadcastStart').onclick = async ()=>{
   const it = pkCurrent();
