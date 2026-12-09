@@ -10,9 +10,17 @@
     <Version>1.0.0</Version>
   </PropertyGroup>
   <ItemGroup>
-    <!-- 编译期桩，运行期由游戏自带的真 0Harmony 接管（同名同版本），所以不拷贝 -->
+    <!-- HarmonyStub 是独立子项目，必须排除：SDK 风格默认 glob 会把它下面的
+         obj/*.AssemblyInfo.cs 一起编进来，导致 CS0579「AssemblyVersion 重复」。 -->
+    <Compile Remove="HarmonyStub\**" />
+    <None Remove="HarmonyStub\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 编译期桩，运行期由游戏自带的真 0Harmony 接管（同名同版本），所以不拷贝。
+         路径是「本目录下的 HarmonyStub」，不是上一级 —— 迁移时曾把子项目搬进来，
+         但 HintPath 仍写着 ..\HarmonyStub，导致 MSB3245 引不到、整包编不出来。 -->
     <Reference Include="0Harmony">
-      <HintPath>..\HarmonyStub\bin\Release\0Harmony.dll</HintPath>
+      <HintPath>HarmonyStub\bin\Release\0Harmony.dll</HintPath>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
