@@ -182,7 +182,7 @@ class BasicMemoryAgent(AgentInterface):
             # 只提示一次——每轮刷屏反而没人看，但一次都不提示就成了静默串号。
             if not self._rag_no_sender_warned:
                 logger.warning(
-                    f"本轮起没有 sender_ref，记忆层为空："
+                    "本轮起没有 sender_ref，记忆层为空："
                     "检查弹幕桥有没有带 sender")
                 self._rag_no_sender_warned = True
         try:

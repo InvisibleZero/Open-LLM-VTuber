@@ -39,11 +39,11 @@ from rag.rag_gate import (RAG_GATE_ENABLED, RAG_GATE_GAP_MIN,
                           RAG_GATE_RERANK_MIN, rag_gate_alias_hit,
                           rag_gate_decide)
 RRF_K = 20
-# 不扩展（`_expand_allowed` 判 weak）时的回退条数，固定 3 条。
-# **不能跟着 top_k 走**：top_k 现在是章数（默认 2），直接复用会让回退变成 2 条，
-# 把原来排第 3 的正确条目丢掉。实测「你晚上一般怎么放松」want=w4-007 正好排第 3，
-# 降到 2 条就从「注入含答案」变成「不含」。3 条就是改前的实际行为，保持不变。
-FALLBACK_CHUNKS = 3
+# 非扩展路径的条数早已由 `top_k` 决定（见 `rag_world_search` 的 docstring：
+# expand_chapters=False 时 top_k 是条数）。这里原来有个 FALLBACK_CHUNKS = 3 把
+# top_k 吃掉 —— 那是「top_k 是章数」时代留下的，代价是所有传 top_k=5/50 的
+# 评估与诊断脚本只拿到 3 条，`rag_eval.py` 的 recall@5 名不副实（实为 recall@3）。
+# 2026-12-09 体检删掉，改由 top_k 决定。
 # 重排（可选）。2026-11-06 实测：5 个候选、CPU 上 p50 41ms / max 67ms。
 # 效果是**排序变好、噪声不变**——top1 13→16、top3 16→18，但负样本仍被注入 3/5。
 # 所以它替代不了「该不该注入」的判定，只是让注入的那几条更靠前。
@@ -375,8 +375,10 @@ def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
                                  x["chunk_id"]))
         trimmed = [x for x in fused if x["chunk_id"] not in got]
     else:
-        kept = fused[:FALLBACK_CHUNKS]
-        trimmed = fused[FALLBACK_CHUNKS:]
+        # 非扩展：`top_k` 就是条数。别在这里写死常量 —— 写死会让调用方传的
+        # top_k 静默失效，而评估集量的正是「前 N 条里有没有答案」。
+        kept = fused[:top_k]
+        trimmed = fused[top_k:]
     out = []
     for item in kept:
         r = by_id[item["chunk_id"]]

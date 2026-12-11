@@ -1,14 +1,23 @@
 # -*- coding: utf-8 -*-
-"""出包时温度跟谁走：conf 是源，角色存档只做对照。
+"""出包时温度跟谁走：**角色存档是源**，conf 是上播时从包同步过去的影子。
 
-背景：角色存档 `ShenQIngHan-BiaoBai` 里冻着 `temperature: 0.75`，那是 2026-11-09
-调温**之前**的值；conf 已是 0.3（30 条题 ×4 档 ×2 遍实测，稳定答全 63.3%→76.7%）。
-以前出包读存档 → 包里的 `params.temperature` 是 0.75 → 开播把它写回 conf，
-线上温度静默回退，而且界面上看不出任何异常。
+## 2026-12-09 改过一次口径（这个文件也跟着改了，记在这里免得下次又踩）
 
-两个用例：
-1. `pack_build_view` 传给出包的 temperature 必须是 conf 的 0.3，不是存档的 0.75；
-2. `pack_view` 必须给老包打 `temperature_off`（包 0.75 ≠ 线上 0.3）。
+旧口径是「conf 是源，存档只做对照」，因为当时存档 `ShenQIngHan-BiaoBai` 里冻着
+`temperature: 0.75`（11-09 调温之前的值），出包读存档会把 0.75 冻进包、开播再写回
+conf，线上温度静默回退。
+
+新口径（现行）：**存档的采样参数是唯一真源**，出包不再手填温度，conf 的
+`llm.temperature` 只是 `pack_conf_payload` 写过去的影子值。存档已清回 0.3，
+旧的回退链路前提消失，所以这个文件改为断言新契约。
+
+## 守的契约
+
+1. 出包温度取**存档**的 `params.temperature`；
+2. 存档没配温度 → 拒绝出包并给出可操作提示（不许悄悄用默认值）；
+3. `0.0` 是合法温度，不许被 `or 默认值` 吃掉；
+4. 超范围（<0 / >2 / 非数字）拒绝；
+5. `pack_view` 给老包打 `temperature_off`（包 ≠ 线上）。
 
     python tests/test_pack_temperature.py
 """
@@ -28,9 +37,10 @@ import prompt_stack.prompt_bundle as pb                   # noqa: E402
 import prompt_stack.prompt_turn as pt                     # noqa: E402
 
 
-def test_build_takes_temperature_from_conf():
+def test_build_takes_temperature_from_archive():
+    """出包温度取存档，且**不读**请求里手填的值（手填通道已废弃）。"""
     persona = {"name": "ShenQIngHan-BiaoBai", "text": "你是沈清寒。",
-               "params": {"temperature": 0.75},             # 存档里的旧值
+               "params": {"temperature": 0.3},
                "character_name": "沈清寒", "human_name": "观众朋友",
                "live2d": "mao_pro",
                # 出包要求存档自带会话标识（conf_uid），否则拒绝出包
@@ -43,20 +53,35 @@ def test_build_takes_temperature_from_conf():
         j = panel.pack_build_view({"conf_uid": "shengqinghan",
                                    "persona": "ShenQIngHan-BiaoBai",
                                    "model": "lora_test_qa_qwen2.5-14b:latest",
-                                   "voice": voice})
+                                   "voice": voice,
+                                   "temperature": 1.2})   # 手填值应被忽略
 
     assert j["ok"] is True, j
     kwargs = build.call_args.kwargs
-    assert kwargs["temperature"] == 0.3, f"出包温度应取 conf 0.3，实际 {kwargs['temperature']}"
+    assert kwargs["temperature"] == 0.3, (
+        f"出包温度应取存档 0.3，实际 {kwargs['temperature']}")
     assert kwargs["num_predict"] == 120, "没填长度就按常量 120"
-    assert j["temperature"] == 0.3
-    assert j["archive_temperature"] == 0.75, "存档值要如实带出来做对照"
-    assert "conf" in j["temperature_from"]
 
 
-def test_explicit_zero_temperature_survives():
-    """0 是合法温度：别用 `parseFloat(v) || 默认值` 把它吃掉。"""
-    persona = {"name": "A", "text": "你是 A。", "params": {"temperature": 0.75},
+def test_missing_temperature_rejected():
+    """存档没配温度 → 拒绝出包，不许悄悄用默认值。"""
+    persona = {"name": "A", "text": "你是 A。", "params": {},
+               "conf_uid": "shengqinghan"}
+    voice = os.path.join(panel.INDEX_BLEND, "fake.wav")
+    built = {"bundle_id": "pb", "fingerprint": "f" * 16, "params": {}}
+
+    with _env(persona, voice, built) as build:
+        j = panel.pack_build_view({"conf_uid": "shengqinghan", "persona": "A",
+                                   "model": "lora_test_qa_qwen2.5-14b:latest",
+                                   "voice": voice})
+    assert j["ok"] is False
+    assert "温度" in j["msg"], j["msg"]
+    assert build.call_count == 0, "被拒的请求不该真的出包"
+
+
+def test_zero_temperature_survives():
+    """0 是合法温度：存档里写 0 不能被 `or 默认值` 吃掉。"""
+    persona = {"name": "A", "text": "你是 A。", "params": {"temperature": 0.0},
                "conf_uid": "shengqinghan"}
     voice = os.path.join(panel.INDEX_BLEND, "fake.wav")
     built = {"bundle_id": "pb_test_0002", "fingerprint": "f" * 16,
@@ -64,13 +89,10 @@ def test_explicit_zero_temperature_survives():
 
     with _env(persona, voice, built) as build:
         j = panel.pack_build_view({"conf_uid": "shengqinghan", "persona": "A",
-                                   "model": "lora_test_qa_qwen2.5-14b:latest", "voice": voice,
-                                   "temperature": 0, "num_predict": 200})
+                                   "model": "lora_test_qa_qwen2.5-14b:latest", "voice": voice})
 
     assert j["ok"] is True, j
     assert build.call_args.kwargs["temperature"] == 0.0
-    assert build.call_args.kwargs["num_predict"] == 200
-    assert j["temperature_from"] == "出包时手填"
 
 
 def test_out_of_range_rejected():

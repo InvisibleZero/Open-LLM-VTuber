@@ -31,6 +31,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--note", default="", help="这次改了什么，给未来的自己看")
     ap.add_argument("--persona", default="", help="用哪份角色存档出包（默认：上播档案引用的那份）")
+    ap.add_argument("--verify", action="store_true",
+                    help="出包后立刻跑门禁（eval_gate，约 30 秒，要 Ollama）；"
+                         "默认不跑 —— 门禁红时不该连包都出不来")
     args = ap.parse_args()
 
     # 人设从**角色存档**读，不读 conf：走 conf 会冻进上播那一刻的旧正文。
@@ -51,7 +54,17 @@ def main():
           f"　预算 {bundle['budget_total']}")
     print(f"  参数 {bundle['params']}")
     print(f"  状态：未验包（回归未跑，不能上线）")
-    print(f"\n下一步：python scripts/prompt_bundle_regression.py --bundle {bundle['bundle_id']}")
+    print(f"\n下一步：python scripts/eval_gate.py --bundle {bundle['bundle_id']} --skip inject")
+
+    if args.verify:
+        # 只跑质量 + 出包两道（注入那 40 轮留给改提示词/换模型时）
+        import subprocess
+        print("\n跑门禁…（约 30 秒）")
+        rc = subprocess.call([sys.executable, "scripts/eval_gate.py",
+                              "--bundle", bundle["bundle_id"], "--skip", "inject"], cwd=ROOT)
+        print("门禁通过，可以上线。" if rc == 0 else
+              "门禁未通过 —— 包留着，但不许上线（原因见上）。")
+        return rc
 
     if before:
         drift = [x for x in prompt_bundle_drift() if x["bundle_id"] != bundle["bundle_id"]]

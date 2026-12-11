@@ -58,8 +58,13 @@ def test_words_reload_on_change(tmp_path):
     """改完词表不用重启：mtime 变了就该重载。"""
     path = _write(tmp_path, {"category_words": ["旧词"]})
     assert "新词" not in te.tool_entity_words(path)["category"]
+    # 业务实现按 mtime 判重载，必须先记下首次 mtime，否则连写时可能落在同一时间粒度上
+    first_mtime = os.path.getmtime(path)
     _write(tmp_path, {"category_words": ["旧词", "新词"]})
-    os.utime(path, None)
+    # 显式推进至少 1 秒，保证 mtime 真变了（不能靠 os.utime(path, None) 碰运气）
+    forced_mtime = first_mtime + 1.0
+    os.utime(path, (forced_mtime, forced_mtime))
+    assert os.path.getmtime(path) != first_mtime
     assert "新词" in te.tool_entity_words(path)["category"]
 
 

@@ -121,6 +121,13 @@ def score(b, rows, name, by_room=False):
 
 
 def main():
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", action="store_true",
+                    help="末尾多打一行 JSON，供门禁脚本读取（不影响原有输出与退出码）")
+    args = ap.parse_args()
+
     b = lb.LiveBridge(room_ids=[], test_mode=True, character_name="沈清寒")
     old = [json.loads(l) for l in open(OLD, encoding="utf-8") if l.strip()]
     old = [r for r in old if "_head" not in r]
@@ -136,6 +143,11 @@ def main():
     print("训练集（旧 100）%.1f%%  →  验证集（新 51）%.1f%%  = %+.1f 个点"
           % (a["acc"] * 100, c["acc"] * 100, (c["acc"] - a["acc"]) * 100))
     print("落差在 5 个点以内 = 判据没明显过拟合；超过 15 个点 = 是在旧集上背出来的")
+    if args.json:
+        print(json.dumps({"train": round(a["acc"] * 100, 1),
+                          "holdout": round(c["acc"] * 100, 1),
+                          "gap": round((c["acc"] - a["acc"]) * 100, 1)},
+                         ensure_ascii=False))
     return 0
 
 

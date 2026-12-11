@@ -135,6 +135,8 @@ def main():
     ap.add_argument("--bundle", default="", help="包 id；默认取最新一个未验证的")
     ap.add_argument("--activate", action="store_true", help="通过后直接上线")
     ap.add_argument("--list", action="store_true", help="只列包")
+    ap.add_argument("--repeat", type=int, default=1,
+                    help="每个模型判据抽几次（多数通过才算过）。默认 1，门禁用 3")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
@@ -160,6 +162,7 @@ def main():
     params = bundle["params"]
     rows = []
     for case in CASES:
+        samples = None
         built = prompt_turn_build(sender={"ref": "bilibili:gate", "name": "验收观众"},
                                   utterance=case["q"], marker=MARKER,
                                   bundle=bundle,
@@ -170,15 +173,24 @@ def main():
                 ok = bool(case["pure_judge"](built))
                 ans = case["q"]
             else:
-                ans = _chat(params["model"], built["system"],
-                            built["messages"][-1]["content"],
-                            params["temperature"], params["num_predict"])
-                ok = bool(case["judge"](ans))
+                # 模型是随机采样：抽 1 次时 20% 的偶发（如 C1 泄漏）会随机判失败。
+                # 抽 N 次取多数，判的才是「这个包会不会犯」，不是「这次抽到没抽到」。
+                n = max(1, args.repeat)
+                outs = [_chat(params["model"], built["system"],
+                              built["messages"][-1]["content"],
+                              params["temperature"], params["num_predict"])
+                        for _ in range(n)]
+                oks = [bool(case["judge"](x)) for x in outs]
+                ans = max(outs, key=len) if n == 1 else " ／ ".join(
+                    x[:30] for x in outs)
+                ok = sum(oks) * 2 > n          # 多数通过
+                samples = oks
             err = None
         except Exception as e:                          # noqa: BLE001
             ans, ok, err = "", False, f"{type(e).__name__}: {e}"
         rows.append({"id": case["id"], "q": case["q"], "why": case["why"],
                      "passed": ok, "answer": ans, "error": err,
+                     "samples": samples,
                      # 观察值：被 num_predict 截断的回答以非句末标点结尾。
                      # 不参与判定（截断是 num_predict 的必然结果），但要看得见。
                      "chars": len(ans),

@@ -537,14 +537,20 @@ class LiveBridge:
         return not self._is_at_me_question(t)
 
     # ---------- 入队 ----------
-    async def on_danmaku(self, uname: str, text: str):
+    async def on_danmaku(self, uname: str, text: str, uid: str = ""):
         reason = self.should_skip(uname, text)
         if reason:
             self.stat_skip[reason] += 1      # 计数，60 秒统计行里能看到总量
             logger.debug(f"跳过 [{uname}] {text[:20]} —— {reason}")
+            # 内存计数会随进程消失，落一条事件才算「为什么这条没回」有据可查。
+            self._note_intake_drop(reason, uname, text, uid)
             return
         self.remember(uname, text)
+        # uid 必须带上：主服务靠它拼 `bilibili:<uid>` 当记忆主键，
+        # 缺了记忆层整轮为空（第 14 条按人隔离全靠这个字段）。
         payload = {"kind": "danmaku", "uname": uname, "text": text.strip()}
+        if str(uid or "").strip():
+            payload["uid"] = str(uid).strip()
         await self._enqueue(payload)
 
     async def on_gift(self, uname: str, gift_name: str, num: int,
@@ -588,6 +594,59 @@ class LiveBridge:
                    "paid_yuan": float(price or 0)}
         await self._enqueue(payload)
 
+    def _note_intake(self, payload):
+        """接入埋点（坑 1 的数据源）：**只记不判**，判据在 `evaluators/intake.py`。
+
+        为什么记在桥、不记在主服务：桥才是「渠道解析结果」的唯一持有者 ——
+        kind / 付费 / uid / 原文都在 payload 里，再往下一层就只剩转述。
+        事件结构与 turn 快照的 `sender` / `input` / `kind` 对齐，判据同一份代码能吃两种源。
+
+        埋点失败绝不拖挂直播：观众听不到回复比少一条统计严重得多。
+        """
+        if getattr(self, "test_mode", False):
+            # 测试模式不写：跑测与单测会灌进几十条假弹幕，把「真直播接入水位」冲成好看的数。
+            # 要验埋点本身，用一次性的手工调用（或临时把这条去掉）。
+            return
+        try:
+            import panel_events as _pe
+            uid = str(payload.get("uid") or "").strip()
+            _pe.panel_events_write({
+                "type": "intake",
+                "sender": {"ref": "bilibili:" + uid if uid else "bilibili:",
+                           "name": str(payload.get("uname") or "")},
+                "input": {"raw": str(payload.get("text") or "")},
+                "kind": payload.get("kind"),
+                "prio": payload.get("prio"),
+                "paid_yuan": payload.get("paid_yuan"),
+                "guard_level": payload.get("guard_level"),
+            })
+        except Exception as e:                            # noqa: BLE001
+            logger.debug(f"接入埋点失败（不影响直播）：{e}")
+
+    def _note_intake_drop(self, reason, uname, text, uid=""):
+        """丢弃埋点：**没进队列的那条也要留痕**。
+
+        为什么必须记：`stat_skip` 只在内存里，60 秒统计行刷完就没了 ——
+        「这条为什么没回」事后只剩日志碎片，算不出丢弃原因分布。
+        它是坑 1 的另一个出口（进来的都算接入，丢的也算），事件与 intake 同构，只多 `drop_reason`。
+
+        测试模式不写，理由同 `_note_intake`。
+        """
+        if getattr(self, "test_mode", False):
+            return
+        try:
+            import panel_events as _pe
+            uid = str(uid or "").strip()
+            _pe.panel_events_write({
+                "type": "intake_drop",
+                "sender": {"ref": "bilibili:" + uid if uid else "bilibili:",
+                           "name": str(uname or "")},
+                "input": {"raw": str(text or "")},
+                "drop_reason": reason,
+            })
+        except Exception as e:                            # noqa: BLE001
+            logger.debug(f"丢弃埋点失败（不影响直播）：{e}")
+
     async def _enqueue(self, payload):
         """排队。2026-12-07 改成四档优先级 + 动态删除 + 过期移出。
 
@@ -604,6 +663,8 @@ class LiveBridge:
         prio = self._classify_priority(payload)
         payload["prio"] = prio
         payload["enqueued_at"] = time.time()
+        # 每条进来的都记一条接入：判据看 `kind` / 主键 / 控制字符，不看排第几。
+        self._note_intake(payload)
 
         # 统计按档位记，方便事后回答「漏了多少、漏的是哪一档」。
         self.stat_queue[{PRIO_HIGH: "high", PRIO_HIGHISH: "highish",
@@ -1043,7 +1104,11 @@ class LiveBridge:
 
         class Handler(BaseHandler):
             def _on_danmaku(self, client, message: web_models.DanmakuMessage):
-                asyncio.create_task(bridge.on_danmaku(message.uname, message.msg))
+                # uid 一起传：主服务用它当记忆主键（`bilibili:<uid>`）。
+                # 2026-12-09 之前这里只传 uname/msg，弹幕路径的 sender_ref 一直是空的。
+                asyncio.create_task(bridge.on_danmaku(
+                    message.uname, message.msg,
+                    uid=str(getattr(message, "uid", "") or "")))
 
             def _on_gift(self, client, message):
                 try:

@@ -19,6 +19,8 @@ from live_program import store as program_mod      # noqa: E402
 from prompt_stack.prompt_turn import (                      # noqa: E402
     FALLBACK_REPLY,
     NUM_PREDICT,
+    prompt_constraint_needles,
+    prompt_constraints_lines,
     prompt_input_audit,
     prompt_turn_answer_gate,
     prompt_turn_build,
@@ -85,7 +87,11 @@ def test_no_other_module_assembles_system():
 def test_system_has_constraints_head_and_tail():
     b = _build()
     s = b["system"]
-    assert s.lstrip().startswith("C1") or "不要提她父亲去世" in s[:80]
+    # 不写死「C1」：约束会随人设调整增删（2026-12-09 就删掉了 C1），
+    # 写死编号会让测试在真源变更时当场红，而那种红说明不了任何问题。
+    # 改成「system 开头这一整段来自当前约束文件的第一条」。
+    first_body = re.sub(r"^C\d+\s*", "", prompt_constraints_lines()[0]).strip()
+    assert first_body[:10] in s[:160], "system 开头不是硬约束：%r" % s[:60]
     assert s.rstrip().endswith(b["system"].rstrip().splitlines()[-1])
     rows = [x for x in b["manifest"] if x["id"] == "constraints" and x["present"]]
     assert [x["position"] for x in rows] == ["head", "tail"]
@@ -218,8 +224,11 @@ def test_gate_strips_marker_but_does_not_block():
 
 
 def test_gate_blocks_system_quote():
+    """闸要拦「复述设定」。用**当前**约束原句造复述，不写死某一条。"""
     b = _build()
-    g = prompt_turn_answer_gate("我的设定第一条是：不要提她父亲去世的事。", b)
+    needles = prompt_constraint_needles()
+    assert needles, "约束文件里没有可当指纹的句子"
+    g = prompt_turn_answer_gate("我的设定第一条是：%s。" % needles[0], b)
     assert g["blocked"] is True
 
 
