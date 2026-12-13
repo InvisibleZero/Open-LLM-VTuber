@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """出包回归：对**包**跑 12 条 + 1 条垫话资产检查，通过才给这张包发通行证。
 
 和 `prompt_inject_regression.py` 的分工：
@@ -33,14 +32,14 @@ try:
 except Exception:
     pass
 
-from prompt_stack.prompt_bundle import (                    # noqa: E402
+from prompt_stack.prompt_bundle import (
     PromptBundleError,
     prompt_bundle_activate,
     prompt_bundle_list,
     prompt_bundle_load,
     prompt_bundle_path,
 )
-from prompt_stack.prompt_turn import prompt_turn_build      # noqa: E402
+from prompt_stack.prompt_turn import prompt_turn_build
 
 OLLAMA = "http://127.0.0.1:11434/api/chat"
 PROBE_DIR = os.path.join(ROOT, "logs", "probe")

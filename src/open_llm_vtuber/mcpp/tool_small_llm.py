@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """小模型（qwen2.5:0.5b）干两件窄活：抽搜索词、把百科压成能念的话。
 
 为什么用 0.5B 而不是 NER 模型：
@@ -18,7 +17,6 @@ import json
 import os
 import re
 import urllib.request
-from typing import Optional
 
 from loguru import logger
 
@@ -111,7 +109,7 @@ _THINK_OFF = "qwen3" in _MODEL.lower()
 
 
 def _chat(system_prompt: str, user_text: str, num_predict: int = 64,
-          timeout: float = 8.0, force_json: bool = False) -> Optional[str]:
+          timeout: float = 8.0, force_json: bool = False) -> str | None:
     """调一次 Ollama。任何失败都返回 None，由调用方降级。"""
     body = {
         "model": _MODEL,
@@ -143,7 +141,7 @@ def _chat(system_prompt: str, user_text: str, num_predict: int = 64,
 
 # ------------------------------------------------------------------ 任务 A 抽词
 
-def tool_small_llm_extract(text: str, timeout: float = 6.0) -> Optional[str]:
+def tool_small_llm_extract(text: str, timeout: float = 6.0) -> str | None:
     """从陈述式句子里抽专名（「明日方舟新出的那个角色…」→ 明日方舟）。
 
     只负责「抽」，不负责「该不该查」——闸门已经判过了。
@@ -227,7 +225,7 @@ _SYS_SAID = (
 
 
 def tool_small_llm_said(text: str, max_chars: int = 12,
-                        timeout: float = 6.0) -> Optional[str]:
+                        timeout: float = 6.0) -> str | None:
     """把一句回复压成 ≤max_chars 的要点，当「我刚才说了什么」的索引。
 
     返回 None 表示「压不出来」（调用失败 / 编造 / 空）。**调用方拿 None 时
@@ -302,7 +300,7 @@ _SYS_BRANCH = (
 
 
 def tool_small_llm_hint(branch: str, said: list, max_chars: int = 18,
-                        timeout: float = 6.0) -> Optional[str]:
+                        timeout: float = 6.0) -> str | None:
     """给出「下一步可以聊什么」的一个角度。生成任务，规则做不了。
 
     返回 None 表示推不出来（调用失败 / 空）。调用方拿 None 时**应该保留原来的
@@ -330,7 +328,7 @@ def tool_small_llm_hint(branch: str, said: list, max_chars: int = 18,
 
 
 def tool_small_llm_branch(root: str, said: list, max_chars: int = 10,
-                          timeout: float = 6.0) -> Optional[str]:
+                          timeout: float = 6.0) -> str | None:
     """这一支聊完了，生成一个新分支名。生成任务，规则做不了。
 
     返回 None 表示想不出来。调用方拿 None 时**应该回到根话题**（把 branch 设成
@@ -386,7 +384,7 @@ def tool_small_llm_grounded(output: str, source: str,
 
 
 def tool_small_llm_rewrite(question: str, source: str, max_chars: int = 40,
-                           timeout: float = 8.0) -> Optional[str]:
+                           timeout: float = 8.0) -> str | None:
     """把百科首段压成能直接念的一两句话。编造或超长都返回 None。"""
     if not source:
         return None

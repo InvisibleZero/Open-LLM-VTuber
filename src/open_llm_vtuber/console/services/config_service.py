@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """conf.yaml 的读取、按行写回与保存白名单。
 
 从 panel.py 的配置域抽出，刻意不依赖 panel / panel_events：

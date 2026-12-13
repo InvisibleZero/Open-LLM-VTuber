@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """端到端冒烟：真起一个假天气 MCP server（stdio 子进程），真走
 MCPClient → ToolExecutor，验六道闸在**真 MCP 协议**下也成立。
 
@@ -12,18 +11,16 @@ import asyncio
 import os
 import sys
 
-import pytest
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from open_llm_vtuber.mcpp.mcp_client import MCPClient  # noqa: E402
-from open_llm_vtuber.mcpp.server_registry import ServerRegistry  # noqa: E402
-from open_llm_vtuber.mcpp.tool_adapter import ToolAdapter  # noqa: E402
-from open_llm_vtuber.mcpp.tool_executor import ToolExecutor  # noqa: E402
-from open_llm_vtuber.mcpp.tool_manager import ToolManager  # noqa: E402
-from open_llm_vtuber.mcpp.tool_guard import tool_guard_cache_clear  # noqa: E402
+from open_llm_vtuber.mcpp.mcp_client import MCPClient
+from open_llm_vtuber.mcpp.server_registry import ServerRegistry
+from open_llm_vtuber.mcpp.tool_adapter import ToolAdapter
+from open_llm_vtuber.mcpp.tool_executor import ToolExecutor
+from open_llm_vtuber.mcpp.tool_guard import tool_guard_cache_clear
+from open_llm_vtuber.mcpp.tool_manager import ToolManager
 
 FAKE = os.path.join(ROOT, "tests", "fake_weather_mcp.py")
 PY = sys.executable
@@ -53,7 +50,7 @@ def _run_mode(mode, hard_timeout=45):
         client = MCPClient(registry)
         try:
             adapter = ToolAdapter(registry)
-            servers_info, formatted = await adapter.get_server_and_tool_info(
+            _servers_info, formatted = await adapter.get_server_and_tool_info(
                 ["fake-weather"])
             assert "get_weather" in formatted, f"未发现工具：{list(formatted)}"
             tm = ToolManager(initial_tools_dict=formatted)

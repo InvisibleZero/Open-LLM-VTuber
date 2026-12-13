@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """线上 Pack 与播出控制：出包 / 上播 / 下线 / 删除 / 开播 / 停播。
 
 从 panel.py 的「线上 Pack（三期）」段抽出，刻意不依赖 panel / panel_events：

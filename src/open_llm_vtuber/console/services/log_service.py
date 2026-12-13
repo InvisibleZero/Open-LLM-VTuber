@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """面板日志：结构化条目与按行展开。
 
 从 panel.py 的日志域抽出，刻意不依赖 panel / panel_events：

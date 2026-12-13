@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """活动记录：这一局提到过什么（游戏名 / 视频名 / 话题）。
 
 **和观众记忆的区别（绝不同表）**
@@ -166,7 +165,7 @@ def rag_activity_write(keyword, keyword_kind="", context="", program_id="",
                         [(now, x) for x in old])
                     out["archived"] = old
             iid = "a-" + hashlib.md5(
-                f"{kw}|{now}".encode("utf-8")).hexdigest()[:12]
+                f"{kw}|{now}".encode()).hexdigest()[:12]
             src = _src_join([program_id])
             cur.execute(
                 "INSERT INTO activity_item (item_id,program_id,keyword,"

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel IndexTTS 运行态（健康 / 启动时间 / 时长 / 状态 / 启停）特征测试。
 
 先对旧 panel.index_health / proc_start_time / wav_duration / index_status /
@@ -29,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 class FakeProc:
@@ -492,14 +491,14 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.index_runtime_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert s.DEFAULT_HEALTH_TIMEOUT == 1.5\n"
         "assert s.STOP_GRACE == 0.8\n"
         "assert s.STOP_POLLS == 3\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -604,7 +603,7 @@ def test_service_status_not_running_skips_health():
     out = svc.status(
         port=9880, port_open=lambda p: False,
         health=lambda: pytest.fail("没开不该探健康"),
-        list_voices=lambda: [], get_path=lambda c, k, d: None,
+        list_voices=list, get_path=lambda c, k, d: None,
         load_conf=lambda: None, conf_fields={"index.speaker": "S"})
     assert out["running"] is False
     assert out["ready"] is False
@@ -617,7 +616,7 @@ def test_service_status_loading_when_not_ready():
     svc = _service()
     out = svc.status(
         port=1, port_open=lambda p: True,
-        health=lambda: {"ok": False}, list_voices=lambda: [],
+        health=lambda: {"ok": False}, list_voices=list,
         get_path=lambda c, k, d: "", load_conf=lambda: None,
         conf_fields={"index.speaker": "S"})
     assert out["ready"] is False

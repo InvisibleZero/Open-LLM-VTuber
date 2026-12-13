@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """六道闸（意图闸之外五道）的测试：每道闸单独触发，改规则先在这里失败。
 
 不依赖 MCPClient / asyncio：全是纯函数 + 一个带锁字典，跑起来是毫秒级。
@@ -11,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from open_llm_vtuber.mcpp.tool_guard import (  # noqa: E402
+from open_llm_vtuber.mcpp.tool_guard import (
     tool_guard_budget,
     tool_guard_cache_clear,
     tool_guard_cache_get,
@@ -170,7 +169,7 @@ def test_summarize_truncates_to_limit():
 def test_summarize_cuts_at_sentence_end():
     text = "第一句话到这里。" + "后面还有很多内容" * 20
     s = tool_guard_summarize(text, max_chars=40)
-    assert s.endswith("。") or s.endswith("…")
+    assert s.endswith(("。", "…"))
 
 
 def test_summarize_speak_map():

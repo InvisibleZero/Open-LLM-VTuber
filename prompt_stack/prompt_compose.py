@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """组装与裁裁决：把各层文字按表拼成 system，超预算时按「先砍谁」逐级让位。
 
 这一层**全是纯函数**：不读文件、不发请求、不碰全局。
@@ -12,7 +11,6 @@
 """
 
 import hashlib
-import os
 import random
 import re
 
@@ -25,7 +23,7 @@ _MARKER_LEN = 5
 _CJK = re.compile(r"[\u4e00-\u9fff]")
 _EN_WORD = re.compile(r"[A-Za-z]{3,}")
 _SELF_AI = re.compile(r"(我是|作为一个|身为).{0,8}(语言模型|人工智能|AI\s*助手|AI\s*模型)",
-                      re.I)
+                      re.IGNORECASE)
 
 # 输出闸的处置分档。
 #
@@ -128,7 +126,7 @@ def prompt_compose(spec, contents, budget_cap=None, marker=None):
     use_short = {x["id"]: False for x in layers}
 
     def tokens_of(layer_id):
-        layer = by_id[layer_id]
+        by_id[layer_id]
         entry = entries[layer_id]
         n = rag_estimate_tokens(_pick(entry, use_short[layer_id]))
         return n

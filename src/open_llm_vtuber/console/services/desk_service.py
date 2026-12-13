@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """桌宠客户端（官方 Electron 版）的探测、CDP 注入与启动编排。
 
 从 panel.py 的桌宠域抽出，刻意不依赖 panel / panel_events：

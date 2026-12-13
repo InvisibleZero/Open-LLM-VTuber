@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """重排基准：只回答一个问题——CPU 上 5 个候选重排要多少毫秒，top1 会不会变好。
 
 不做集成，先量。量不出来就不接，接了也是玄学。
@@ -16,7 +15,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import rag.rag_world as rw  # noqa: E402
+import rag.rag_world as rw
 
 # rag_world 导入时会把 HF_HUB_OFFLINE 设成 1（它自己只需要本地缓存的 embedding 模型）。
 # 这里要下载重排模型，必须显式解除，否则连 hf-mirror 都被禁掉。

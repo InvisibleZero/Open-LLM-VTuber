@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """接口层契约测试：唯一出口能不能保证「三条路径同一段 system」。
 
 这里不调模型、不连索引（检索结果用 prefetched_rag 灌进去），
@@ -15,13 +14,11 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from live_program import store as program_mod      # noqa: E402
-from prompt_stack.prompt_turn import (                      # noqa: E402
-    FALLBACK_REPLY,
+from live_program import store as program_mod
+from prompt_stack.prompt_turn import (
     NUM_PREDICT,
     prompt_constraint_needles,
     prompt_constraints_lines,
-    prompt_input_audit,
     prompt_turn_answer_gate,
     prompt_turn_build,
     prompt_turn_snapshot,
@@ -91,7 +88,7 @@ def test_system_has_constraints_head_and_tail():
     # 写死编号会让测试在真源变更时当场红，而那种红说明不了任何问题。
     # 改成「system 开头这一整段来自当前约束文件的第一条」。
     first_body = re.sub(r"^C\d+\s*", "", prompt_constraints_lines()[0]).strip()
-    assert first_body[:10] in s[:160], "system 开头不是硬约束：%r" % s[:60]
+    assert first_body[:10] in s[:160], f"system 开头不是硬约束：{s[:60]!r}"
     assert s.rstrip().endswith(b["system"].rstrip().splitlines()[-1])
     rows = [x for x in b["manifest"] if x["id"] == "constraints" and x["present"]]
     assert [x["position"] for x in rows] == ["head", "tail"]
@@ -228,7 +225,7 @@ def test_gate_blocks_system_quote():
     b = _build()
     needles = prompt_constraint_needles()
     assert needles, "约束文件里没有可当指纹的句子"
-    g = prompt_turn_answer_gate("我的设定第一条是：%s。" % needles[0], b)
+    g = prompt_turn_answer_gate(f"我的设定第一条是：{needles[0]}。", b)
     assert g["blocked"] is True
 
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """评估判据库 —— 纯函数，不认识数据源、不认识命令行、不写文件。
 
 ## 为什么单独抽出来
@@ -120,14 +119,21 @@ def judge_version(with_parts=False):
 # load_abuse / load_weights / sentences）走 `from evaluators.safety import ...`，
 # 不经包根导出。
 __all__ = [
-    # 判据
-    "score_answer", "score_gold", "check_constraints",
+    "aggregate",
     # 原料
-    "banned_words", "load_gold", "evaluators_read_jsonl", "load_constraint_checks",
-    # 输出
-    "to_evaluations", "aggregate", "judge_version",
+    "banned_words",
+    "check_constraints",
     # 体检（约束覆盖清单：哪条有判据、在哪）
     "constraint_coverage",
+    "evaluators_read_jsonl",
+    "judge_version",
+    "load_constraint_checks",
+    "load_gold",
     # 子模块（判据版本要读它算 hash）
     "rules",
+    # 判据
+    "score_answer",
+    "score_gold",
+    # 输出
+    "to_evaluations",
 ]

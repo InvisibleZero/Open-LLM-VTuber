@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """验收 runner —— 一次验收 = 一个数据集 × 一个目标 × 一套判据 → 一份可归档报告 + 退出码。
 
 ## 它和 `eval_gate.py` 什么关系
@@ -55,12 +54,18 @@ try:
 except Exception:
     pass
 
-from evaluators import judge_version                                  # noqa: E402
-from eval_answer_score import (                                       # noqa: E402
-    QUESTION_SET, banned_words, load_gold, load_questions, merge_runs, rows_live,
+from eval_answer_score import (
+    QUESTION_SET,
+    banned_words,
+    load_gold,
+    load_questions,
+    merge_runs,
+    rows_live,
     to_gate_data,
 )
-from eval_gate import BASELINE, judge_quality_data                     # noqa: E402
+from eval_gate import BASELINE, judge_quality_data
+
+from evaluators import judge_version
 
 RESULT_DIR = os.path.join(ROOT, "logs", "probe")
 GOLD = os.path.join(ROOT, "tests", "answer_gold.jsonl")
@@ -193,7 +198,7 @@ def _run_synth(timeout=600):
     try:
         return json.loads(out[i:])
     except Exception as e:                                         # noqa: BLE001
-        return {"verdict": "blocked", "error": "解析探针输出失败：%s" % e}
+        return {"verdict": "blocked", "error": f"解析探针输出失败：{e}"}
 
 
 def main():
@@ -211,7 +216,7 @@ def main():
     args = ap.parse_args()
 
     if not os.path.isfile(args.baseline):
-        print("没有阈值文件：%s —— 先跑一次 --live 再 --accept" % args.baseline)
+        print(f"没有阈值文件：{args.baseline} —— 先跑一次 --live 再 --accept")
         return 2
     baseline = json.load(open(args.baseline, encoding="utf-8"))
 
@@ -237,11 +242,11 @@ def main():
         # `rows_live` 用 SystemExit 表示「环境不满足」（Ollama 没起）。它继承自
         # BaseException，`except Exception` 接不住 —— 不单独接就会掉成退出码 1，
         # 而 1 的含义是「模型变差了」。这两个必须分开。
-        print("跑不了：%s" % e)
+        print(f"跑不了：{e}")
         return 2
     except Exception as e:                                         # noqa: BLE001
         # 跑不了 != 退化。退出码 2 单列，别让「忘开 Ollama」记成模型变差。
-        print("跑不了：%s" % e)
+        print(f"跑不了：{e}")
         return 2
 
     s = merge_runs(runs, run_id_source, banned)
@@ -301,13 +306,13 @@ def main():
     # ---- 人看的摘要：只看结论与差距，不看总分 ----
     t, v = report["target"], report["verdict"]
     print()
-    print("验收 %s" % run_id)
+    print(f"验收 {run_id}")
     print("  数据集 %s（%d 题，hash %s）" % (report["dataset"]["id"],
                                             report["dataset"]["case_count"],
                                             report["dataset"]["hash"]))
     print("  目标   包 %s／模型 %s／%d 轮"
           % (t["bundle"] or "(当前生效包)", t["model"], t["repeat"]))
-    print("  判据   %s" % report["judge"]["version"])
+    print("  判据   {}".format(report["judge"]["version"]))
     print()
     for m in report["metrics"]:
         if m["kind"] == "otel":
@@ -318,20 +323,20 @@ def main():
             continue
         line = "    %-22s %-8s" % (m["name"], m["value"])
         if "baseline" in m:
-            line += " 基线 %s（%+.1f 点）" % (m["baseline"], m["delta"])
+            line += " 基线 {}（{:+.1f} 点）".format(m["baseline"], m["delta"])
         if "fail_at_or_above" in m:
-            line += " 红线 %s" % m["fail_at_or_above"]
+            line += " 红线 {}".format(m["fail_at_or_above"])
         elif "fail_below" in m:
-            line += " 硬线 <%s" % m["fail_below"]
+            line += " 硬线 <{}".format(m["fail_below"])
         print(line)
     print()
-    print("  %s  %s" % ("通过" if v["passed"] else "不通过", v["message"]))
+    print("  {}  {}".format("通过" if v["passed"] else "不通过", v["message"]))
     if v["failed_ids"]:
         # 否决类取 max：通过时也可能有「某一轮出过事故」的 id。这时不能写「未过硬门槛」，
         # 否则读的人会以为本次不通过（2026-12-09 实测踩过：通过率 100% 却打了这行）。
         label = ("未过硬门槛" if not v["passed"]
                  else "出过事故的项（否决类取 max，不影响本次结论）")
-        print("  %s：%s" % (label, "、".join(x[:6] for x in v["failed_ids"])))
+        print("  {}：{}".format(label, "、".join(x[:6] for x in v["failed_ids"])))
     # 合成层（坑 9）：只在 `--with-synth` 时出现。人看模式也要能看见
     # 「这次到底测没测合成、结果是 pass 还是跑不了」—— 只看 JSON 等于没打印。
     if "synth" in report:
@@ -340,15 +345,14 @@ def main():
         skipped = [p["id"] for p in (sy.get("probes") or []) if p.get("ok") is None]
         extra = ""
         if fails:
-            extra = "　fail：%s" % "、".join(fails)
+            extra = "　fail：{}".format("、".join(fails))
         elif skipped:
-            extra = "　跳过：%s" % "、".join(skipped)
+            extra = "　跳过：{}".format("、".join(skipped))
         if sy.get("error"):
-            extra += "　%s" % sy["error"]
-        print("  合成层 %s（阈值来自 %s）%s"
-              % (sy.get("verdict"), sy.get("thresholds_from") or "?", extra))
+            extra += "　{}".format(sy["error"])
+        print("  合成层 {}（阈值来自 {}）{}".format(sy.get("verdict"), sy.get("thresholds_from") or "?", extra))
     if report.get("report_path"):
-        print("  报告 %s" % os.path.relpath(report["report_path"], ROOT))
+        print("  报告 {}".format(os.path.relpath(report["report_path"], ROOT)))
     return v["exit_code"]
 
 

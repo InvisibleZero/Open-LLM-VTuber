@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """IndexTTS-2 运行态：健康探针、进程启动时间、音频时长、状态汇总与启停。
 
 从 panel.py 的 IndexTTS 运行态域抽出，刻意不依赖 panel / panel_events：

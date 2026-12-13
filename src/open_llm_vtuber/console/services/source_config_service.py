@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """训练素材三源的开关配置与目录解析。
 
 从 panel.py 的「训练素材源（三源同构）」段抽出，刻意不依赖 panel / panel_events：

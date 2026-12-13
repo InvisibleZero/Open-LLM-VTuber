@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """训练流水线的运行态：顺序跑命令、卸载显存模型、装配整条 LoRA 训练。
 
 从 panel.py 的训练流水线抽出，刻意不依赖 panel / panel_events：
@@ -321,7 +320,7 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
     # 分源跑而不是先合并问题，是为了让「谁答的、哪本」始终对得上 —— 合并去重放在下一步。
     fill_steps = []
     for p in plans:
-        book_slug = p["book"][:-6] if p["book"].endswith(".jsonl") else p["book"]
+        book_slug = p["book"].removesuffix(".jsonl")
         args = ["answer_assemble.py",
                 "--src", p["dir"],
                 "--out", os.path.join(filled_dir, p["kind"]),

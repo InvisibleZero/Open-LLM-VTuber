@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """一轮对话的时间戳：从「收到这条消息」到「第一段音频就绪」花在哪。
 
 为什么单独一个文件、而不是并进 `panel_events`：那套是异步攒批 + 14 天轮转，
@@ -276,7 +275,7 @@ def turn_timing_current():
     with _lock:
         cur = _cur
         if cur is None and _waiting:
-            cur = _waiting[sorted(_waiting)[-1]]
+            cur = _waiting[max(_waiting)]
         if cur is None:
             return None
         return {k: v for k, v in cur.items() if not k.startswith("_")}

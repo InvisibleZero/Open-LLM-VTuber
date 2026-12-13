@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """统一 sqlite 连接：两个模块的读写都从这里走。
 
 为什么值得单独一层：默认 `journal_mode=delete` 下，一次写会把整库锁住，

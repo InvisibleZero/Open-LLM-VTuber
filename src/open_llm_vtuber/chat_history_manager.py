@@ -1,9 +1,10 @@
+import json
 import os
 import re
-import json
 import uuid
 from datetime import datetime
-from typing import Literal, List, TypedDict, Optional
+from typing import Literal, TypedDict
+
 from loguru import logger
 
 
@@ -12,8 +13,8 @@ class HistoryMessage(TypedDict):
     timestamp: str
     content: str
     # Optional display information for the message
-    name: Optional[str]
-    avatar: Optional[str]
+    name: str | None
+    avatar: str | None
 
 
 def _is_safe_filename(filename: str) -> bool:
@@ -125,7 +126,6 @@ def store_message(
                 history_data = json.load(f)
         except Exception:
             logger.error(f"Failed to load history file: {filepath}")
-            pass
 
     now_str = datetime.now().isoformat(timespec="seconds")
     new_item = {
@@ -206,7 +206,7 @@ def update_metadate(conf_uid: str, history_uid: str, metadata: dict) -> bool:
     return False
 
 
-def get_history(conf_uid: str, history_uid: str) -> List[HistoryMessage]:
+def get_history(conf_uid: str, history_uid: str) -> list[HistoryMessage]:
     """Read chat history for the given conf_uid and history_uid"""
     if not conf_uid or not history_uid:
         if not conf_uid:
@@ -247,7 +247,7 @@ def delete_history(conf_uid: str, history_uid: str) -> bool:
     return False
 
 
-def get_history_list(conf_uid: str) -> List[dict]:
+def get_history_list(conf_uid: str) -> list[dict]:
     """Get list of histories with their latest messages"""
     if not conf_uid:
         return []

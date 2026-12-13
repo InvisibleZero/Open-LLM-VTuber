@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """角色存档 / 训练档案两套 JSON 库的读写与版本迁移。
 
 从 panel.py 的人设域抽出，刻意不依赖 panel / panel_events：
@@ -20,7 +19,7 @@ STYLE_BEGIN = "### >>> ONLINE-STYLE >>>"
 STYLE_END = "### <<< ONLINE-STYLE <<<"
 STYLE_RE = re.compile(
     r"\n*^### (?:>>>|<<<)[ \t]*(?:ONLINE|MILI)-STYLE[ \t]*(?:>>>|<<<)[ \t]*\n(.*?)^### (?:>>>|<<<)[ \t]*(?:ONLINE|MILI)-STYLE[ \t]*(?:>>>|<<<)[ \t]*\n?",
-    re.S | re.M)
+    re.DOTALL | re.MULTILINE)
 
 
 def split_persona(text):

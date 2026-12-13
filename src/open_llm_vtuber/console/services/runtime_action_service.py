@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """面板的运行时动作：音色池刷新、线上模型重建、Ollama 重启。
 
 从 panel.py 的 HTTP 适配段抽出，刻意不依赖 panel / panel_events：

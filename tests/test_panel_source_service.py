@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 训练素材源（三源同构）特征测试。
 
 先对旧 panel 的同名函数跑通并记录基线，再把只读层（配置 + 查询）迁到
@@ -35,16 +34,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- 假素材
 
 def _touch(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
 
 
 def _touch_daily(path, rows):
@@ -150,7 +147,7 @@ def test_source_questions_corpus_daily_fallback(src_env):
     ])
     rows = panel.source_questions("corpus")
     assert len(rows) == 1
-    expect_id = hashlib.md5("0|真人问一".encode("utf-8")).hexdigest()[:12]
+    expect_id = hashlib.md5("0|真人问一".encode()).hexdigest()[:12]
     assert rows[0] == {"id": expect_id, "q": "真人问一", "at": "2026-01-02 03:04",
                        "src": "c1", "want": panel.SOURCE_WANT_DEFAULT,
                        "role": "train"}
@@ -330,7 +327,9 @@ def test_services_never_import_panel():
     import ast
 
     from open_llm_vtuber.console.services import (
-        source_config_service, source_query_service)
+        source_config_service,
+        source_query_service,
+    )
     for mod in (source_config_service, source_query_service):
         tree = ast.parse(Path(mod.__file__).read_text(encoding="utf-8"))
         imported = []
@@ -347,7 +346,9 @@ def test_services_never_import_panel():
 
 def test_service_files_stay_under_500_lines():
     from open_llm_vtuber.console.services import (
-        source_config_service, source_query_service)
+        source_config_service,
+        source_query_service,
+    )
     for mod in (source_config_service, source_query_service):
         n = len(Path(mod.__file__).read_text(encoding="utf-8").splitlines())
         assert n < 500, f"{mod.__name__} 已 {n} 行"

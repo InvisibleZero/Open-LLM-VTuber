@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """进程与端口基础操作：端口探测、PID 查询、进程树结束、子进程拉起。
 
 从 panel.py 的进程管理域抽出，刻意不依赖 panel / panel_events：

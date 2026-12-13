@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 直播档案生命周期（本批）特征测试。
 
 先把旧 panel 这组入口的行为钉住并跑基线，再迁到
@@ -38,8 +37,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-import prompt_stack.prompt_bundle as pb  # noqa: E402
+import panel
+import prompt_stack.prompt_bundle as pb
 
 SERVICE = (ROOT / "src" / "open_llm_vtuber" / "console" / "services"
            / "live_profile_lifecycle_service.py")
@@ -260,12 +259,12 @@ def test_live_profile_delete_archives_record_and_history(tmp_path, monkeypatch, 
 
 def test_live_profile_delete_without_history(tmp_path, monkeypatch, logs):
     item = {"id": "p01", "label": "一"}
-    lib, written, archive, _chat = _delete_env(tmp_path, monkeypatch, item)
+    _lib, _written, archive, _chat = _delete_env(tmp_path, monkeypatch, item)
 
     r = panel.live_profile_delete({"id": "p01", "confirm": "p01"})
 
     assert r["msg"] == "已归档「一」。要彻底删除得自己去归档目录"
-    assert (list(archive.iterdir())[0] / "chat_history").exists() is False
+    assert (next(iter(archive.iterdir())) / "chat_history").exists() is False
     assert "聊天历史不存在，没搬" in logs[-1][0]
 
 

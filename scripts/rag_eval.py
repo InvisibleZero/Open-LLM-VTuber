@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """RAG 离线评估：召回@k / MRR / 负样本返空率 / 检索延迟。
 
 在线埋点答不了「该召回的有没有召回」——它不知道正确答案。这个脚本就是那把尺子：
@@ -23,7 +22,7 @@ from datetime import datetime
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from rag.rag_world import rag_world_search  # noqa: E402
+from rag.rag_world import rag_world_search
 
 DATA_DIR = os.path.normpath(os.path.join(ROOT, "..", "..", "..", "Workspaces",
                                          "World", "shenqinghan"))

@@ -3,9 +3,11 @@ This module contains the pydantic model for the configurations of
 different types of agents.
 """
 
+from typing import ClassVar, Literal
+
 from pydantic import BaseModel, Field
-from typing import Dict, ClassVar, Optional, Literal, List
-from .i18n import I18nMixin, Description
+
+from .i18n import Description, I18nMixin
 from .stateless_llm import StatelessLLMConfigs
 
 # ======== Configurations for different Agents ========
@@ -29,19 +31,19 @@ class BasicMemoryAgentConfig(I18nMixin, BaseModel):
         "mistral_llm",
     ] = Field(..., alias="llm_provider")
 
-    faster_first_response: Optional[bool] = Field(True, alias="faster_first_response")
+    faster_first_response: bool | None = Field(True, alias="faster_first_response")
     segment_method: Literal["regex", "pysbd"] = Field("pysbd", alias="segment_method")
-    use_mcpp: Optional[bool] = Field(False, alias="use_mcpp")
+    use_mcpp: bool | None = Field(False, alias="use_mcpp")
     # 这两个开关必须在模型里声明。不声明的话 pydantic 会把 conf 里的值直接丢掉，
     # agent 那边的 .get("use_tool_gate", False) 永远拿到 False —— 开关写了等于没写。
-    use_tool_gate: Optional[bool] = Field(False, alias="use_tool_gate")
-    use_tool_prefetch: Optional[bool] = Field(False, alias="use_tool_prefetch")
+    use_tool_gate: bool | None = Field(False, alias="use_tool_gate")
+    use_tool_prefetch: bool | None = Field(False, alias="use_tool_prefetch")
     # 活动记录：把「这句弹幕提到了什么」写进 activity_item（全局、不按观众）。
     # 只记录、不影响对话；写库失败静默。默认关，验收后再开。
-    use_activity_log: Optional[bool] = Field(False, alias="use_activity_log")
-    mcp_enabled_servers: Optional[List[str]] = Field([], alias="mcp_enabled_servers")
+    use_activity_log: bool | None = Field(False, alias="use_activity_log")
+    mcp_enabled_servers: list[str] | None = Field([], alias="mcp_enabled_servers")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "llm_provider": Description(
             en="LLM provider to use for this agent",
             zh="Basic Memory Agent 智能体使用的大语言模型选项",
@@ -81,9 +83,9 @@ class Mem0VectorStoreConfig(I18nMixin, BaseModel):
     """Configuration for Mem0 vector store."""
 
     provider: str = Field(..., alias="provider")
-    config: Dict = Field(..., alias="config")
+    config: dict = Field(..., alias="config")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "provider": Description(
             en="Vector store provider (e.g., qdrant)", zh="向量存储提供者（如 qdrant）"
         ),
@@ -97,9 +99,9 @@ class Mem0LLMConfig(I18nMixin, BaseModel):
     """Configuration for Mem0 LLM."""
 
     provider: str = Field(..., alias="provider")
-    config: Dict = Field(..., alias="config")
+    config: dict = Field(..., alias="config")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "provider": Description(en="LLM provider name", zh="语言模型提供者名称"),
         "config": Description(
             en="Provider-specific configuration", zh="提供者特定配置"
@@ -111,9 +113,9 @@ class Mem0EmbedderConfig(I18nMixin, BaseModel):
     """Configuration for Mem0 embedder."""
 
     provider: str = Field(..., alias="provider")
-    config: Dict = Field(..., alias="config")
+    config: dict = Field(..., alias="config")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "provider": Description(en="Embedder provider name", zh="嵌入模型提供者名称"),
         "config": Description(
             en="Provider-specific configuration", zh="提供者特定配置"
@@ -128,7 +130,7 @@ class Mem0Config(I18nMixin, BaseModel):
     llm: Mem0LLMConfig = Field(..., alias="llm")
     embedder: Mem0EmbedderConfig = Field(..., alias="embedder")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "vector_store": Description(en="Vector store configuration", zh="向量存储配置"),
         "llm": Description(en="LLM configuration", zh="语言模型配置"),
         "embedder": Description(en="Embedder configuration", zh="嵌入模型配置"),
@@ -143,10 +145,10 @@ class HumeAIConfig(I18nMixin, BaseModel):
 
     api_key: str = Field(..., alias="api_key")
     host: str = Field("api.hume.ai", alias="host")
-    config_id: Optional[str] = Field(None, alias="config_id")
+    config_id: str | None = Field(None, alias="config_id")
     idle_timeout: int = Field(15, alias="idle_timeout")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "api_key": Description(
             en="API key for Hume AI service", zh="Hume AI 服务的 API 密钥"
         ),
@@ -173,10 +175,10 @@ class LettaConfig(I18nMixin, BaseModel):
     host: str = Field("localhost", alias="host")
     port: int = Field(8283, alias="port")
     id: str = Field(..., alias="id")
-    faster_first_response: Optional[bool] = Field(True, alias="faster_first_response")
+    faster_first_response: bool | None = Field(True, alias="faster_first_response")
     segment_method: Literal["regex", "pysbd"] = Field("pysbd", alias="segment_method")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "host": Description(
             en="Host address for the Letta server", zh="Letta服务器的主机地址"
         ),
@@ -194,14 +196,14 @@ class LettaConfig(I18nMixin, BaseModel):
 class AgentSettings(I18nMixin, BaseModel):
     """Settings for different types of agents."""
 
-    basic_memory_agent: Optional[BasicMemoryAgentConfig] = Field(
+    basic_memory_agent: BasicMemoryAgentConfig | None = Field(
         None, alias="basic_memory_agent"
     )
-    mem0_agent: Optional[Mem0Config] = Field(None, alias="mem0_agent")
-    hume_ai_agent: Optional[HumeAIConfig] = Field(None, alias="hume_ai_agent")
-    letta_agent: Optional[LettaConfig] = Field(None, alias="letta_agent")
+    mem0_agent: Mem0Config | None = Field(None, alias="mem0_agent")
+    hume_ai_agent: HumeAIConfig | None = Field(None, alias="hume_ai_agent")
+    letta_agent: LettaConfig | None = Field(None, alias="letta_agent")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "basic_memory_agent": Description(
             en="Configuration for basic memory agent", zh="基础记忆代理配置"
         ),
@@ -224,7 +226,7 @@ class AgentConfig(I18nMixin, BaseModel):
     agent_settings: AgentSettings = Field(..., alias="agent_settings")
     llm_configs: StatelessLLMConfigs = Field(..., alias="llm_configs")
 
-    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+    DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "conversation_agent_choice": Description(
             en="Type of conversation agent to use", zh="要使用的对话代理类型"
         ),

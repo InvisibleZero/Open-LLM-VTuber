@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """出包时温度跟谁走：**角色存档是源**，conf 是上播时从包同步过去的影子。
 
 ## 2026-12-09 改过一次口径（这个文件也跟着改了，记在这里免得下次又踩）
@@ -29,12 +28,12 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import panel                                              # noqa: E402
+import panel
 
 # 出包只收自己训的模型（lora_ 前缀），原型会被 is_proto 过滤掉
 LORA_TEST = "lora_test_qa_qwen2.5-14b:latest"
-import prompt_stack.prompt_bundle as pb                   # noqa: E402
-import prompt_stack.prompt_turn as pt                     # noqa: E402
+import prompt_stack.prompt_bundle as pb
+import prompt_stack.prompt_turn as pt
 
 
 def test_build_takes_temperature_from_archive():

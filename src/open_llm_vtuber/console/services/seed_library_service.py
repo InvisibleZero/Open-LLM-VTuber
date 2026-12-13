@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """训练库（训练素材）的列表、新建与删除。
 
 从 panel.py 的「训练库」段抽出，刻意不依赖 panel / panel_events：

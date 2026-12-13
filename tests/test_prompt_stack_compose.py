@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """领域层测试：组装顺序、双挂、两级裁剪、标记转义、输出闸判定。
 
 全是纯函数，不连模型、不读 conf，用真实层表 + 假内容。
@@ -12,7 +11,7 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from prompt_stack.prompt_compose import (          # noqa: E402
+from prompt_stack.prompt_compose import (
     BLOCK_REASONS,
     PromptBudgetError,
     prompt_compose,
@@ -24,7 +23,7 @@ from prompt_stack.prompt_compose import (          # noqa: E402
     prompt_output_scan,
     prompt_short_hash,
 )
-from prompt_stack.prompt_layers import prompt_layer_spec   # noqa: E402
+from prompt_stack.prompt_layers import prompt_layer_spec
 
 SPEC = prompt_layer_spec()
 

@@ -5,19 +5,23 @@ import re
 import time
 import uuid
 from datetime import datetime
-from typing import List, Optional, Dict
+
 from loguru import logger
 
-from ..agent.output_types import DisplayText, Actions
+from ..agent.output_types import Actions, DisplayText
 from ..live2d_model import Live2dModel
 from ..tts.tts_interface import TTSInterface
 from ..utils.stream_audio import prepare_audio_payload
-from ..utils.turn_timing import (turn_timing_mark, turn_timing_seq,
-                                 turn_timing_count_silent, turn_timing_count_segment)
+from ..utils.turn_timing import (
+    turn_timing_count_segment,
+    turn_timing_count_silent,
+    turn_timing_mark,
+    turn_timing_seq,
+)
 from .types import WebSocketSend
 
 
-def _wav_ms(path: str) -> Optional[int]:
+def _wav_ms(path: str) -> int | None:
     """音频时长（毫秒）。读不出来就返回 None——埋点不许因此抛错。"""
     try:
         import wave
@@ -39,7 +43,7 @@ _TTS_FAIL_DIR = os.path.join(_PROJECT_ROOT, "logs", "tts_fail")
 _TTS_FAIL_KEEP_DAYS = 30
 
 
-def _note_silent(text: str, turn_seq: Optional[int], seq: int, kind: str) -> None:
+def _note_silent(text: str, turn_seq: int | None, seq: int, kind: str) -> None:
     """一段音频没合成出来：告警一次 + 落一行 jsonl。绝不抛错（同埋点口径）。"""
     logger.warning(
         f"TTS 静音段 turn={turn_seq} seq={seq} 原因={kind or '未知'} 「{text[:16]}」"
@@ -71,12 +75,12 @@ class TTSTaskManager:
     """Manages TTS tasks and ensures ordered delivery to frontend while allowing parallel TTS generation"""
 
     def __init__(self) -> None:
-        self.task_list: List[asyncio.Task] = []
+        self.task_list: list[asyncio.Task] = []
         self._lock = asyncio.Lock()
         # Queue to store ordered payloads
-        self._payload_queue: asyncio.Queue[Dict] = asyncio.Queue()
+        self._payload_queue: asyncio.Queue[dict] = asyncio.Queue()
         # Task to handle sending payloads in order
-        self._sender_task: Optional[asyncio.Task] = None
+        self._sender_task: asyncio.Task | None = None
         # Counter for maintaining order
         self._sequence_counter = 0
         self._next_sequence_to_send = 0
@@ -85,7 +89,7 @@ class TTSTaskManager:
         self,
         tts_text: str,
         display_text: DisplayText,
-        actions: Optional[Actions],
+        actions: Actions | None,
         live2d_model: Live2dModel,
         tts_engine: TTSInterface,
         websocket_send: WebSocketSend,
@@ -152,7 +156,7 @@ class TTSTaskManager:
         Process and send payloads in correct order.
         Runs continuously until all payloads are processed.
         """
-        buffered_payloads: Dict[int, Dict] = {}
+        buffered_payloads: dict[int, dict] = {}
 
         while True:
             try:
@@ -174,7 +178,7 @@ class TTSTaskManager:
     async def _send_silent_payload(
         self,
         display_text: DisplayText,
-        actions: Optional[Actions],
+        actions: Actions | None,
         sequence_number: int,
     ) -> None:
         """Queue a silent audio payload"""
@@ -189,11 +193,11 @@ class TTSTaskManager:
         self,
         tts_text: str,
         display_text: DisplayText,
-        actions: Optional[Actions],
+        actions: Actions | None,
         live2d_model: Live2dModel,
         tts_engine: TTSInterface,
         sequence_number: int,
-        turn_seq: Optional[int] = None,
+        turn_seq: int | None = None,
     ) -> None:
         """Process TTS generation and queue the result for ordered delivery"""
         audio_file_path = None
@@ -231,7 +235,7 @@ class TTSTaskManager:
                 tts_engine.remove_file(audio_file_path)
                 logger.debug("Audio cache file cleaned.")
 
-    async def _generate_audio(self, tts_engine: TTSInterface, text: str) -> Optional[str]:
+    async def _generate_audio(self, tts_engine: TTSInterface, text: str) -> str | None:
         """合成一段音频。失败重试一次——但**超时不重试**。
 
         为什么区别对待：`conn` / `http5xx` 是几千分之一秒就能判定的偶发失败，重试一次

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """面板 HTTP 业务域：保存门、角色/训练档案覆盖、弹幕桥配置、任务终止、状态汇总。
 
 从 panel.py 的 HTTP 业务段抽出，刻意不依赖 panel / panel_events：

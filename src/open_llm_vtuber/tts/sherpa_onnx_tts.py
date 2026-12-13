@@ -1,9 +1,10 @@
-import sys
 import os
+import sys
 
 import sherpa_onnx
 import soundfile as sf
 from loguru import logger
+
 from .tts_interface import TTSInterface
 
 current_dir = os.path.dirname(os.path.abspath(__file__))

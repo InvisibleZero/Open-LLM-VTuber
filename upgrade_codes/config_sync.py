@@ -1,22 +1,24 @@
+import logging
 import os
 import shutil
+
+from packaging import version
+from ruamel.yaml import YAML
+
+from src.open_llm_vtuber.config_manager.utils import load_text_file_with_guess_encoding
+from upgrade_codes.upgrade_core.comment_diff_fn import comment_diff_fn
+from upgrade_codes.upgrade_core.comment_sync import CommentSynchronizer
 from upgrade_codes.upgrade_core.constants import (
-    USER_CONF,
     BACKUP_CONF,
-    TEXTS,
-    ZH_DEFAULT_CONF,
     EN_DEFAULT_CONF,
+    TEXTS,
     TEXTS_COMPARE,
     TEXTS_MERGE,
+    USER_CONF,
+    ZH_DEFAULT_CONF,
 )
-import logging
-from ruamel.yaml import YAML
-from src.open_llm_vtuber.config_manager.utils import load_text_file_with_guess_encoding
-from upgrade_codes.upgrade_core.comment_sync import CommentSynchronizer
-from upgrade_codes.version_manager import VersionUpgradeManager
 from upgrade_codes.upgrade_core.upgrade_utils import UpgradeUtility
-from upgrade_codes.upgrade_core.comment_diff_fn import comment_diff_fn
-from packaging import version
+from upgrade_codes.version_manager import VersionUpgradeManager
 
 
 class ConfigSynchronizer:

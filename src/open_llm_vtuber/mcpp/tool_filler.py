@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """垫话池：工具调用等待时先播一句现成语音，盖住网络延迟。
 
 为什么用现成 wav，而不是让 TTS 现合成：
@@ -19,7 +18,7 @@
 
 import json
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -29,12 +28,12 @@ _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
 _FILLER_DIR = os.path.join(_PROJECT_ROOT, "assets", "filler")
 _META_PATH = os.path.join(_FILLER_DIR, "_meta.json")
 
-_CACHE: Dict[str, Any] = {"mtime": None, "items": None}
+_CACHE: dict[str, Any] = {"mtime": None, "items": None}
 # 轮换指针：「我看看啊」连播两条会很怪，所以顺序轮换，不随机（也可复现）
 _pick_index = -1
 
 
-def _load_items() -> List[Dict[str, Any]]:
+def _load_items() -> list[dict[str, Any]]:
     if not os.path.isfile(_META_PATH):
         return []
     try:
@@ -45,7 +44,7 @@ def _load_items() -> List[Dict[str, Any]]:
         logger.warning(f"filler _meta.json 读取失败，本轮不垫话：{e}")
         return []
 
-    items: List[Dict[str, Any]] = []
+    items: list[dict[str, Any]] = []
     for it in meta.get("items") or []:
         name = str(it.get("file") or "").strip()
         if not name:
@@ -63,7 +62,7 @@ def _load_items() -> List[Dict[str, Any]]:
     return items
 
 
-def tool_filler_items() -> List[Dict[str, Any]]:
+def tool_filler_items() -> list[dict[str, Any]]:
     """读池子。按 mtime 缓存：换音色重生成后，文件一变下次自动重载。"""
     try:
         mtime = os.path.getmtime(_META_PATH) if os.path.isfile(_META_PATH) else None
@@ -76,7 +75,7 @@ def tool_filler_items() -> List[Dict[str, Any]]:
     return items
 
 
-def tool_filler_pick() -> Optional[Dict[str, Any]]:
+def tool_filler_pick() -> dict[str, Any] | None:
     """轮换取一条垫话。池子空就返回 None（= 不垫，正常生成）。
 
     返回 {"path": 绝对路径, "text": 念的那句话, "seconds": 时长}。

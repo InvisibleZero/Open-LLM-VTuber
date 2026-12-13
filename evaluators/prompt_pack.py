@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """提示词拼装的结构断言 —— 判**八层有没有真的进去**，不判进去后说了什么。
 
 对应 `评估覆盖矩阵.md` 的坑 5。这一格原来是彻底空白：`manifest`（每层多少 token）、
@@ -94,8 +93,7 @@ def check_pack(built, spec, drift_parts=None, utterance=None):
         # 判据分不出这两者时不许拦门禁 —— 拦错了人就学会绕开门禁。
         issues.append(_issue(
             "missing_always", SEVERITY_WARN,
-            "「%s」是 always 层却没进 system（drop_reason=%s）"
-            % (spec_layer.get("label") or lid, "/".join(str(r) for r in reasons)),
+            "「{}」是 always 层却没进 system（drop_reason={}）".format(spec_layer.get("label") or lid, "/".join(str(r) for r in reasons)),
             {"layer": lid, "drop_reason": reasons}))
 
     # ---- 1b. 出现了层表没定义的层 ----
@@ -105,7 +103,7 @@ def check_pack(built, spec, drift_parts=None, utterance=None):
         if lid not in layers:
             issues.append(_issue(
                 "unknown_layer", SEVERITY_WARN,
-                "拼装里出现了层表没定义的层「%s」—— 层表该补一行" % lid,
+                f"拼装里出现了层表没定义的层「{lid}」—— 层表该补一行",
                 {"layer": lid}))
 
     # ---- 2. 每层预算 ----
@@ -136,7 +134,7 @@ def check_pack(built, spec, drift_parts=None, utterance=None):
         if spec_layer and not spec_layer.get("can_trim", True):
             issues.append(_issue(
                 "trim_illegal", SEVERITY_ERROR,
-                "不可裁剪的层「%s」被裁掉了（%s）" % (lid, d.get("reason")),
+                "不可裁剪的层「{}」被裁掉了（{}）".format(lid, d.get("reason")),
                 {"layer": lid, "drop": d}))
 
     # ---- 4. 位置对不对 ----
@@ -150,7 +148,7 @@ def check_pack(built, spec, drift_parts=None, utterance=None):
         if want and m.get("position") != want:
             issues.append(_issue(
                 "position_drift", SEVERITY_ERROR,
-                "「%s」应渲染在 %s，实际在 %s" % (m["id"], want, m.get("position")),
+                "「{}」应渲染在 {}，实际在 {}".format(m["id"], want, m.get("position")),
                 {"layer": m["id"], "want": want, "got": m.get("position")}))
 
     # ---- 5. 硬约束双挂 ----
@@ -165,8 +163,7 @@ def check_pack(built, spec, drift_parts=None, utterance=None):
     elif heads[0].get("hash") != tails[0].get("hash"):
         issues.append(_issue(
             "double_mount", SEVERITY_ERROR,
-            "头尾两份硬约束内容不一致（%s vs %s）—— 两条路读了不同的源"
-            % (heads[0].get("hash"), tails[0].get("hash")),
+            "头尾两份硬约束内容不一致（{} vs {}）—— 两条路读了不同的源".format(heads[0].get("hash"), tails[0].get("hash")),
             {"head_hash": heads[0].get("hash"), "tail_hash": tails[0].get("hash")}))
 
     # ---- 6. 总量 ----
@@ -192,7 +189,7 @@ def check_pack(built, spec, drift_parts=None, utterance=None):
     for part in (drift_parts or []):
         issues.append(_issue(
             "pack_drift", SEVERITY_WARN,
-            "生效包落后：源文件「%s」已改，包没重出" % part, {"part": part}))
+            f"生效包落后：源文件「{part}」已改，包没重出", {"part": part}))
 
     return issues
 
@@ -225,6 +222,6 @@ def pack_fingerprint(built):
     说明问题不在拼装层，别在这层浪费时间。
     """
     manifest = built.get("manifest") or []
-    blob = "|".join("%s:%s:%s:%s" % (m.get("id"), m.get("position"), m.get("tokens"),
+    blob = "|".join("{}:{}:{}:{}".format(m.get("id"), m.get("position"), m.get("tokens"),
                                      m.get("hash")) for m in manifest)
     return hashlib.md5(blob.encode("utf-8")).hexdigest()[:12]

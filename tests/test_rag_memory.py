@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """记忆模块的独立测试：不加载模型、不需要世界观模块在场。
 
 这个文件存在的理由就是「解耦」这件事本身——如果记忆模块还得靠世界观模块
@@ -16,9 +15,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from rag.rag_encode import MODEL_DIM
-from rag.rag_memory import (_DDL, rag_memory_context, rag_memory_extract,
-                            rag_memory_forget, rag_memory_list,
-                            rag_memory_write)
+from rag.rag_memory import (
+    _DDL,
+    rag_memory_context,
+    rag_memory_extract,
+    rag_memory_forget,
+    rag_memory_list,
+    rag_memory_write,
+)
 
 
 def _enc(texts):

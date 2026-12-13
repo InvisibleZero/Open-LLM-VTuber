@@ -1,8 +1,9 @@
 import base64
+
 from pydub import AudioSegment
 from pydub.utils import make_chunks
-from ..agent.output_types import Actions
-from ..agent.output_types import DisplayText
+
+from ..agent.output_types import Actions, DisplayText
 
 
 def _get_volume_by_chunks(audio: AudioSegment, chunk_length_ms: int) -> list:

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """语音元数据 / 语音存档 / 情感参数的数据层。
 
 从 panel.py 的 IndexTTS 语音域抽出，刻意不依赖 panel / panel_events：

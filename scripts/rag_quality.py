@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """RAG 质量评估：检索出来的事实，模型到底用没用上。
 
 为什么需要这个脚本（2026-11-09 换 14b 的教训）：
@@ -49,7 +48,7 @@ import urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from rag.rag_inject import RAG_FACT_HEADER, rag_context_build  # noqa: E402
+from rag.rag_inject import RAG_FACT_HEADER, rag_context_build
 
 DATA_DIR = os.path.normpath(os.path.join(ROOT, "..", "..", "..", "Workspaces",
                                          "World", "shenqinghan"))

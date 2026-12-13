@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """真模型跑固定集（tests/tool_cases.jsonl），量「选错率」。
 
 和 `test_tool_gate.py::test_fixed_case_set_under_threshold` 的区别：
@@ -107,8 +106,9 @@ def _model_name():
 def _tools_schema(servers):
     """从真实 MCP server 拉工具，转 OpenAI tools 格式。"""
     import asyncio
-    from open_llm_vtuber.mcpp.server_registry import ServerRegistry
+
     from open_llm_vtuber.mcpp.mcp_client import MCPClient
+    from open_llm_vtuber.mcpp.server_registry import ServerRegistry
     from open_llm_vtuber.mcpp.tool_adapter import ToolAdapter
 
     async def _go():
@@ -175,7 +175,8 @@ def main():
 
     if args.tools_mode == "zh":
         from open_llm_vtuber.mcpp.tool_manager import (
-            ToolManager, load_tool_descriptions,
+            ToolManager,
+            load_tool_descriptions,
         )
         tm = ToolManager(formatted_tools_openai=tools,
                          tool_descriptions=load_tool_descriptions())

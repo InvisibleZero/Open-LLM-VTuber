@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 企划 / 活动对象 / 小类 / 出包写侧（本批）特征测试。
 
 先把旧 panel.prompt_program_switch / activity_option_add / activity_option_delete /
@@ -31,8 +30,7 @@ SRC = ROOT / "src"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- 假模块工具
 
@@ -333,7 +331,7 @@ def sub_add_env(monkeypatch):
                                    {"id": "video", "label": "视频"}]}
     live.live_program_lib = _recorder(calls, "lib", lib)
     live.live_program_write = _recorder(calls, "write", None)
-    sid = "game.s" + hashlib.md5("恐怖游戏".encode("utf-8")).hexdigest()[:6]
+    sid = "game.s" + hashlib.md5("恐怖游戏".encode()).hexdigest()[:6]
     return {"live": live, "calls": calls, "lib": lib, "sid": sid}
 
 
@@ -562,7 +560,7 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.prompt_mutation_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
@@ -572,7 +570,7 @@ def test_service_imports_without_panel_or_panel_events():
         "assert s.program_sub_add({'category': 'game', 'label': 'x'},\n"
         "    lib_fn=lambda: {'items': [{'id': 'game'}]},\n"
         "    write_fn=lambda lib: None, log=lambda *a: None)['ok']\n"
-    ) % str(SRC)
+    )
     subprocess.run(
         [sys.executable, "-c", code],
         cwd=str(ROOT),
@@ -597,7 +595,7 @@ def test_service_option_delete_swallows_source_error():
     def boom(_name, _sid):
         raise RuntimeError("x")
     out = svc.activity_option_delete(
-        {"sub": "s", "name": "n"}, current_fn=lambda: {},
+        {"sub": "s", "name": "n"}, current_fn=dict,
         remove_fn=lambda sid, name: {"subjects": []},
         remove_source_fn=boom, log=lambda *a: None)
     assert out == {"ok": True, "subjects": [], "detached": 0, "archived": 0}

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """世界观检索：载入 Markdown 语料 → 建索引（向量 + BM25）→ 三路召回。
 
 对应台账第 2 条 3.1 / 3.3 / 3.5。一个模块只埋进出口：
@@ -19,7 +18,6 @@ import json
 import math
 import os
 import re
-import sqlite3
 import time
 from collections import Counter
 from datetime import datetime
@@ -31,13 +29,24 @@ import numpy as np
 
 # 编码能力不属于世界观，也不属于记忆——放在底层模块，两边共用同一份，
 # 这样「换掉世界观检索」不会把记忆一起弄坏。re-export 是给老调用方留的路。
-from rag.rag_encode import (MODEL_DIM, MODEL_NAME, QUERY_PREFIX,  # noqa: F401
-                            RAG_MODEL_LOAD_LOCK, rag_embed_texts)
-from rag.rag_sqlite import rag_db_connect
+from rag.rag_encode import (
+    MODEL_DIM,
+    MODEL_NAME,
+    QUERY_PREFIX,
+    RAG_MODEL_LOAD_LOCK,
+    rag_embed_texts,
+)
+
 # 闸门只判世界观候选，所以它属于这一层，不属于装配层
-from rag.rag_gate import (RAG_GATE_ENABLED, RAG_GATE_GAP_MIN,
-                          RAG_GATE_RERANK_MIN, rag_gate_alias_hit,
-                          rag_gate_decide)
+from rag.rag_gate import (
+    RAG_GATE_ENABLED,
+    RAG_GATE_GAP_MIN,
+    RAG_GATE_RERANK_MIN,
+    rag_gate_alias_hit,
+    rag_gate_decide,
+)
+from rag.rag_sqlite import rag_db_connect
+
 RRF_K = 20
 # 非扩展路径的条数早已由 `top_k` 决定（见 `rag_world_search` 的 docstring：
 # expand_chapters=False 时 top_k 是条数）。这里原来有个 FALLBACK_CHUNKS = 3 把

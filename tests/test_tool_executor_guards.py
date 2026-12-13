@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """执行器六道闸的集成测试：用假 MCPClient 模拟真实故障，验证「挂了也有声、不拖整轮」。
 
 为什么不用真 MCP server：治理验的是**失败路径**，真 server 很难稳定制造
@@ -7,7 +6,6 @@
 """
 
 import asyncio
-import json
 import os
 import sys
 
@@ -15,10 +13,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from open_llm_vtuber.mcpp.tool_executor import ToolExecutor  # noqa: E402
-from open_llm_vtuber.mcpp.tool_manager import ToolManager  # noqa: E402
-from open_llm_vtuber.mcpp.types import FormattedTool  # noqa: E402
-from open_llm_vtuber.mcpp.tool_guard import tool_guard_cache_clear  # noqa: E402
+from open_llm_vtuber.mcpp.tool_executor import ToolExecutor
+from open_llm_vtuber.mcpp.tool_guard import tool_guard_cache_clear
+from open_llm_vtuber.mcpp.tool_manager import ToolManager
+from open_llm_vtuber.mcpp.types import FormattedTool
 
 WEATHER_SCHEMA = {
     "type": "object",

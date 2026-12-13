@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """RAG 检索层边界测试。用 mock encoder 测，不加载真实模型。
 
 覆盖第六项埋点检测修出来的行为：空索引、阈值丢弃、版本不符、裁剪、空召回三分。
@@ -14,8 +13,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from rag.rag_world import (MODEL_DIM, MODEL_NAME, rag_embed_texts,
-                           rag_world_search)
+from rag.rag_world import MODEL_DIM, MODEL_NAME, rag_embed_texts, rag_world_search
 
 DB = os.path.normpath(os.path.join(ROOT, "..", "..", "..", "Workspaces",
                                    "World", "shenqinghan", "world.db"))

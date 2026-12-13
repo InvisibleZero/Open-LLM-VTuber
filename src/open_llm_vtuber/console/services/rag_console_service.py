@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """RAG 接线、知识库体检 / 重建 / 重试、记忆管理、RAG 预热。
 
 从 panel.py 的「RAG 接线」段抽出，刻意不依赖 panel / panel_events：

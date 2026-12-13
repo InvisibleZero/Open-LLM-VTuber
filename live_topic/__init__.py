@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """直播分支主题包的对外入口。
 
 和 live_program 一样，桥 / 主服务都用 `from live_topic import xxx` 这一种写法，

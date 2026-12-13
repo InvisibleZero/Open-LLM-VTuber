@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 的三个 JSON 读写辅助函数。
 
 从 panel.py 抽出，刻意不依赖 panel / panel_events：

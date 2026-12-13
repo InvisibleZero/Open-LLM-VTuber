@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """埋点上下文与路由 span 的判定逻辑。
 
 从 panel.py 的埋点域抽出，刻意不依赖 panel / panel_events：

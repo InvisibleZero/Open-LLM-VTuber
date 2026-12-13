@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """回滚验证：出一份「只有约束不同」的临时包，上线它，再切回原包。
 
 **不动真文件**：临时包的 constraints 来自一个临时目录里的副本，
@@ -26,8 +25,8 @@ try:
 except Exception:
     pass
 
-import prompt_stack.prompt_bundle as pb                       # noqa: E402
-from prompt_stack.prompt_bundle import (                      # noqa: E402
+import prompt_stack.prompt_bundle as pb
+from prompt_stack.prompt_bundle import (
     prompt_bundle_activate,
     prompt_bundle_build,
     prompt_bundle_diff,
@@ -35,7 +34,7 @@ from prompt_stack.prompt_bundle import (                      # noqa: E402
     prompt_bundle_path,
     prompt_bundle_state,
 )
-from prompt_stack.prompt_turn import prompt_turn_build        # noqa: E402
+from prompt_stack.prompt_turn import prompt_turn_build
 
 TEMP_RULE = "C99 这是回滚验证专用规则，只应出现在临时包里"
 

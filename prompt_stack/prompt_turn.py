@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """唯一出口：一轮对话的 system / 消息 / 参数 / 防护状态，全部从这里出。
 
 三个消费点（控制台对话测试、主服务、跑测脚本）都调 `prompt_turn_build()`。
@@ -20,18 +19,16 @@ import time
 
 import yaml
 
+from live_program import live_program_current, live_program_state
 from prompt_stack.prompt_compose import (
-    BLOCK_REASONS,
     prompt_compose,
     prompt_marker_new,
     prompt_marker_wrap,
     prompt_output_blocked,
-    prompt_output_scan,
     prompt_output_sanitize,
-    prompt_short_hash,
+    prompt_output_scan,
 )
 from prompt_stack.prompt_layers import PROJECT_ROOT, WORLD_DIR, prompt_layer_spec
-from live_program import live_program_current, live_program_state
 
 CONF_PATH = os.path.join(PROJECT_ROOT, "conf.yaml")
 RAG_DB = os.path.join(WORLD_DIR, "world.db")

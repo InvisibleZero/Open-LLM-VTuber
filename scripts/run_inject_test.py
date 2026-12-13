@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """三处故障注入：验埋点捡不捡得到「没回复 / 回了但不对 / 回得太慢」。
 
 跟 run_bench.py 分工不同 —— 那个回答「这次改动有没有变差」，这个回答
@@ -247,7 +246,7 @@ def run_case(opener, base, case):
         result["snapshot_status"] = turn.get("status")
         result["snapshot_error"] = turn.get("error")
         result["snapshot_input_raw"] = (turn.get("input") or {}).get("raw")
-        result["snapshot_system_len"] = len(((turn.get("prompt") or {}).get("system") or ""))
+        result["snapshot_system_len"] = len((turn.get("prompt") or {}).get("system") or "")
         result["snapshot_text"] = (turn.get("output") or {}).get("text")
         result["snapshot_chars"] = (turn.get("output") or {}).get("chars")
         result["snapshot_gen_ms"] = (turn.get("durations") or {}).get("gen_ms")

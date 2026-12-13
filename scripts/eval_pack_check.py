@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """提示词拼装体检 —— 把「八层有没有真的进去」变成一条命令、一个退出码。
 
 对应 `评估覆盖矩阵.md` 的坑 5。判据本体在 `evaluators/prompt_pack.py`（纯函数），
@@ -30,7 +29,7 @@ try:
 except Exception:
     pass
 
-from evaluators.prompt_pack import check_pack, pack_fingerprint, summarize  # noqa: E402
+from evaluators.prompt_pack import check_pack, pack_fingerprint, summarize
 
 LAYERS = os.path.join(ROOT, "prompt_stack", "layers.yaml")
 
@@ -68,7 +67,7 @@ def main():
 
     spec = _load_spec(args.layers or None)
     if not spec:
-        print("跑不了：读不到层表 %s" % LAYERS)
+        print(f"跑不了：读不到层表 {LAYERS}")
         return 2
 
     from prompt_stack.prompt_bundle import prompt_bundle_load, prompt_bundle_state
@@ -77,7 +76,7 @@ def main():
     try:
         bundle = prompt_bundle_load(target) if target else None
     except Exception as e:                                          # noqa: BLE001
-        print("跑不了：读不到包 %s（%s）" % (target, e))
+        print(f"跑不了：读不到包 {target}（{e}）")
         return 2
 
     drift = None
@@ -100,7 +99,7 @@ def main():
         except Exception as e:                                      # noqa: BLE001
             rows.append({"id": sc["id"], "desc": sc["desc"], "error": str(e)})
             all_issues.append({"code": "scenario_failed", "severity": "error",
-                               "message": "场景 %s 拼装失败：%s" % (sc["id"], e),
+                               "message": "场景 {} 拼装失败：{}".format(sc["id"], e),
                                "evidence": {"scenario": sc["id"]}})
             continue
         issues = check_pack(built, spec, drift_parts=None,  # drift 只报一次，不每场景重复
@@ -125,7 +124,7 @@ def main():
     drift_parts = [p for x in drift_hits for p in (x.get("changed") or [])]
     for part in drift_parts:
         all_issues.append({"code": "pack_drift", "severity": "warn",
-                           "message": "生效包落后：源文件「%s」已改，包没重出" % part,
+                           "message": f"生效包落后：源文件「{part}」已改，包没重出",
                            "evidence": {"part": part}})
 
     s = summarize(all_issues)
@@ -146,8 +145,7 @@ def main():
         return 1 if s["blocked"] else 0
 
     print()
-    print("拼装体检　包 %s（%s）　层表 v%s"
-          % (report["bundle"], report["fingerprint"], report["layers_version"]))
+    print("拼装体检　包 {}（{}）　层表 v{}".format(report["bundle"], report["fingerprint"], report["layers_version"]))
     for r in rows:
         if r.get("error"):
             print("  %-10s FAIL  %s" % (r["id"], r["error"]))
@@ -157,13 +155,13 @@ def main():
         print("  %-10s %-4s　%d/%d tokens　指纹 %s"
               % (r["id"], mark, r["tokens"], r["cap"], r["fingerprint"]))
         for x in r["issues"]:
-            print("       [%s] %s" % (x["severity"], x["message"]))
+            print("       [{}] {}".format(x["severity"], x["message"]))
     print()
     if drift_hits:
         print("  包与源：落后 %d 个源文件（%s）"
               % (len(drift_parts), "、".join(drift_parts)))
     elif not args.no_drift:
-        print("  包与源：一致（%s 与当前源码相同）" % target)
+        print(f"  包与源：一致（{target} 与当前源码相同）")
     print()
     if s["blocked"]:
         print("结论：%d 个 error / %d 个 warn —— 拼装层有结构问题" % (s["errors"], s["warns"]))

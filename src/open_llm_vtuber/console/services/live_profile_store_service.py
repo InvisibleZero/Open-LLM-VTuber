@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """直播档案库与上播状态的存储层。
 
 从 panel.py 的直播档案段抽出，刻意不依赖 panel / panel_events：

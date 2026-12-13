@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """桥的接入埋点（坑 1）契约：**落什么字段、什么时候不落**。
 
 ## 为什么要这组测试
@@ -25,7 +24,7 @@ for p in (ROOT, os.path.join(ROOT, "src"), os.path.join(ROOT, "scripts")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import live_bridge as lb  # noqa: E402
+import live_bridge as lb
 
 
 class _FakePanelEvents:

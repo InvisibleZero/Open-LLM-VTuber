@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """角色存档 / 训练档案的业务层：列表、保存、读取、删除与同步。
 
 从 panel.py 的人设域抽出，刻意不依赖 panel / panel_events：

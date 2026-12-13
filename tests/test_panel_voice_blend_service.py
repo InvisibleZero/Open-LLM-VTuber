@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 音色混音 / 试听清理 / 混合音色迁移特征测试。
 
 先用旧 panel 入口跑通并记录基线，再迁移到
@@ -37,7 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 class FakeClock:
@@ -288,8 +287,8 @@ def test_blend_voices_preview_builds_temp_chain_and_cleans_up(env):
 
     assert env["logs"][-1] == (
         "indextts",
-        "临时试听 混合音色 preview_甲_乙_120000.wav  9.00s  "
-        "甲:6.0s + 乙:3.0s")
+        ("临时试听 混合音色 preview_甲_乙_120000.wav  9.00s  "
+        "甲:6.0s + 乙:3.0s"))
     assert list(env["ztemp"].iterdir()) == []
 
 
@@ -408,7 +407,7 @@ def _svc():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.voice_blend_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
@@ -417,7 +416,7 @@ def test_service_imports_without_panel_or_panel_events():
         "assert callable(s.blend_voices)\n"
         "assert callable(s.blend_dir_migrate)\n"
         "assert callable(s.wav_duration_bytes)\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

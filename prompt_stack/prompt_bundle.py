@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """出包分发：把「拼好的提示词」冻成一个可上线的产物（bundle）。
 
 要解决的问题：**「测过的」和「播出去的」不是同一个对象**。
@@ -99,8 +98,7 @@ def _voice_store(speaker_path, bundle_dir=None):
     if not os.path.isfile(dest) or _sha256_file(dest) != sha:
         tmp = dest + ".tmp"
         with open(speaker_path, "rb") as src, open(tmp, "wb") as out:
-            for chunk in iter(lambda: src.read(1024 * 1024), b""):
-                out.write(chunk)
+            out.writelines(iter(lambda: src.read(1024 * 1024), b""))
         os.replace(tmp, dest)
     return {"file": f"{VOICE_DIR_NAME}/{sha[:16]}.wav", "sha256": sha,
             "name": os.path.splitext(os.path.basename(speaker_path))[0],
@@ -170,10 +168,13 @@ def prompt_bundle_build(note="", world_dir=None, bundle_dir=None,
     `deploy` = 上播要写进 conf 的其余键：conf_uid / character_name / human_name /
     live2d / voice_speaker / model_digest。给了就冻进包，音色会**复制进包目录**。
     """
-    from prompt_stack.prompt_layers import prompt_layer_budget_total, prompt_layer_spec
     from live_program import live_program_lib
-    from prompt_stack.prompt_turn import (prompt_conf_read,
-                                          prompt_constraints_lines, NUM_PREDICT)
+    from prompt_stack.prompt_layers import prompt_layer_budget_total, prompt_layer_spec
+    from prompt_stack.prompt_turn import (
+        NUM_PREDICT,
+        prompt_conf_read,
+        prompt_constraints_lines,
+    )
 
     world_dir = world_dir or _world_dir()
     bundle_dir = bundle_dir or BUNDLE_DIR

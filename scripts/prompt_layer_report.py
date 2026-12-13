@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """只读层清单：把当前提示词分层表打印出来，顺便说明每层的来源和预算。
 
 用途有两个：
@@ -25,12 +24,12 @@ try:
 except Exception:
     pass
 
-from prompt_stack import (                       # noqa: E402
-    prompt_layer_budget_total,
-    prompt_layer_spec,
-    prompt_layer_source_check,
+from prompt_stack import (
     live_program_current,
     live_program_lib,
+    prompt_layer_budget_total,
+    prompt_layer_source_check,
+    prompt_layer_spec,
 )
 
 _POS_LABEL = {

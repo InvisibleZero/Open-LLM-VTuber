@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """音色混音 / 试听文件层：ffmpeg 路径、试听清理、按时长拼接、混合音色迁移。
 
 从 panel.py 的 IndexTTS 音色混音域抽出，刻意不依赖 panel / panel_events：

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """装配层：把两个模块各自产出的 prompt 片段拼成一段。
 
 **这一层不含任何检索逻辑**。世界观怎么检索、记忆怎么查，是两个模块自己的事。
@@ -17,9 +16,8 @@
 
 import os
 
-from rag.rag_budget import rag_estimate_tokens  # noqa: F401  （老调用方从这里取）
-from rag.rag_gate import (RAG_GATE_ENABLED, RAG_GATE_GAP_MIN,
-                          RAG_GATE_RERANK_MIN)
+from rag.rag_budget import rag_estimate_tokens
+from rag.rag_gate import RAG_GATE_ENABLED, RAG_GATE_GAP_MIN, RAG_GATE_RERANK_MIN
 from rag.rag_memory import rag_memory_context
 from rag.rag_world import rag_world_context
 

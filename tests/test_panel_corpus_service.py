@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 语料汇总（corpus_status / corpus_collect）特征测试。
 
 先对旧 panel.corpus_status / panel.corpus_collect 跑通并记录基线，再迁移到
@@ -29,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 def _fresh_corpus():
@@ -230,13 +229,13 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.corpus_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, "
         "'service 反向导入了 panel_events'\n"
         "assert s.CACHE_TTL == 10\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

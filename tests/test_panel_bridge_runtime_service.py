@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 弹幕桥运行时（pid 心跳 / 状态 / 启停）特征测试。
 
 先对旧 panel.live_bridge_pid_file / running / status / start / stop 跑通，
@@ -25,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 class FakeProc:
@@ -360,12 +359,12 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.bridge_runtime_service as b\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert b.MAIN_PORT == 12393\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -450,11 +449,11 @@ def test_service_start_refuses_before_spawn():
     svc = _service()
     ctl = _fresh_ctl()
     spawned = []
-    common = dict(
-        spawn=lambda *a, **k: spawned.append(a), ctl=ctl, root="R",
-        uv_exe="UV", log=lambda *a, **k: None,
-        load_conf=lambda: {}, get_path=lambda *a, **k: [1],
-        conf_fields={"live.room_ids": "x"})
+    common = {
+        "spawn": lambda *a, **k: spawned.append(a), "ctl": ctl, "root": "R",
+        "uv_exe": "UV", "log": lambda *a, **k: None,
+        "load_conf": dict, "get_path": lambda *a, **k: [1],
+        "conf_fields": {"live.room_ids": "x"}}
     assert svc.start(status=lambda: {"running": True},
                      port_open=lambda p: True, **common) == {
         "ok": False, "msg": "弹幕桥已经在跑了"}

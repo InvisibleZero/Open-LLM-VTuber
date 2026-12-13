@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 人设域业务层（列表 / 保存 / 读取 / 删除 / 同步）特征测试。
 
 先把旧 panel 这组入口的行为钉住并跑基线，再迁到
@@ -32,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 SERVICE_PATH = (ROOT / "src" / "open_llm_vtuber" / "console" / "services"
                 / "persona_operations_service.py")
@@ -176,13 +175,13 @@ def test_persona_ensure_initializes_from_conf_when_lib_missing(libs, monkeypatch
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", entry["saved_at"])
     assert isinstance(entry["ts"], float)
     assert written == [data]
-    assert logs[-1] == ("存档已初始化：当前配置存成「初始人设」"
-                        "（只写角色存档，训练档案库不碰）", "persona")
+    assert logs[-1] == (("存档已初始化：当前配置存成「初始人设」"
+                        "（只写角色存档，训练档案库不碰）"), "persona")
 
 
 def test_persona_ensure_does_not_initialize_without_prompt(libs, monkeypatch, logs):
     monkeypatch.setattr(panel, "persona_lib", lambda: {"version": 8, "items": []})
-    monkeypatch.setattr(panel, "load_conf", lambda: {})
+    monkeypatch.setattr(panel, "load_conf", dict)
     monkeypatch.setattr(panel, "_chara_snapshot", lambda conf: {
         "system_prompt": "", "character_name": "", "human_name": "", "live2d": ""})
     written = _rec_write(monkeypatch)
@@ -246,7 +245,7 @@ def test_persona_list_uses_passed_conf_without_loading(libs, monkeypatch):
 def test_persona_list_active_false_when_current_prompt_empty(libs, monkeypatch):
     monkeypatch.setattr(panel, "persona_ensure", lambda: {
         "version": 8, "items": [{"name": "A", "system_prompt": "", "live2d": ""}]})
-    monkeypatch.setattr(panel, "load_conf", lambda: {})
+    monkeypatch.setattr(panel, "load_conf", dict)
     monkeypatch.setattr(panel, "_chara_snapshot", lambda conf: {
         "system_prompt": "", "character_name": "", "human_name": "", "live2d": ""})
     monkeypatch.setattr(panel, "online_persona", lambda: "")
@@ -297,7 +296,7 @@ def test_persona_save_rejects_empty_name(monkeypatch, logs):
 
 
 def test_persona_save_rejects_invalid_name(monkeypatch, logs):
-    data, written, _ = _save_env(monkeypatch)
+    _data, written, _ = _save_env(monkeypatch)
     out = panel.persona_save({"name": "中文", "system_prompt": "x"})
     assert out["ok"] is False
     assert out["msg"].startswith("角色存档名只能用")
@@ -508,8 +507,8 @@ def test_train_touch_changed_updates_and_writes(monkeypatch, logs):
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", it["saved_at"])
     assert isinstance(it["ts"], float)
     assert written == [data]
-    assert logs[-1] == ("已把训练档案同步回训练档案「A」"
-                        "（train_prompt, style_system）", "persona")
+    assert logs[-1] == (("已把训练档案同步回训练档案「A」"
+                        "（train_prompt, style_system）"), "persona")
 
 
 def test_train_sync_missing_item(monkeypatch, logs):
@@ -646,7 +645,7 @@ def test_persona_delete_force_deletes_and_writes(monkeypatch, logs):
 
 def test_persona_delete_missing(monkeypatch, logs):
     monkeypatch.setattr(panel, "persona_ensure", lambda: {"items": []})
-    monkeypatch.setattr(panel, "persona_list", lambda: [])
+    monkeypatch.setattr(panel, "persona_list", list)
     written = _rec_write(monkeypatch)
     assert panel.persona_delete("nope") == {
         "ok": False, "msg": "角色存档里没有「nope」"}
@@ -687,12 +686,12 @@ def test_operations_service_does_not_import_panel_or_panel_events():
 def test_operations_service_imports_without_panel():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        "sys.path.insert(0, {!r})\n"
         "import open_llm_vtuber.console.services.persona_operations_service as m\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert m.lib_name_clean('  A  B ') == 'A B'\n"
-    ) % str(ROOT / "src")
+    ).format(str(ROOT / "src"))
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

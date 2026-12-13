@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 训练前置纯逻辑（基座标签 / 权重体检 / 候选列表 / 档案段 / 参数行 / 可执行文件）特征测试。
 
 先对旧 panel 入口跑通，再迁移到 console 训练前置服务；同一批用例保持通过，
@@ -19,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 @pytest.fixture(autouse=True)
@@ -223,12 +222,12 @@ def test_online_persona_empty_for_prototype_model(monkeypatch):
 
 
 def test_online_persona_empty_without_model(monkeypatch):
-    monkeypatch.setattr(panel, "load_conf", lambda: {})
+    monkeypatch.setattr(panel, "load_conf", dict)
     assert panel.online_persona() == ""
 
 
 def test_online_persona_uses_panel_slug_parts_replacement(monkeypatch):
-    monkeypatch.setattr(panel, "load_conf", lambda: {})
+    monkeypatch.setattr(panel, "load_conf", dict)
     monkeypatch.setattr(panel, "slug_parts",
                         lambda m: ("base-tag", "persona-x", "lib-y"))
     assert panel.online_persona() == "persona-x"
@@ -299,18 +298,18 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from open_llm_vtuber.console.services import train_preflight_service  # noqa: E402
+from open_llm_vtuber.console.services import train_preflight_service
 
 
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.train_preflight_service as m\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert m.base_tag('Qwen2.5-7B-Instruct') == 'qwen2.5-7b'\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

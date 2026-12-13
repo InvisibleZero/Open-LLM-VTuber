@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 基础设施层（日志 / 埋点上下文 / 进程与端口 / 文件与 HTTP）特征测试。
 
 先对旧 panel.py 里的同名函数跑通并记录基线，再迁移到
@@ -40,9 +39,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-import panel_events  # noqa: E402
-
+import panel
+import panel_events
 
 # ---------------------------------------------------------------- log / log_block
 
@@ -136,7 +134,7 @@ def test_config_hash_md5_prefix_of_conf_text(monkeypatch):
     monkeypatch.setattr(panel, "CONF", "C:/fake/conf.yaml")
     monkeypatch.setattr(panel, "read_text", lambda path: "人设: 测试\n")
 
-    expect = hashlib.md5("人设: 测试\n".encode("utf-8")).hexdigest()[:12]
+    expect = hashlib.md5("人设: 测试\n".encode()).hexdigest()[:12]
     assert panel._config_hash() == expect
 
 
@@ -346,7 +344,7 @@ def test_no_proxy_open_builds_json_request(monkeypatch):
     class Opener:
         def open(self, req, timeout=None):
             captured["opened"] = {"req": req, "timeout": timeout}
-            return FakeResponse('{"ok": 1}'.encode("utf-8"))
+            return FakeResponse(b'{"ok": 1}')
 
     monkeypatch.setattr(panel.urllib.request, "Request", fake_request)
     monkeypatch.setattr(panel.urllib.request, "build_opener",
@@ -421,11 +419,7 @@ def test_port_open_result_is_connect_ex_zero(monkeypatch, code, expected):
 
 
 def test_port_pid_parses_listening_line(monkeypatch):
-    output = "\n".join([
-        "  Proto  Local Address          Foreign Address        State           PID",
-        "  TCP    127.0.0.1:12394        0.0.0.0:0              LISTENING       4321",
-        "  TCP    127.0.0.1:123940       0.0.0.0:0              LISTENING       9999",
-    ])
+    output = "  Proto  Local Address          Foreign Address        State           PID\n  TCP    127.0.0.1:12394        0.0.0.0:0              LISTENING       4321\n  TCP    127.0.0.1:123940       0.0.0.0:0              LISTENING       9999"
     calls = []
 
     class Result:
@@ -671,12 +665,12 @@ SERVICE_MODULES = [
 def test_service_imports_without_panel_or_panel_events(name):
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
-        "import open_llm_vtuber.console.services.%s as s\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
+        f"import open_llm_vtuber.console.services.{name} as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, "
         "'service 反向导入了 panel_events'\n"
-    ) % (str(SRC), name)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

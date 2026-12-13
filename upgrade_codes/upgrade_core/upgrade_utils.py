@@ -3,8 +3,10 @@ import platform
 import subprocess
 import sys
 import time
+from collections.abc import Callable
+from typing import Any
+
 from upgrade_codes.upgrade_core.constants import TEXTS, TEXTS_COMPARE
-from typing import Callable, Any
 
 
 class UpgradeUtility:
@@ -33,7 +35,7 @@ class UpgradeUtility:
                 f"Command failed with error code {e.returncode}\nError: {e.stderr}",
             )
         except Exception as e:
-            return False, f"Unexpected error: {str(e)}"
+            return False, f"Unexpected error: {e!s}"
 
     def check_git_installed(self):
         """Check if Git is installed"""

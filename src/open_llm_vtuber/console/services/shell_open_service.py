@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """面板的「打开页面 / 目录 / 定位文件」动作。
 
 从 panel.py 的 HTTP 适配段抽出，刻意不依赖 panel / panel_events：

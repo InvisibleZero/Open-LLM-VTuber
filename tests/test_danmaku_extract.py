@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """弹幕旁路抽词器单测。
 
 要钉住三件事：
@@ -11,13 +10,11 @@ import asyncio
 import os
 import sys
 
-import pytest
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from open_llm_vtuber.live.danmaku_extract import (   # noqa: E402
+from open_llm_vtuber.live.danmaku_extract import (
     DANMAKU_EXTRACT_DONE,
     DANMAKU_EXTRACT_FAILED,
     DANMAKU_EXTRACT_PENDING,

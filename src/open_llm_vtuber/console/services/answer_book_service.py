@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """答案本：老师名 / 路径 / 指纹 / 一条答案 / jsonl 读取 / 状态摘要。
 
 从 panel.py 的「答案本」段抽出，刻意不依赖 panel / panel_events：

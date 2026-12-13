@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 配置域（conf.yaml 读写 / 保存白名单）特征测试。
 
 先对旧 panel 跑通，再迁移到 console 配置服务；同一批用例保持通过，
@@ -17,9 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-import panel_events  # noqa: E402
-
+import panel
+import panel_events
 
 CONF_TEXT = """\
 # 顶部注释：这两行一个字都不能丢
@@ -219,18 +217,18 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from open_llm_vtuber.console.services import config_service  # noqa: E402
+from open_llm_vtuber.console.services import config_service
 
 
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.config_service as m\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert m.CONF_FIELDS and m.CONF_SCOPES\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

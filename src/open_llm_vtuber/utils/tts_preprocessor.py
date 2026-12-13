@@ -1,6 +1,8 @@
 import re
 import unicodedata
+
 from loguru import logger
+
 from ..translate.translate_interface import TranslateInterface
 
 
@@ -95,10 +97,7 @@ def remove_special_characters(text: str) -> str:
     def is_valid_char(char: str) -> bool:
         category = unicodedata.category(char)
         return (
-            category.startswith("L")
-            or category.startswith("N")
-            or category.startswith("P")
-            or char.isspace()
+            category.startswith(("L", "N", "P")) or char.isspace()
         )
 
     filtered_text = "".join(char for char in normalized_text if is_valid_char(char))

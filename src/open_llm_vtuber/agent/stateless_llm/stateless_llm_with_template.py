@@ -4,80 +4,27 @@ compatible endpoints for language generation where the language model is not
 trained using a ChatML format.
 """
 
-import requests
 import json
+from collections.abc import AsyncIterator
+from typing import Any
+
+import requests
 from jinja2 import Template
 from loguru import logger
-from typing import AsyncIterator, List, Dict, Any
 
 from .stateless_llm_interface import StatelessLLMInterface
 
-
 TEMPLATES = {
     "LLAMA3": {
-        "template": "".join(
-            [
-                "{{ bos_token }}",
-                "{% for message in messages %}",
-                "    {{ '<|start_header_id|>' + message['role'] + '<|end_header_id|>\n\n'+ message['content'] | trim + '<|eot_id|>' }}",
-                "{% endfor %}",
-                "{% if add_generation_prompt %}",
-                "    {{ '<|start_header_id|>assistant<|end_header_id|>\n\n' }}",
-                "{% endif %}",
-            ]
-        ),
+        "template": "{{ bos_token }}{% for message in messages %}    {{ '<|start_header_id|>' + message['role'] + '<|end_header_id|>\n\n'+ message['content'] | trim + '<|eot_id|>' }}{% endfor %}{% if add_generation_prompt %}    {{ '<|start_header_id|>assistant<|end_header_id|>\n\n' }}{% endif %}",
         "eot_token": "<|eot_id|>",
     },
     "CHATML": {
-        "template": "".join(
-            [
-                "{{ bos_token }}",
-                "{% for message in messages %}",
-                "    {{ '<|im_start|>' + message['role'] + '\n' + message['content'] | trim + '<|im_end|>\n' }}",
-                "{% endfor %}",
-                "{% if add_generation_prompt %}",
-                "    {{ '<|im_start|>assistant\n' }}",
-                "{% endif %}",
-            ]
-        ),
+        "template": "{{ bos_token }}{% for message in messages %}    {{ '<|im_start|>' + message['role'] + '\n' + message['content'] | trim + '<|im_end|>\n' }}{% endfor %}{% if add_generation_prompt %}    {{ '<|im_start|>assistant\n' }}{% endif %}",
         "eot_token": "<|im_end|>",
     },
     "ALPACA": {
-        "template": "".join(
-            [
-                """
-{{ (messages|selectattr('role', 'equalto', 'system')|list|last).content|trim if (messages|selectattr('role', 'equalto', 'system')|list) else '' }}
-
-{% for message in messages %}
-{% if message['role'] == 'user' %}
-### Instruction:
-{{ message['content']|trim -}}
-{% if not loop.last %}
-
-
-{% endif %}
-{% elif message['role'] == 'assistant' %}
-### Response:
-{{ message['content']|trim -}}
-{% if not loop.last %}
-
-
-{% endif %}
-{% elif message['role'] == 'user_context' %}
-### Input:
-{{ message['content']|trim -}}
-{% if not loop.last %}
-
-
-{% endif %}
-{% endif %}
-{% endfor %}
-{% if add_generation_prompt and messages[-1]['role'] != 'assistant' %}
-### Response:
-{% endif %}
-        """
-            ]
-        ),
+        "template": """\r\n{{ (messages|selectattr('role', 'equalto', 'system')|list|last).content|trim if (messages|selectattr('role', 'equalto', 'system')|list) else '' }}\r\n\r\n{% for message in messages %}\r\n{% if message['role'] == 'user' %}\r\n### Instruction:\r\n{{ message['content']|trim -}}\r\n{% if not loop.last %}\r\n\r\n\r\n{% endif %}\r\n{% elif message['role'] == 'assistant' %}\r\n### Response:\r\n{{ message['content']|trim -}}\r\n{% if not loop.last %}\r\n\r\n\r\n{% endif %}\r\n{% elif message['role'] == 'user_context' %}\r\n### Input:\r\n{{ message['content']|trim -}}\r\n{% if not loop.last %}\r\n\r\n\r\n{% endif %}\r\n{% endif %}\r\n{% endfor %}\r\n{% if add_generation_prompt and messages[-1]['role'] != 'assistant' %}\r\n### Response:\r\n{% endif %}\r\n        """,
         "eot_token": "###",
     },
 }
@@ -119,7 +66,7 @@ class AsyncLLMWithTemplate(StatelessLLMInterface):
         )
 
     async def chat_completion(
-        self, messages: List[Dict[str, Any]], system: str = None
+        self, messages: list[dict[str, Any]], system: str | None = None
     ) -> AsyncIterator[str]:
         """
         Generates a chat completion using the OpenAI API asynchronously.
@@ -141,7 +88,7 @@ class AsyncLLMWithTemplate(StatelessLLMInterface):
         stream = None
         try:
             # If system prompt is provided, add it to the messages
-            messages_with_system: List[Dict[str, Any]] = messages
+            messages_with_system: list[dict[str, Any]] = messages
             if system:
                 messages_with_system = [
                     {"role": "system", "content": system},
@@ -152,7 +99,7 @@ class AsyncLLMWithTemplate(StatelessLLMInterface):
                 bos_token=bos_token,
                 add_generation_prompt=True,
             )
-            data: Dict = {
+            data: dict = {
                 "stream": True,
                 "temperature": self.temperature,
                 "prompt": prompt,
@@ -190,6 +137,6 @@ class AsyncLLMWithTemplate(StatelessLLMInterface):
         return line
 
     def _process_line(self, line):
-        if not (("stop" in line) and (line["stop"])):
+        if not (line.get("stop")):
             token = line["content"]
             return token

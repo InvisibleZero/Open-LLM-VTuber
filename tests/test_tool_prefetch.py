@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """预取模块单测：两跳串联 + 失败必须安静退回。
 
 核心约定：**任何一步失败都返回 None**，让调用方当「没查过」处理。
@@ -15,16 +14,16 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from open_llm_vtuber.mcpp.tool_prefetch import (      # noqa: E402
+from open_llm_vtuber.mcpp.tool_guard import (
+    tool_guard_budget,
+)
+from open_llm_vtuber.mcpp.tool_prefetch import (
     tool_prefetch_block,
     tool_prefetch_first_title,
     tool_prefetch_format,
     tool_prefetch_is_disambiguation,
     tool_prefetch_miss_block,
     tool_prefetch_run,
-)
-from open_llm_vtuber.mcpp.tool_guard import (          # noqa: E402
-    tool_guard_budget,
 )
 
 

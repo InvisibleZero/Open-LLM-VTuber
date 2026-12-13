@@ -1,19 +1,15 @@
 import asyncio
-import json
 import datetime
-from loguru import logger
+import json
+from collections.abc import AsyncIterator
 from typing import (
-    Dict,
     Any,
-    List,
     Literal,
-    Union,
-    AsyncIterator,
 )
 
-from .types import ToolCallObject
+from loguru import logger
+
 from .mcp_client import MCPClient
-from .tool_manager import ToolManager
 from .tool_guard import (
     tool_guard_budget,
     tool_guard_cache_get,
@@ -25,6 +21,8 @@ from .tool_guard import (
     tool_guard_summarize,
     tool_guard_validate_args,
 )
+from .tool_manager import ToolManager
+from .types import ToolCallObject
 
 # 工具摘要长度上限：一条工具结果进上下文前压到这么多字，防止原始 JSON 灌满上下文
 _TOOL_SUMMARY_CHARS = 80
@@ -35,14 +33,14 @@ class ToolExecutor:
         self,
         mcp_client: MCPClient,
         tool_manager: ToolManager,
-        default_city: str = None,
+        default_city: str | None = None,
     ):
         self._mcp_client = mcp_client
         self._tool_manager = tool_manager
         # 主播所在地：模型没给城市时用它补，不让模型编（编出来的城市天气对不上）
         self._default_city = default_city
 
-    def parse_tool_call(self, call: Union[Dict[str, Any], ToolCallObject]) -> tuple:
+    def parse_tool_call(self, call: dict[str, Any] | ToolCallObject) -> tuple:
         """Parse tool call from different formats.
 
         Returns:
@@ -99,7 +97,7 @@ class ToolExecutor:
         tool_id: str,
         result_content: str,
         is_error: bool,
-    ) -> Dict[str, Any] | None:
+    ) -> dict[str, Any] | None:
         """Format tool result for LLM API."""
         if caller_mode == "Claude":
             # Claude expects content as a list of blocks or a simple string
@@ -140,8 +138,8 @@ class ToolExecutor:
         return None
 
     def process_tool_from_prompt_json(
-        self, data: List[Dict[str, Any]]
-    ) -> List[Dict[str, Any]]:
+        self, data: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
         """Process tool data from JSON in prompt mode."""
         parsed_tools = []
         for item in data:
@@ -172,9 +170,9 @@ class ToolExecutor:
 
     async def execute_tools(
         self,
-        tool_calls: Union[List[Dict[str, Any]], List[ToolCallObject]],
+        tool_calls: list[dict[str, Any]] | list[ToolCallObject],
         caller_mode: Literal["Claude", "OpenAI", "Prompt"],
-    ) -> AsyncIterator[Dict[str, Any]]:
+    ) -> AsyncIterator[dict[str, Any]]:
         """Execute tools and yield status updates."""
         tool_results_for_llm = []
 
@@ -428,7 +426,7 @@ class ToolExecutor:
 
     async def run_single_tool(
         self, tool_name: str, tool_id: str, tool_input: Any
-    ) -> tuple[bool, str, Dict[str, Any], List[Dict[str, Any]]]:
+    ) -> tuple[bool, str, dict[str, Any], list[dict[str, Any]]]:
         """Run a single tool using MCPClient.
 
         闸3/4 在这里落地：

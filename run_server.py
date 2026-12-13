@@ -1,18 +1,19 @@
-import os
-import sys
-import atexit
-import asyncio
 import argparse
+import asyncio
+import atexit
+import os
 import subprocess
+import sys
 import threading
 from pathlib import Path
+
 import tomli
 import uvicorn
 from loguru import logger
-from upgrade_codes.upgrade_manager import UpgradeManager
 
-from src.open_llm_vtuber.server import WebSocketServer
 from src.open_llm_vtuber.config_manager import Config, read_yaml, validate_config
+from src.open_llm_vtuber.server import WebSocketServer
+from upgrade_codes.upgrade_manager import UpgradeManager
 
 os.environ["HF_HOME"] = str(Path(__file__).parent / "models")
 os.environ["MODELSCOPE_CACHE"] = str(Path(__file__).parent / "models")
@@ -163,8 +164,9 @@ def run(console_log_level: str):
         try:
             # 走唯一出口那套取数函数：预热的必须是线上真正会走的那条路径，
             # 预热一套、线上跑另一套，等于没预热。
-            from prompt_stack.prompt_turn import prompt_rag_layers
             import time as _t
+
+            from prompt_stack.prompt_turn import prompt_rag_layers
             t0 = _t.perf_counter()
             prompt_rag_layers("bilibili:warmup", "预热", "on",
                               db_path=os.path.join(os.path.dirname(__file__),

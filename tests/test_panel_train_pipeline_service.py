@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 训练流水线（run_pipeline / unload_ollama_models / train_lora_go）特征测试。
 
 先对旧 panel 入口跑通并记录基线，再迁移到 console/services/train_pipeline_service.py；
@@ -27,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 OLLAMA_PORT = 11434
 INDEX_PORT = 9880
@@ -719,8 +718,8 @@ def test_train_reanswer_mode_appends_flag_and_logs(monkeypatch, tmp_path):
     pipe = state["pipeline"][0]
     assert pipe["steps"][0][0] == "清空重答「训练库」"
     assert "--reanswer" in pipe["steps"][0][1]
-    assert ("train", "重答模式：3 个问题全部交给 teacher（qwen2.5:14b）重写，"
-                     "按 2 秒/条约 1 分钟") in state["logs"]
+    assert ("train", ("重答模式：3 个问题全部交给 teacher（qwen2.5:14b）重写，"
+                     "按 2 秒/条约 1 分钟")) in state["logs"]
     pipe["on_success"]()
     assert state["meta"][0][1]["sources"] == {"训练库": 3}
 
@@ -767,7 +766,7 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from open_llm_vtuber.console.services import train_pipeline_service  # noqa: E402
+from open_llm_vtuber.console.services import train_pipeline_service
 
 
 def _service():
@@ -777,12 +776,12 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.train_pipeline_service as m\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert m.OLLAMA_BASE == 'http://127.0.0.1:11434'\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

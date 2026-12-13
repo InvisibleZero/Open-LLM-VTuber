@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """重建世界观索引。改了 world.md 就跑一次，别指望它自动同步。
 
 用法：
@@ -17,7 +16,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from rag.rag_world import rag_index_build  # noqa: E402
+from rag.rag_world import rag_index_build
 
 DEFAULT_DIR = os.path.normpath(os.path.join(ROOT, "..", "..", "..",
                                             "Workspaces", "World", "shenqinghan"))

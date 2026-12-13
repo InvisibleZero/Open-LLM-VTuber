@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """弹幕桥 live_bridge.py 的运行时：pid 心跳、状态汇总、启动与停止。
 
 从 panel.py 的 live_bridge 运行时域抽出，刻意不依赖 panel / panel_events：

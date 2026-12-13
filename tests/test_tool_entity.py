@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """抽词模块单测。
 
 重点验三件容易出错的事：
@@ -17,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from open_llm_vtuber.mcpp import tool_entity as te   # noqa: E402
+from open_llm_vtuber.mcpp import tool_entity as te
 
 
 def _write(tmp_path, data):

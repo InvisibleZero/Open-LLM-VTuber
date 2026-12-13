@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 主服务运行时（状态 / 启动 / 停止）特征测试。
 
 先对旧 panel.server_status / start_server / stop_server 跑通并记录基线，
@@ -27,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 # 固定的假进程启动时间，让 started / started_at / stale 可精确断言。
 EPOCH = 1_700_000_000.0
@@ -349,12 +348,12 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.server_runtime_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert s.MAIN_PORT == 12393\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

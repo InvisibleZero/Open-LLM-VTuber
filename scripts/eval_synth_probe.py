@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """合成层探针（坑 9）—— 三件只有真 TTS 才能测的事。
 
 对应 `评估覆盖矩阵.md` 的坑 9。切句层（坑 8）已经能由首段字数推首音，
@@ -42,7 +41,7 @@ try:
 except Exception:
     pass
 
-import panel  # noqa: E402  复用 no_proxy_bytes / wav_duration_bytes / INDEX_PORT
+import panel
 
 LONG_NOPUNCT = "她" + "说" * 118                       # 120 字，一个标点都没有
 LONG_PUNCT = "".join(["沈清寒今天心情不错，想和你们聊两句。"] * 10)[:200]   # 200 字带句读

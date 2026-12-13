@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel.main 启动编排特征测试（假服务器 / 假线程 / 假浏览器，不 bind 端口）。
 
 main 属于入口编排，保留在 panel；这里验证：
@@ -20,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 class FakeBrowser:

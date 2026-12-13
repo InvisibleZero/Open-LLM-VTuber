@@ -1,10 +1,10 @@
-from typing import Type
+
 from .asr_interface import ASRInterface
 
 
 class ASRFactory:
     @staticmethod
-    def get_asr_system(system_name: str, **kwargs) -> Type[ASRInterface]:
+    def get_asr_system(system_name: str, **kwargs) -> type[ASRInterface]:
         if system_name == "faster_whisper":
             from .faster_whisper_asr import VoiceRecognition as FasterWhisperASR
 

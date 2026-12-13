@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """主服务（run_server.py，12393）的运行时：状态汇总、启动与停止。
 
 从 panel.py 的主服务运行时域抽出，刻意不依赖 panel / panel_events：

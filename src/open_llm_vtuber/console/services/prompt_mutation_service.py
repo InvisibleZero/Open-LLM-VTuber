@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """企划切换 / 活动对象 / 小类 / 出包的写侧。
 
 从 panel.py 的「提示词分层（只读）」段之后抽出，刻意不依赖 panel / panel_events：

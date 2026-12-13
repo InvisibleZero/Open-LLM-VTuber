@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Modelfile 的路径选择、文本构建、写入、解析与采样参数转换。
 
 从 panel.py 的 Modelfile 域抽出，刻意不依赖 panel / panel_events：
@@ -35,9 +34,9 @@ import re
 NUM_PARAMS = ["temperature", "top_p", "min_p", "repeat_penalty", "repeat_last_n",
               "num_predict", "num_ctx"]
 
-MF_RE_SYSTEM = re.compile(r'SYSTEM\s+"""(.*?)"""', re.S)
-MF_RE_TEMPLATE = re.compile(r'TEMPLATE\s+"""(.*?)"""', re.S)
-MF_RE_FROM = re.compile(r"^\s*FROM\s+(.+)$", re.M)
+MF_RE_SYSTEM = re.compile(r'SYSTEM\s+"""(.*?)"""', re.DOTALL)
+MF_RE_TEMPLATE = re.compile(r'TEMPLATE\s+"""(.*?)"""', re.DOTALL)
+MF_RE_FROM = re.compile(r"^\s*FROM\s+(.+)$", re.MULTILINE)
 MF_RE_PARAM = re.compile(r"^\s*PARAMETER\s+(\S+)\s+(.+?)\s*$")
 
 DEFAULT_STOPS = ['"<|im_end|>"', '"<|im_start|>"']

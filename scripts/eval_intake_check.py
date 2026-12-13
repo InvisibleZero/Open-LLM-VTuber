@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """接入层体检（坑 1）—— 把「这条弹幕还能不能拿去说话」变成一条命令、一个退出码。
 
 判据本体在 `evaluators/intake.py`（纯函数），本文件只做三件事：
@@ -31,7 +30,7 @@ try:
 except Exception:
     pass
 
-from evaluators.intake import check_intake, intake_stats  # noqa: E402
+from evaluators.intake import check_intake, intake_stats
 
 CASES = os.path.join(ROOT, "tests", "intake_cases.jsonl")
 

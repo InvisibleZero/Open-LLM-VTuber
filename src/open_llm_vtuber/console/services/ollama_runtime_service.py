@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Ollama 运行态：模型列表、版本、进程名、状态、启停、卸载与预热。
 
 从 panel.py 的 Ollama 管理段抽出，刻意不依赖 panel / panel_events：

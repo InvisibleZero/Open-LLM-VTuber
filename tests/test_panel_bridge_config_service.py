@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 弹幕桥配置解析与写回（本批）特征测试。
 
 先对旧 panel.live_bridge_sens_words / live_bridge_parse / live_bridge_write
@@ -22,8 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 BRIDGE_TEXT = """\
 BRIDGE_PY_MARKER = 1
@@ -317,12 +315,12 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.bridge_config_service as b\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert b.sens_words('\\n    \"x\",\\n') == ['x']\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

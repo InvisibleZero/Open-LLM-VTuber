@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """长任务状态：TASK 容器的忙闲判定与对外状态摘要。
 
 从 panel.py 的「长任务」段抽出，刻意不依赖 panel / panel_events：

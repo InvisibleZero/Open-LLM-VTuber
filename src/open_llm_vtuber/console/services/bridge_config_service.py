@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """弹幕桥 live_bridge.py 顶部常量的解析与写回。
 
 从 panel.py 的 live_bridge 配置域抽出，刻意不依赖 panel / panel_events：
@@ -40,7 +39,7 @@ BRIDGE_FIELDS = {
 }
 
 BRIDGE_RE = re.compile(r"^(\s*)([A-Z][A-Z0-9_]*)\s*=\s*(.+?)\s*(#.*)?$")
-BRIDGE_SENS_RE = re.compile(r"^DEFAULT_SENSITIVE\s*=\s*\[(.*?)^\]", re.S | re.M)
+BRIDGE_SENS_RE = re.compile(r"^DEFAULT_SENSITIVE\s*=\s*\[(.*?)^\]", re.DOTALL | re.MULTILINE)
 SENS_WORD_RE = re.compile(r'"([^"]*)"')
 
 
@@ -127,10 +126,10 @@ def write_config(values=None, sensitive=None, *, bridge_py, read_text, write,
             if hi is not None and num > hi:
                 raise ValueError(f"{spec['label']} 不能大于 {hi}")
             if spec["type"] is int:
-                val = int(round(num))
+                val = round(num)
             else:
                 val = f"{num:g}" if num != int(num) else f"{num:.1f}"
-            pat = re.compile(rf"^(\s*{name}\s*=\s*)(.+?)(\s*#.*)?$", re.M)
+            pat = re.compile(rf"^(\s*{name}\s*=\s*)(.+?)(\s*#.*)?$", re.MULTILINE)
 
             def repl(m):
                 return f"{m.group(1)}{val}{m.group(3) or ''}"

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """RAG + 记忆模块并发压测（跑测用，产物落 logs/probe/）。
 
 回答的是一个具体问题：**直播间 20 个人同时说话，检索会不会挂、会慢多少。**
@@ -54,7 +53,7 @@ def _pct(values, p):
     if not values:
         return None
     vs = sorted(values)
-    k = min(len(vs) - 1, max(0, int(round((p / 100.0) * (len(vs) - 1)))))
+    k = min(len(vs) - 1, max(0, round((p / 100.0) * (len(vs) - 1))))
     return round(vs[k], 1)
 
 
@@ -94,21 +93,22 @@ def phase_cold(workers, db):
     # 先 import rag 包（它会设离线开关），再 import sentence_transformers 做计数包装。
     # 反过来的话 huggingface_hub 会先被导入、把 OFFLINE 定成 False，于是每个
     # 加载都去连一次网络（实测被代理挡成 502，每次多等 33 秒）。
-    import rag.rag_encode  # noqa: F401
     import sentence_transformers
+
+    import rag.rag_encode  # noqa: F401
 
     loads, rerank_loads = [], []
     lock = threading.Lock()
     original = sentence_transformers.SentenceTransformer
     original_ce = sentence_transformers.CrossEncoder
 
-    class _Counting(original):  # noqa: N801
+    class _Counting(original):
         def __init__(self, *a, **kw):
             with lock:
                 loads.append(round(time.time(), 3))
             super().__init__(*a, **kw)
 
-    class _CountingCE(original_ce):  # noqa: N801
+    class _CountingCE(original_ce):
         def __init__(self, *a, **kw):
             with lock:
                 rerank_loads.append(round(time.time(), 3))

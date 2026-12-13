@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """训练素材三源的只读查询：问题清单、答案本、覆盖率、汇总卡与编辑器分页。
 
 从 panel.py 的「训练素材源（三源同构）」段抽出，刻意不依赖 panel / panel_events：
@@ -30,7 +29,7 @@ import os
 
 def source_row_id(idx, question):
     """按行号 + 问句算编号。只在老数据没有 id 时兜底。"""
-    return hashlib.md5(f"{idx}|{question}".encode("utf-8")).hexdigest()[:12]
+    return hashlib.md5(f"{idx}|{question}".encode()).hexdigest()[:12]
 
 
 def source_want(row, *, want_default, want_max):

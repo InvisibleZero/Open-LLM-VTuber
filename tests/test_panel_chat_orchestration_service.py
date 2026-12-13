@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 对话编排域（llm_warmup / chat_say / tts_text / parse_emo_vector）特征测试。
 
 先对旧 panel.llm_warmup / chat_say / tts_text / parse_emo_vector 跑通并记录
@@ -36,8 +35,7 @@ SRC = ROOT / "src"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- 假配置与取值
 
@@ -623,7 +621,7 @@ def test_chat_say_bundle_overrides_tts_conf(monkeypatch, say_env):
                         lambda uid, text: _rag_result())
     monkeypatch.setattr(panel, "_memory_note_local", lambda uid, text: None)
 
-    import prompt_stack.prompt_bundle as prompt_bundle
+    from prompt_stack import prompt_bundle
 
     monkeypatch.setattr(prompt_bundle, "prompt_bundle_load",
                         lambda bid: {"bundle_id": bid})
@@ -722,12 +720,12 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.chat_orchestration_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert s.parse_emo_vector('1,2') == [1.0, 2.0]\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -754,9 +752,9 @@ def test_service_llm_warmup_standalone():
 
 def test_service_tts_text_and_emo_standalone():
     svc = _service()
-    assert svc.tts_text("你好（笑）", BASE_CONF, load_conf=lambda: {},
+    assert svc.tts_text("你好（笑）", BASE_CONF, load_conf=dict,
                         get_path=_get_path, conf_fields=FIELDS) == "你好"
-    assert svc.tts_text("（笑）", BASE_CONF, load_conf=lambda: {},
+    assert svc.tts_text("（笑）", BASE_CONF, load_conf=dict,
                         get_path=_get_path, conf_fields=FIELDS) == ""
     assert svc.parse_emo_vector("1，2,x") == [1.0, 2.0, 0.0]
 
@@ -772,7 +770,7 @@ def test_service_chat_say_standalone():
         {"prompt": "hi", "tts": False},
         load_conf=lambda: dict(BASE_CONF), get_path=_get_path,
         conf_fields=FIELDS,
-        chat_log_read=lambda: [], chat_log_write=written.append,
+        chat_log_read=list, chat_log_write=written.append,
         chat_log_max=50, ctx_turns=6,
         sender_parse=lambda raw, bench=False: {"ref": "self:operator",
                                                 "name": "控制台测试",
@@ -810,7 +808,7 @@ def test_service_chat_say_tts_degrade_standalone():
         {"prompt": "hi", "tts": True},
         load_conf=lambda: dict(BASE_CONF), get_path=_get_path,
         conf_fields=FIELDS,
-        chat_log_read=lambda: [], chat_log_write=lambda items: None,
+        chat_log_read=list, chat_log_write=lambda items: None,
         chat_log_max=50, ctx_turns=6,
         sender_parse=lambda raw, bench=False: {"ref": "self:operator",
                                                 "name": "控制台测试",
@@ -818,7 +816,7 @@ def test_service_chat_say_tts_degrade_standalone():
         rag_for_turn=lambda uid, text: _rag_result(),
         memory_note=lambda uid, text: None,
         chat_test=lambda *a, **k: _chat_result(),
-        chat_combo=lambda: {},
+        chat_combo=dict,
         index_synth=lambda body: (_ for _ in ()).throw(RuntimeError("合成坏了")),
         tts_text=lambda text, conf: "清理后",
         parse_emo_vector=lambda v: [],

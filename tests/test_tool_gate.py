@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """意图闸的测试：三种 reason 各自可达、正反问能接住、白名单能拦、可归因。
 
 另外跑一遍固定测试集 `tests/tool_cases.jsonl`——那是线上选错率的分母，
@@ -16,10 +15,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from open_llm_vtuber.mcpp.tool_gate import (DEFAULT_ENABLED,  # noqa: E402
-                                           tool_gate_decide,
-                                           tool_gate_domains,
-                                           tool_gate_request_signals)
+from open_llm_vtuber.mcpp.tool_gate import (
+    DEFAULT_ENABLED,
+    tool_gate_decide,
+    tool_gate_domains,
+    tool_gate_request_signals,
+)
 
 CASES = os.path.join(ROOT, "tests", "tool_cases.jsonl")
 

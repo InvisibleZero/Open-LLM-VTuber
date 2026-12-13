@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 训练素材源（写侧九个函数）特征测试。
 
 第一阶段先对旧 panel 的同名入口跑通并记录基线；随后把这些函数迁到
@@ -41,16 +40,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- 工具
 
 def _write_jsonl(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
 
 
 def _read_jsonl(path):
@@ -66,7 +63,7 @@ def _read_jsonl(path):
 
 
 def _row_id(idx, q):
-    return hashlib.md5(f"{idx}|{q}".encode("utf-8")).hexdigest()[:12]
+    return hashlib.md5(f"{idx}|{q}".encode()).hexdigest()[:12]
 
 
 # ---------------------------------------------------------------- 假素材
@@ -195,8 +192,8 @@ def test_answer_save_adds_head_row_and_fields(env, lib_dir, qfile):
     assert rows[0]["_head"] == 1 and rows[0]["teacher"] == "manual"
     assert rows[0]["adopted_from"] == "manual"
     body = rows[1]
-    ph = hashlib.md5("人设".encode("utf-8")).hexdigest()[:12]
-    sh = hashlib.md5("风格".encode("utf-8")).hexdigest()[:12]
+    ph = hashlib.md5("人设".encode()).hexdigest()[:12]
+    sh = hashlib.md5("风格".encode()).hexdigest()[:12]
     assert body["id"] == "q1" and body["q"] == "问题一" and body["a"] == "答案一"
     assert body["ph"] == ph and body["sh"] == sh
     assert body["edited"] == 1 and body["teacher"] == "manual"
@@ -410,7 +407,7 @@ def test_source_import_live_human_only_and_idempotent(env):
     assert out["ok"] is True and "新收 1 条" in out["msg"]
     qp = env.live / panel.SOURCE_QFILE
     rows = _read_jsonl(qp)
-    pid = hashlib.md5("conf1|a.json|0".encode("utf-8")).hexdigest()[:12]
+    pid = hashlib.md5(b"conf1|a.json|0").hexdigest()[:12]
     assert rows == [{"id": pid, "q": "真人一句话", "src": "conf1",
                      "at": "2026-01-01T10:00", "extra": "a.json",
                      "want": panel.SOURCE_WANT_DEFAULT}]
@@ -548,7 +545,7 @@ def test_mutation_service_runs_with_injected_fakes(tmp_path):
         chat_hist_dir=str(base), live_dir=str(tmp_path / "live"),
         qfile="questions.jsonl", isdir=os.path.isdir, listdir=os.listdir,
         makedirs=os.makedirs, isfile=os.path.isfile, read_jsonl=lambda p: [],
-        write_jsonl=fake_write_jsonl, summary=lambda: [], want_default=3,
+        write_jsonl=fake_write_jsonl, summary=list, want_default=3,
         tag="train", log=lambda *a: None,
         open_file=open, loads=json.loads)
     assert out2["ok"] is True and "新收 0 条" in out2["msg"]

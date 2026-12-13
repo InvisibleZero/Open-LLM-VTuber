@@ -1,9 +1,9 @@
-import os
-import sys
 import ctypes
 import locale
+import os
 import platform
 import subprocess
+import sys
 
 
 def get_system_language():

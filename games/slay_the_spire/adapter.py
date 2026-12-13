@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """杀戮尖塔2 的适配器：**所有换游戏就废的逻辑都在这一个文件里**。
 
 通用层（`scripts/game_agent.py`）只剩骨架：截图、切窗口、调模型、主循环、写日志。
@@ -31,7 +30,10 @@ from loguru import logger
 from game_kb import kb_load
 from games.slay_the_spire import kb as sts_kb
 from prompt_stack.program_prompt import (
-    ProgramKind, LAYER_GAME, program_prompt_build, register_layer,
+    LAYER_GAME,
+    ProgramKind,
+    program_prompt_build,
+    register_layer,
 )
 
 _NO_PLAY_KW = ("无法打出", "不能被打出")
@@ -550,6 +552,7 @@ def _ensure_state(prof):
     这个文件、也不认识「character / ascension」这些 key，所以放这边。
     """
     import run_state as rsm
+
     import game_kb as gk
     rs = prof.get("run_state") or {}
     st = rsm.run_state_load()
@@ -620,7 +623,7 @@ def _normalize_action(text, prof):
         if f"{kind}_{n}" in actions:
             return f"{kind}_{n}" + (f">{t}" if t and t in targets else ""), \
                    "从多个候选里取第一个"
-    if re.search(r"end_turn", s, re.I) or "结束回合" in s or "结束这一回合" in s:
+    if re.search(r"end_turn", s, re.IGNORECASE) or "结束回合" in s or "结束这一回合" in s:
         return "end_turn", "识别到结束回合"
     m = re.search(r"第\s*([1-9]|10)\s*张", s)
     if m and f"play_card_{m.group(1)}" in actions:
@@ -773,7 +776,7 @@ def _break_stall(host, prof, scene, state, act, ms, raw):
             host.log.warning(f"卡死自愈：{act!r} 连着 3 次状态没变 → 改按 {alt}")
             return alt, ms, raw
     elif scene == SCENE_MAP:
-        host.log.warning(f"卡死自愈：地图连续 3 次没动 → 直接确认")
+        host.log.warning("卡死自愈：地图连续 3 次没动 → 直接确认")
         return "map_enter", ms, raw
     else:
         opts = state.get("options") or []
@@ -1272,7 +1275,7 @@ def action_keys(prof, action):
     if m:
         n = max(1, int(m.group(1)))
         cur = int(m.group(2) or 0)
-        cur = cur if cur >= 1 else 1          # 没读到高亮 → 当成从第 1 项开始
+        cur = max(cur, 1)          # 没读到高亮 → 当成从第 1 项开始
         delta = n - cur
         nav = ([prof["actions"]["down"]["key"]] * delta if delta > 0
                else [prof["actions"]["up"]["key"]] * (-delta))

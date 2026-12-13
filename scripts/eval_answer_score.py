@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """回答质量打分器（批次面）—— 数据源 + 聚合 + 报表 + CLI。
 
 **判据本身不在这里了**，搬到 `evaluators/`（纯函数库，运行期也能 import）。
@@ -41,12 +40,18 @@ except Exception:
 # 原来这里还 re-export 了 is_denial / judge_point / mood_words / score_abuse /
 # offense_score / PAREN_ACTION / SPACE_BREAK / PUSH_BACK / EVAL_CASES / ABUSE_LEXICON，
 # 零引用，属于「多导一个就是把内部结构变成契约」）。
-from evaluators import (banned_words, aggregate, judge_version,     # noqa: E402
-                        load_gold, score_answer, score_gold,
-                        to_evaluations)
-from evaluators import evaluators_read_jsonl as read_jsonl          # noqa: E402
-from evaluators.rules import LEN_MAX, LEN_MIN_SOFT                  # noqa: E402
-from evaluators.similarity import answer_overlap, similarity_stats  # noqa: E402
+from evaluators import (
+    aggregate,
+    banned_words,
+    judge_version,
+    load_gold,
+    score_answer,
+    score_gold,
+    to_evaluations,
+)
+from evaluators import evaluators_read_jsonl as read_jsonl
+from evaluators.rules import LEN_MAX, LEN_MIN_SOFT
+from evaluators.similarity import answer_overlap, similarity_stats
 
 QUESTION_SET = r"E://_AI//Workspaces//Datasets//seeds//question-v1//questions.jsonl"
 ANSWER_DIR = r"E://_AI//Workspaces//Datasets//seeds//question-v1//answers"
@@ -172,9 +177,9 @@ def _live_once(questions, banned, marker, gold_items=None, model=None, bundle=No
     （闸有没有拦、判据有没有生效）跟模型说什么无关，用假模型就能验，
     真起一个 14B 只是为了验「闸和判据」是浪费 30 秒。
     """
-    from prompt_bundle_regression import _chat, _model_ok          # noqa: E402
-    from prompt_stack.prompt_turn import (                          # noqa: E402
-        prompt_turn_answer_gate, prompt_turn_build)
+    from prompt_bundle_regression import _chat, _model_ok
+
+    from prompt_stack.prompt_turn import prompt_turn_answer_gate, prompt_turn_build
 
     send = chat_fn or _chat
     if chat_fn is None and not _model_ok():

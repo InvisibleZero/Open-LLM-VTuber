@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 三个 JSON 辅助函数（_read_json / _read_json_loose / _write_json）特征测试。
 
 这组测试是「迁移前后跑同一遍」的兼容契约：
@@ -26,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 @pytest.fixture

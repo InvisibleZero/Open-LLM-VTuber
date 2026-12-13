@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """表现层 smoke：只读分层视图 + 企划热切换 + 界面挂上了没有。
 
 不启动控制台、不连模型：直接调用 panel.py 里那两个处理函数（也就是 HTTP 背后那段），
@@ -23,12 +22,11 @@ try:
 except Exception:
     pass
 
-from prompt_stack import live_program_current, live_program_set   # noqa: E402
+from prompt_stack import live_program_current
 
 
 def main():
-    from panel import (prompt_layers_view, prompt_program_switch,       # noqa: WPS433
-                       prompt_program_view)
+    from panel import prompt_layers_view, prompt_program_switch, prompt_program_view  # noqa: WPS433
 
     fails = []
 
@@ -70,9 +68,13 @@ def main():
     # **出到临时目录**：smoke 每跑一次就往 prompt_bundles/ 塞一个未验包的话，
     # 真环境的包列表会被垃圾淹没。
     import tempfile
-    from panel import (prompt_bundle_activate_view, prompt_bundle_build_view,   # noqa: WPS433
-                       prompt_bundle_view)
+
     import prompt_stack.prompt_bundle as pb_mod
+    from panel import (  # noqa: WPS433
+        prompt_bundle_activate_view,
+        prompt_bundle_build_view,
+        prompt_bundle_view,
+    )
     tmp_root = os.path.join(ROOT, "tests", ".tmp")
     os.makedirs(tmp_root, exist_ok=True)
     tmp_bundles = tempfile.mkdtemp(prefix="smoke_bundles_", dir=tmp_root)

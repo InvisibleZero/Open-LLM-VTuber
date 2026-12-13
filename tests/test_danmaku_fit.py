@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """弹幕与企划匹配判据的单测。
 
 核心原则：**只判强信号**。判错成 mismatch 的代价是「主播不理人」，
@@ -11,7 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(
     os.path.abspath(__file__))), "src"))
 
-from open_llm_vtuber.live.danmaku_fit import (      # noqa: E402
+from open_llm_vtuber.live.danmaku_fit import (
     danmaku_fit_classify,
     danmaku_fit_should_drop,
 )

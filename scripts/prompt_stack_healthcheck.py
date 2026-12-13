@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """提示词栈的静态体检：依赖图、跨层引用、死代码、命名违规。
 
 给（full check）第 2、3、5 项出证据，不靠人肉 grep。
@@ -180,9 +179,7 @@ def dead_code_check():
                    for text in corpus.values())
         if hits <= len(places):        # 只有定义处自己那次
             rels = [os.path.relpath(x, ROOT) for x in places]
-            legacy = any(r.split(os.sep)[0] in legacy_files
-                         or r.startswith("rag" + os.sep)
-                         or r.startswith("src" + os.sep) for r in rels)
+            legacy = any(r.split(os.sep)[0] in legacy_files or r.startswith(("rag" + os.sep, "src" + os.sep)) for r in rels)
             dead.append({"name": name, "defined_in": rels, "refs": hits,
                          "scope": "legacy" if legacy else "本轮"})
     mine = [x for x in dead if x["scope"] == "本轮"]

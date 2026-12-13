@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel RAG 接线 / 记忆管理域（_rag_for_turn / rag_kb_status / rag_rebuild /
 rag_retry / _memory_note_local / mem_list / mem_forget / rag_warmup）特征测试。
 
@@ -37,8 +36,7 @@ SRC = ROOT / "src"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- 共用假件
 
@@ -606,7 +604,7 @@ def test_rag_warmup_logs_degraded_reason(rag_env, monkeypatch):
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.rag_console_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
@@ -620,7 +618,7 @@ def test_service_imports_without_panel_or_panel_events():
         "assert callable(s.mem_list)\n"
         "assert callable(s.mem_forget)\n"
         "assert callable(s.rag_warmup)\n"
-    ) % str(SRC)
+    )
     subprocess.run(
         [sys.executable, "-c", code],
         cwd=str(ROOT),

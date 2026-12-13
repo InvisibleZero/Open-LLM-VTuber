@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """从观众一句话里抽出「要查什么」。
 
 跟 `tool_gate` 的分工（两者不重叠，别合并）：
@@ -21,7 +20,7 @@
 import json
 import os
 import re
-from typing import Any, Dict, FrozenSet, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -32,25 +31,25 @@ _WORDS_PATH = os.path.join(_PROJECT_ROOT, "tool_entity_words.json")
 
 # 内置最小兜底：文件丢了也拦得住最常见的误抽。
 # **绝不能返回空集**——空集等于「所有词都能当搜索词」，会把「电影」拿去查百科。
-_BUILTIN_CATEGORY: FrozenSet[str] = frozenset({
+_BUILTIN_CATEGORY: frozenset[str] = frozenset({
     "电影", "番", "新番", "游戏", "动漫", "动画", "角色", "声优", "票房",
     "评分", "梗", "作品", "一部", "一个", "什么", "哪个",
     "今天", "昨天", "最近", "现在",
 })
-_BUILTIN_FUNCTION: FrozenSet[str] = frozenset({
+_BUILTIN_FUNCTION: frozenset[str] = frozenset({
     "的", "了", "是", "在", "和", "与", "吗", "呢", "啊", "呀", "吧",
     "我", "你", "他", "她", "它", "这", "那", "这个", "那个",
 })
-_BUILTIN_QUESTION: FrozenSet[str] = frozenset({
+_BUILTIN_QUESTION: frozenset[str] = frozenset({
     "是什么", "是谁", "叫什么", "叫啥", "怎么样", "怎么", "多少",
     "什么时候", "要多久", "多久", "高不高", "什么", "谁", "如何", "为什么",
 })
-_BUILTIN_PREFIX: FrozenSet[str] = frozenset({
+_BUILTIN_PREFIX: frozenset[str] = frozenset({
     "最近", "现在", "今天", "昨天", "推荐", "给我", "帮我", "请问",
 })
 
 # 抽样温度无关、纯函数：同一句话永远抽出同一个结果，便于单测与复现
-_CACHE: Dict[str, Any] = {"path": None, "mtime": None, "words": None}
+_CACHE: dict[str, Any] = {"path": None, "mtime": None, "words": None}
 
 _PUNCT_RE = re.compile(r"[\s，。！？、,.!?~～…·\"'`（）()【】\[\]《》<>]+")
 _CN_NUM = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5,
@@ -59,7 +58,7 @@ _CN_NUM = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5,
 TOOL_ENTITY_DEFAULT_TIMEZONE = "Asia/Shanghai"
 
 
-def _read_words_file(path: str) -> Dict[str, Any]:
+def _read_words_file(path: str) -> dict[str, Any]:
     if not os.path.isfile(path):
         return {}
     try:
@@ -71,14 +70,14 @@ def _read_words_file(path: str) -> Dict[str, Any]:
         return {}
 
 
-def _merge(builtin: FrozenSet[str], raw: Any) -> FrozenSet[str]:
+def _merge(builtin: frozenset[str], raw: Any) -> frozenset[str]:
     if not isinstance(raw, list):
         return builtin
     extra = {str(w).strip() for w in raw if str(w).strip()}
     return frozenset(builtin | extra)
 
 
-def tool_entity_words(path: Optional[str] = None) -> Dict[str, FrozenSet[str]]:
+def tool_entity_words(path: str | None = None) -> dict[str, frozenset[str]]:
     """读词表。**内置兜底 + 文件增量**，不是整份替换。
 
     增量而不是替换的理由：社区停用词表有几千条虚词，但类别词它一条都没有；
@@ -107,7 +106,7 @@ def tool_entity_words(path: Optional[str] = None) -> Dict[str, FrozenSet[str]]:
     return words
 
 
-def tool_entity_is_usable(word: str, words: Optional[Dict[str, FrozenSet[str]]] = None) -> bool:
+def tool_entity_is_usable(word: str, words: dict[str, frozenset[str]] | None = None) -> bool:
     """这个字符串配不配当搜索词。类别词、虚词、疑问词、太短的都不配。"""
     w = (word or "").strip()
     if len(w) < 2:
@@ -119,7 +118,7 @@ def tool_entity_is_usable(word: str, words: Optional[Dict[str, FrozenSet[str]]] 
 
 # ------------------------------------------------------------------ 时间域
 
-def _num(token: str) -> Optional[int]:
+def _num(token: str) -> int | None:
     token = (token or "").strip()
     if not token:
         return None
@@ -132,7 +131,7 @@ def _num(token: str) -> Optional[int]:
     return None
 
 
-def _extract_time(text: str) -> Optional[Dict[str, Any]]:
+def _extract_time(text: str) -> dict[str, Any] | None:
     # 时差要两个时区，观众没说清目标时区 → 不猜，交回去反问
     if "时差" in text:
         return None
@@ -156,7 +155,7 @@ def _extract_time(text: str) -> Optional[Dict[str, Any]]:
 
 # ------------------------------------------------------------------ 百科域
 
-def _extract_wiki(text: str, words: Dict[str, FrozenSet[str]]) -> Optional[Dict[str, Any]]:
+def _extract_wiki(text: str, words: dict[str, frozenset[str]]) -> dict[str, Any] | None:
     s = _PUNCT_RE.sub("", text or "")
     if not s:
         return None
@@ -173,8 +172,7 @@ def _extract_wiki(text: str, words: Dict[str, FrozenSet[str]]) -> Optional[Dict[
 
     # 2) 无疑问词（「推荐一部电影」这种祈使句）剥掉前缀后看还剩什么
     for p in sorted(words["prefix"], key=len, reverse=True):
-        if head.startswith(p):
-            head = head[len(p):]
+        head = head.removeprefix(p)
 
     # 3) 指代词开头 = 无指代（「这部番」「这个游戏」）→ 反问，不查
     for d in ("这个", "这部", "这本", "这首", "这场", "这句",
@@ -191,8 +189,7 @@ def _extract_wiki(text: str, words: Dict[str, FrozenSet[str]]) -> Optional[Dict[
 
     # 4) 剥尾部类别词与助词（「原神的声优」→「原神」）
     for c in sorted(words["category"], key=len, reverse=True):
-        if head.endswith(c):
-            head = head[: -len(c)]
+        head = head.removesuffix(c)
 
     # 5) 循环剥尾部虚词（「时间是」→「时间」），剥到不能再剥为止。
     #    只剥尾部，不动开头——开头往往是专名的第一个字。
@@ -219,7 +216,7 @@ def _extract_wiki(text: str, words: Dict[str, FrozenSet[str]]) -> Optional[Dict[
 
 # ------------------------------------------------------------------ 对外入口
 
-def tool_entity_extract(text: str, domain: str) -> Optional[Dict[str, Any]]:
+def tool_entity_extract(text: str, domain: str) -> dict[str, Any] | None:
     """按领域抽参数。抽不出返回 None（= 不该查，交回去反问或让模型兜底）。
 
     返回结构：

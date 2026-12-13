@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """直播档案的快照与查询层：模型指纹 / 体积、人设、音色、模型、提示词包。
 
 从 panel.py 的直播档案段抽出，刻意不依赖 panel / panel_events：
@@ -37,8 +36,7 @@ def model_layer_digests(name, *, manifest_dirs, layer_kinds, log):
     tag = tag or "latest"
     # 官方库的模型在 API 里不带命名空间，但清单落在 .../<库>/library/ 底下；
     # 已经带了 library/ 前缀的（别人推过来的）别再拼一层，否则路径变成 library/library/。
-    if repo.startswith("library/"):
-        repo = repo[len("library/"):]
+    repo = repo.removeprefix("library/")
     for base in manifest_dirs:
         p = os.path.join(base, *repo.split("/"), tag)
         if not os.path.isfile(p):

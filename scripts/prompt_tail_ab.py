@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """双挂 A/B：把硬约束同时放在 system 头尾，到底有没有用。
 
 这是台账里唯一还挂着「假设」二字的决定。做法很简单：
@@ -13,7 +12,6 @@
 结果落 logs/probe/prompt_tail_ab_<时间>.json。
 """
 
-import copy
 import json
 import os
 import sys
@@ -28,9 +26,8 @@ try:
 except Exception:
     pass
 
-from prompt_stack.prompt_compose import prompt_short_hash           # noqa: E402
-from prompt_stack.prompt_layers import prompt_layer_spec            # noqa: E402
-from prompt_stack.prompt_turn import (                              # noqa: E402
+from prompt_stack.prompt_compose import prompt_short_hash
+from prompt_stack.prompt_turn import (
     prompt_conf_read,
     prompt_turn_build,
 )

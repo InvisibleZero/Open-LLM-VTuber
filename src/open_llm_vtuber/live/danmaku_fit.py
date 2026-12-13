@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """弹幕与当前企划搭不搭：给「清掉莫名其妙弹幕」提供判据。
 
 场景（用户原话）：杂谈企划里有人发「这个游戏恐怖吗」——这句话在当前企划下没有指代对象，
@@ -21,7 +20,6 @@
     `danmaku_fit_should_drop(text, subject_kind)`  布尔简化版（给桥用）
 """
 
-from typing import Optional
 
 # 指代词：必须出现，否则这句话可能根本不是在指什么
 _REF_WORDS = ("这个", "这部", "这本", "这首", "这场", "这句",
@@ -55,7 +53,7 @@ def _hit_kinds(text: str) -> set:
     return out
 
 
-def danmaku_fit_classify(text: str, subject_kind: Optional[str]) -> str:
+def danmaku_fit_classify(text: str, subject_kind: str | None) -> str:
     """这句话跟当前企划搭不搭。返回 match / mismatch / unknown。
 
     - `unknown`：判不了（没指代词、没说类型、或当前没有企划）——**不要清**
@@ -82,6 +80,6 @@ def danmaku_fit_classify(text: str, subject_kind: Optional[str]) -> str:
     return "unknown"
 
 
-def danmaku_fit_should_drop(text: str, subject_kind: Optional[str]) -> bool:
+def danmaku_fit_should_drop(text: str, subject_kind: str | None) -> bool:
     """给桥用的布尔版。只有明确 mismatch 才建议丢弃。"""
     return danmaku_fit_classify(text, subject_kind) == "mismatch"

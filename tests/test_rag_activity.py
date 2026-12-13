@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """活动记录单测：写入、累加、当前对象归档、语义召回、空表兜底。
 
 **不加载真模型**：所有用例都传一个假 encoder（按关键词打 one-hot），
@@ -9,11 +8,10 @@ import os
 import sys
 
 import numpy as np
-import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from rag import rag_activity as act   # noqa: E402
+from rag import rag_activity as act
 
 _WORDS = ["恐怖", "明日方舟", "怪物猎人", "塞尔达"]
 

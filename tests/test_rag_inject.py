@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """R8 注入层的边界测试：预算、隔离、空召回三分。全用 mock encoder，不加载模型。"""
 
 import os
@@ -12,7 +11,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from rag.rag_inject import rag_context_build, rag_estimate_tokens
-from rag.rag_memory import rag_memory_seed
 from rag.rag_world import MODEL_DIM, MODEL_NAME
 
 

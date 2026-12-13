@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel HTTP 适配层（无参包装 / 音频二进制 / 打开目录 / 音色池 / 模型重启）特征测试。
 
 先在旧 panel.py 上跑通并记录基线，再把这些函数的业务实现迁到
@@ -27,8 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- 假对象
 
@@ -269,28 +267,26 @@ def test_restart_ollama_stop_then_start(monkeypatch):
 
 # ---------------------------------------------------------------- 服务层独立测试
 
-import subprocess  # noqa: E402
+import subprocess
 
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from open_llm_vtuber.console.services import (  # noqa: E402
-    runtime_action_service as actions,
-    shell_open_service as shell,
-)
+from open_llm_vtuber.console.services import runtime_action_service as actions
+from open_llm_vtuber.console.services import shell_open_service as shell
 
 
 def test_services_import_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "from open_llm_vtuber.console.services import shell_open_service as s\n"
         "from open_llm_vtuber.console.services import runtime_action_service as r\n"
         "assert 'panel' not in sys.modules, '服务反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, '服务反向导入了 panel_events'\n"
         "assert callable(s.reveal_voice) and callable(r.restart_ollama)\n"
-    ) % str(SRC)
+    )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True,
                          text=True, encoding="utf-8", errors="replace")
     assert out.returncode == 0, out.stderr
@@ -307,7 +303,7 @@ def test_service_open_corpus_dir_and_source_open():
     browser = FakeBrowser()
     fake_os = FakeOS()
     assert shell.open_corpus_dir(
-        status=lambda: {}, fallback_dir="D:/corpus",
+        status=dict, fallback_dir="D:/corpus",
         os_module=fake_os, browser=browser) == {
             "ok": True, "msg": "已打开 D:/corpus"}
     assert shell.open_source_dir(

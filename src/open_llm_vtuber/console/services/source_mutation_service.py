@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """训练素材源的写侧：问题 / 答案 / 答案本的增删改、语料合并、直播台账导入。
 
 从 panel.py 的「训练素材源（三源同构）」段抽出，刻意不依赖 panel / panel_events：
@@ -78,7 +77,7 @@ def source_item_save(body, *, editable, qfile_path, read_jsonl, write_jsonl,
     else:
         pid = row_id(len(rows), qtext)
         while any((r.get("id") or "") == pid for r in rows):
-            pid = hashlib.md5(f"{pid}|{now_text}".encode("utf-8")).hexdigest()[:12]
+            pid = hashlib.md5(f"{pid}|{now_text}".encode()).hexdigest()[:12]
         # 在哪个 tab 里加，就归哪个角色：回归测试库里新增的题 role=regression（只存不训）
         role = "regression" if kind == "regression" else "train"
         rows.append({"id": pid, "q": qtext, "src": "manual", "at": now_text,
@@ -129,7 +128,7 @@ def source_answer_save(body, *, editable, qfile_path, read_jsonl, write_jsonl,
                                 (body.get("style_system") or "").strip())
     row = answer_entry(pid, qtext, atext, ph, sh)
     row["aid"] = aid or hashlib.md5(
-        f"{pid}|{now_text}|{atext[:20]}".encode("utf-8")).hexdigest()[:12]
+        f"{pid}|{now_text}|{atext[:20]}".encode()).hexdigest()[:12]
     row["edited"] = 1          # 手写的，重答也不许覆盖
     row["teacher"] = "manual"  # 谁写的记谁，别记到答案本名下
 
@@ -344,7 +343,7 @@ def source_import_live(*, chat_hist_dir, live_dir, qfile, isdir, listdir,
                 if len(text) < 2:
                     continue
                 pid = hashlib.md5(
-                    f"{conf_name}|{fn}|{i}".encode("utf-8")).hexdigest()[:12]
+                    f"{conf_name}|{fn}|{i}".encode()).hexdigest()[:12]
                 if pid in have:
                     continue
                 have.add(pid)

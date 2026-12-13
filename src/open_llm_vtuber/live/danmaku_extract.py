@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """弹幕队列的旁路提取器：入队就挂 pending，后台串行逐条抽词，消费方直接拿结果。
 
 为什么放在桥这一层、而不是等主 AI 收到消息再抽：
@@ -28,7 +27,8 @@
 import asyncio
 import time
 from collections import deque
-from typing import Any, Callable, Deque, Dict, Optional
+from collections.abc import Callable
+from typing import Any
 
 from loguru import logger
 
@@ -37,7 +37,7 @@ DANMAKU_EXTRACT_DONE = "done"
 DANMAKU_EXTRACT_FAILED = "failed"
 
 
-def _default_extract(text: str) -> Optional[str]:
+def _default_extract(text: str) -> str | None:
     """默认抽词：闸门放行的走规则优先，其余交给模型。
 
     **规则只对规范问句强，对真实弹幕很弱。** 实测（400 条真实 VTuber 弹幕）：
@@ -91,8 +91,8 @@ class DanmakuExtractWorker:
 
     def __init__(
         self,
-        extract: Optional[Callable[[str], Optional[str]]] = None,
-        lookup: Optional[Callable[[str, str], Optional[str]]] = None,
+        extract: Callable[[str], str | None] | None = None,
+        lookup: Callable[[str, str], str | None] | None = None,
         max_backlog: int = 30,
         idle_sleep: float = 0.05,
         extract_timeout: float = 6.0,
@@ -107,7 +107,7 @@ class DanmakuExtractWorker:
         # （线程还在后台跑，但它自己的 HTTP 超时会收尾）。
         self._extract_timeout = extract_timeout
         self._lookup_timeout = lookup_timeout
-        self._items: Deque[Dict[str, Any]] = deque()
+        self._items: deque[dict[str, Any]] = deque()
         self._wake = asyncio.Event()
         self._max_backlog = max_backlog
         self._idle_sleep = idle_sleep
@@ -120,7 +120,7 @@ class DanmakuExtractWorker:
 
     # ---------------- 对外 ----------------
 
-    def submit(self, payload: Dict[str, Any]) -> str:
+    def submit(self, payload: dict[str, Any]) -> str:
         """入队等抽。返回脏标记初值（便于调用方立刻判断）。"""
         payload["entity"] = None
         payload["extract"] = DANMAKU_EXTRACT_PENDING
@@ -165,7 +165,7 @@ class DanmakuExtractWorker:
                 continue
 
             t0 = time.time()
-            ent: Optional[str] = None
+            ent: str | None = None
             try:
                 # 放线程里跑：0.5B 是同步 HTTP，别把桥的 ws 循环挡住。
                 # 再加一层硬超时：等不到就放弃，队列不能因为一条卡死。

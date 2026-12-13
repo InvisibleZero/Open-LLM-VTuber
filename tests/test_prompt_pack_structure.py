@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """拼装结构断言的契约测试 —— 证明它**真能拦住事故**，不只是能跑。
 
     python tests/test_prompt_pack_structure.py
@@ -28,8 +27,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from evaluators.prompt_pack import (check_pack, pack_fingerprint,   # noqa: E402
-                                    summarize)
+from evaluators.prompt_pack import check_pack, pack_fingerprint, summarize
 
 # 最小层表：只留判据用得到的字段，避免测试跟着 layers.yaml 改而红
 SPEC = {

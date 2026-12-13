@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 模型元数据读写（panel.model_meta_read / model_meta_write）特征测试。
 
 这份文件是一组「迁移前后跑同一遍」的兼容契约：
@@ -27,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 def _point_meta_at(monkeypatch, path):

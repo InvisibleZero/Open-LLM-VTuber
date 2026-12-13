@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel.Handler 的 HTTP transport 特征测试（假 socket / 假路由表，不开端口）。
 
 Handler 是传输层：路由表、动态分发、404/500、trace_id、body 解析与 socket
@@ -26,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 class FakeSpan:
@@ -320,4 +319,4 @@ def test_send_encodes_text_and_sets_json_headers():
     assert headers["content-type"] == "application/json; charset=utf-8"
     assert headers["content-length"] == "6"
     assert headers["cache-control"] == "no-store"
-    assert body == "完成".encode("utf-8")
+    assert body == "完成".encode()

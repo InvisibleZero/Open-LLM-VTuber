@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """AI 执行游戏的管理门面（框架）。
 
 ## 定位
@@ -145,10 +144,11 @@ def grab_window(hwnd=None, width=SHOT_WIDTH):
 
 def _print_window(hwnd):
     """PrintWindow(hwnd, dc, 2) 抓窗口内容。失败或全黑退回 BitBlt。"""
+    from ctypes import windll
+
     import numpy as np
     import win32gui
     import win32ui
-    from ctypes import windll
     from PIL import Image
 
     l, t, r, b = win32gui.GetWindowRect(hwnd)
@@ -232,8 +232,8 @@ def _json_from(text):
     """从模型输出里抠 JSON。模型爱包 ```json 或前后带话。"""
     if not text:
         return None
-    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S) \
-        or re.search(r"\{.*\}", text, re.S)
+    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL) \
+        or re.search(r"\{.*\}", text, re.DOTALL)
     if not m:
         return None
     try:

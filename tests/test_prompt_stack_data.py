@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """数据层测试：层表能读能验。
 
 （企划库测试已独立到 `tests/test_live_program.py`——企划是唯一不进包、可拆卸的
@@ -9,7 +8,6 @@
 """
 
 import contextlib
-import json
 import os
 import sys
 import tempfile
@@ -25,7 +23,7 @@ import yaml
 # 模块要按路径取，不能用 `from prompt_stack import x` ——
 # 包里的同名函数会把子模块盖掉（`prompt_layer_spec` 既是模块名也是函数名）。
 spec_mod = importlib.import_module("prompt_stack.prompt_layers")
-from prompt_stack.prompt_layers import (          # noqa: E402
+from prompt_stack.prompt_layers import (
     PromptLayerSpecError,
     prompt_layer_budget_total,
     prompt_layer_by_id,

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """新期末卷裁决：按题型逐格看，两套卷子同时过线才允许打开闸门。
 
 这是**纪律，不是可选项**，脚本不提供任何覆盖开关：
@@ -26,8 +25,12 @@ from collections import defaultdict
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from rag.rag_gate import (RAG_GATE_GAP_MIN, RAG_GATE_RERANK_MIN,
-                          rag_gate_extract_signals, rag_gate_decide_signals)
+from rag.rag_gate import (
+    RAG_GATE_GAP_MIN,
+    RAG_GATE_RERANK_MIN,
+    rag_gate_decide_signals,
+    rag_gate_extract_signals,
+)
 from rag.rag_world import rag_world_search
 
 EVAL_DIR = os.path.normpath(os.path.join(

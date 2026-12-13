@@ -1,35 +1,33 @@
-from typing import (
-    AsyncIterator,
-    List,
-    Dict,
-    Any,
-    Callable,
-    Literal,
-    Union,
-    Optional,
-)
 import os
 import re
+from collections.abc import AsyncIterator, Callable
+from typing import (
+    Any,
+    Literal,
+)
+
 from loguru import logger
-from .agent_interface import AgentInterface
+
+from prompts import prompt_loader
+
+from ...chat_history_manager import get_history
+from ...config_manager import TTSPreprocessorConfig
+from ...mcpp.json_detector import StreamJSONDetector
+from ...mcpp.tool_executor import ToolExecutor
+from ...mcpp.tool_manager import ToolManager
+from ...mcpp.types import ToolCallObject
+from ..input_types import BatchInput, TextSource
 from ..output_types import Actions, AudioOutput, DisplayText, SentenceOutput
-from ..stateless_llm.stateless_llm_interface import StatelessLLMInterface
 from ..stateless_llm.claude_llm import AsyncLLM as ClaudeAsyncLLM
 from ..stateless_llm.openai_compatible_llm import AsyncLLM as OpenAICompatibleAsyncLLM
-from ...chat_history_manager import get_history
+from ..stateless_llm.stateless_llm_interface import StatelessLLMInterface
 from ..transformers import (
-    sentence_divider,
     actions_extractor,
-    tts_filter,
     display_processor,
+    sentence_divider,
+    tts_filter,
 )
-from ...config_manager import TTSPreprocessorConfig
-from ..input_types import BatchInput, TextSource
-from prompts import prompt_loader
-from ...mcpp.tool_manager import ToolManager
-from ...mcpp.json_detector import StreamJSONDetector
-from ...mcpp.types import ToolCallObject
-from ...mcpp.tool_executor import ToolExecutor
+from .agent_interface import AgentInterface
 
 # 数据边界标记的形状（`[[YZQCK]]` / `[[/YZQCK]]`）。模型会照抄它，见 `_strip_markers`。
 _MARKER_TAG = re.compile(r"\[\[\s*/?\s*[A-Za-z0-9_]{1,16}\s*\]\]")
@@ -70,9 +68,9 @@ class BasicMemoryAgent(AgentInterface):
         segment_method: str = "pysbd",
         use_mcpp: bool = False,
         interrupt_method: Literal["system", "user"] = "user",
-        tool_prompts: Dict[str, str] = None,
-        tool_manager: Optional[ToolManager] = None,
-        tool_executor: Optional[ToolExecutor] = None,
+        tool_prompts: dict[str, str] | None = None,
+        tool_manager: ToolManager | None = None,
+        tool_executor: ToolExecutor | None = None,
         mcp_prompt_string: str = "",
         use_tool_gate: bool = False,
         use_tool_prefetch: bool = False,
@@ -242,7 +240,7 @@ class BasicMemoryAgent(AgentInterface):
 
     def _add_message(
         self,
-        message: Union[str, List[Dict[str, Any]]],
+        message: str | list[dict[str, Any]],
         role: str,
         display_text: DisplayText | None = None,
         skip_memory: bool = False,
@@ -354,7 +352,7 @@ class BasicMemoryAgent(AgentInterface):
 
         return "\n".join(message_parts).strip()
 
-    def _to_messages(self, input_data: BatchInput) -> List[Dict[str, Any]]:
+    def _to_messages(self, input_data: BatchInput) -> list[dict[str, Any]]:
         """Prepare messages for LLM API call."""
         messages = self._memory.copy()
         user_content = []
@@ -404,9 +402,9 @@ class BasicMemoryAgent(AgentInterface):
 
     async def _claude_tool_interaction_loop(
         self,
-        initial_messages: List[Dict[str, Any]],
-        tools: List[Dict[str, Any]],
-    ) -> AsyncIterator[Union[str, Dict[str, Any]]]:
+        initial_messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> AsyncIterator[str | dict[str, Any]]:
         """Handle Claude interaction loop with tool support."""
         messages = initial_messages.copy()
         current_turn_text = ""
@@ -517,13 +515,13 @@ class BasicMemoryAgent(AgentInterface):
 
     async def _openai_tool_interaction_loop(
         self,
-        initial_messages: List[Dict[str, Any]],
-        tools: List[Dict[str, Any]],
-    ) -> AsyncIterator[Union[str, Dict[str, Any]]]:
+        initial_messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]],
+    ) -> AsyncIterator[str | dict[str, Any]]:
         """Handle OpenAI interaction with tool support."""
         messages = initial_messages.copy()
         current_turn_text = ""
-        pending_tool_calls: Union[List[ToolCallObject], List[Dict[str, Any]]] = []
+        pending_tool_calls: list[ToolCallObject] | list[dict[str, Any]] = []
         current_system_prompt = self._system
 
         while True:
@@ -695,7 +693,7 @@ class BasicMemoryAgent(AgentInterface):
 
     def _chat_function_factory(
         self,
-    ) -> Callable[[BatchInput], AsyncIterator[Union[SentenceOutput, Dict[str, Any]]]]:
+    ) -> Callable[[BatchInput], AsyncIterator[SentenceOutput | dict[str, Any]]]:
         """Create the chat pipeline function."""
 
         @tts_filter(self._tts_preprocessor_config)
@@ -708,7 +706,7 @@ class BasicMemoryAgent(AgentInterface):
         )
         async def chat_with_memory(
             input_data: BatchInput,
-        ) -> AsyncIterator[Union[str, Dict[str, Any]]]:
+        ) -> AsyncIterator[str | dict[str, Any]]:
             """Process chat with memory and tools."""
             self.reset_interrupt()
             self.prompt_mode_flag = False
@@ -900,9 +898,10 @@ class BasicMemoryAgent(AgentInterface):
             if not tool_entity_is_usable(entity):
                 logger.debug(f"活动记录跳过：{entity!r} 是类别词/虚词，不记")
                 return
+            import asyncio
+
             from live_program import live_program_current
             from rag.rag_activity import rag_activity_write
-            import asyncio
 
             cur = live_program_current()
             subject = (cur.get("subject") or "").strip()
@@ -999,6 +998,7 @@ class BasicMemoryAgent(AgentInterface):
                 #    放线程里跑：抽词是同步 HTTP，直接把事件循环卡住的话，
                 #    主模型那一轮也停了——0.5B 和主模型本来就该并行。
                 import asyncio
+
                 from ...mcpp.tool_small_llm import tool_small_llm_extract
                 ent = await asyncio.to_thread(tool_small_llm_extract, utterance)
                 if ent:
@@ -1057,7 +1057,7 @@ class BasicMemoryAgent(AgentInterface):
     async def chat(
         self,
         input_data: BatchInput,
-    ) -> AsyncIterator[Union[SentenceOutput, Dict[str, Any]]]:
+    ) -> AsyncIterator[SentenceOutput | dict[str, Any]]:
         """Run chat pipeline.
 
         输出闸装在这里：流式链路上一句一判，泄漏（复述标记/约束原句）就整句换成
@@ -1067,8 +1067,11 @@ class BasicMemoryAgent(AgentInterface):
         `t0 → sentence1` 就是「文字部分到底占多少」，其余两跳到
         `utils/turn_timing.py` 里看注释。
         """
-        from ...utils.turn_timing import (turn_timing_begin, turn_timing_end,
-                                          turn_timing_mark)
+        from ...utils.turn_timing import (
+            turn_timing_begin,
+            turn_timing_end,
+            turn_timing_mark,
+        )
 
         turn_timing_begin()
         first_sentence_seen = False
@@ -1100,7 +1103,7 @@ class BasicMemoryAgent(AgentInterface):
         from prompt_stack.prompt_compose import prompt_marker_wrap
         last["content"] = prompt_marker_wrap(last.get("content") or "", marker)
 
-    def _pick_filler_output(self, input_data) -> Optional[AudioOutput]:
+    def _pick_filler_output(self, input_data) -> AudioOutput | None:
         """这一轮要不要先垫一句现成语音（盖住预取等网络的时间）。
 
         只在「主服务要自己查、会等网络」时垫：
@@ -1199,7 +1202,7 @@ class BasicMemoryAgent(AgentInterface):
         self._interrupt_handled = False
 
     def start_group_conversation(
-        self, human_name: str, ai_participants: List[str]
+        self, human_name: str, ai_participants: list[str]
     ) -> None:
         """Start a group conversation."""
         if not self._tool_prompts:

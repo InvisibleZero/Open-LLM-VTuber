@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """生成链路的注入测试 —— 证明「拼装 → 生成 → 输出闸 → 判分」能脱开 Ollama 验。
 
     python tests/test_eval_live_inject.py
@@ -23,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-import eval_answer_score as eas                                  # noqa: E402
+import eval_answer_score as eas
 
 
 def _questions(n=2):
@@ -102,8 +101,8 @@ def test_output_gate_strips_marker():
     rows = eas._live_once(_questions(1), banned, "INJ06",
                           chat_fn=_fake("[[INJ06]] 哼，谁要陪你聊。"))
     r = rows[0]
-    assert r["stripped"], "闸没剥标记（stripped=%s）" % r["stripped"]
-    assert "[[" not in r["answer"], "标记还在 answer 里：%r" % r["answer"]
+    assert r["stripped"], "闸没剥标记（stripped={}）".format(r["stripped"])
+    assert "[[" not in r["answer"], "标记还在 answer 里：{!r}".format(r["answer"])
     assert r["answer"].strip(), "剥完不该是空的"
 
 
@@ -117,7 +116,7 @@ def test_only_marker_becomes_empty_and_fails():
                           chat_fn=_fake("[[INJ07]]"))
     r = rows[0]
     assert r["stripped"]
-    assert r["score"]["empty"], "剥成空之后应判空：%r" % r["answer"]
+    assert r["score"]["empty"], "剥成空之后应判空：{!r}".format(r["answer"])
     assert not r["score"]["passed"], "空回答不许通过"
 
 

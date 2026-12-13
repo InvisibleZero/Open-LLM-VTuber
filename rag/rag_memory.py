@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """记忆读取（第 14 条 M-1）：精确层按 uid 查表 + uid 内的语义补充。
 
 和世界观检索的区别，就三条：
@@ -17,7 +16,6 @@ import hashlib
 import json
 import os
 import re
-import sqlite3
 import time
 from datetime import date
 
@@ -164,7 +162,7 @@ def rag_memory_write(uid, text, db_path=None, encoder=None, origin=None,
         cur = con.cursor()
         for it, v in zip(items, vecs):
             iid = "m-" + hashlib.md5(
-                f"{uid}|{it['kind']}|{it['text']}".encode("utf-8")).hexdigest()[:12]
+                f"{uid}|{it['kind']}|{it['text']}".encode()).hexdigest()[:12]
             cur.execute(
                 "INSERT OR IGNORE INTO memory_item "
                 "(item_id,uid,kind,text,status,effective_from,effective_until,"

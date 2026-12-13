@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 线上 Pack 与播出控制（本批）特征测试。
 
 先把旧 panel.pack_view / pack_build_view / pack_go_on_air / pack_delete /
@@ -37,11 +36,10 @@ SRC = ROOT / "src"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-import prompt_stack.prompt_bundle as pb  # noqa: E402
-import prompt_stack.prompt_compose as pc  # noqa: E402
-import prompt_stack.prompt_turn as pt  # noqa: E402
-
+import panel
+import prompt_stack.prompt_bundle as pb
+import prompt_stack.prompt_compose as pc
+import prompt_stack.prompt_turn as pt
 
 # ---------------------------------------------------------------- 假件工具
 
@@ -149,13 +147,13 @@ def test_pack_view_without_active_or_live_temperature(monkeypatch):
     monkeypatch.setattr(pb, "prompt_bundle_state", lambda: {"active": ""})
     monkeypatch.setattr(pb, "prompt_bundle_list",
                         lambda: [{"bundle_id": "b", "params": {"temperature": 0.9}}])
-    monkeypatch.setattr(pb, "prompt_bundle_drift", lambda: [])
-    monkeypatch.setattr(pt, "prompt_conf_read", lambda: {})
+    monkeypatch.setattr(pb, "prompt_bundle_drift", list)
+    monkeypatch.setattr(pt, "prompt_conf_read", dict)
     monkeypatch.setattr(panel, "persona_lib", lambda: {"items": []})
-    monkeypatch.setattr(panel, "live_profile_models", lambda: [])
+    monkeypatch.setattr(panel, "live_profile_models", list)
     monkeypatch.setattr(panel, "is_proto", lambda _: False)
     monkeypatch.setattr(panel, "model_vram_info", _boom)
-    monkeypatch.setattr(panel, "list_voices", lambda: [])
+    monkeypatch.setattr(panel, "list_voices", list)
     out = panel.pack_view()
     assert out["on_air"] == ""
     assert out["active"] is None
@@ -207,7 +205,7 @@ def test_pack_build_success_contract(build_env):
         "vram": build_env["vram"],
         "next": "python scripts/prompt_bundle_regression.py --bundle pb_1",
     }
-    (_, _, kwargs) = [c for c in build_env["calls"] if c[0] == "build"][0]
+    (_, _, kwargs) = next(c for c in build_env["calls"] if c[0] == "build")
     assert kwargs == {
         "note": "测试出包",
         "persona_text": "你是 P1。",
@@ -299,7 +297,7 @@ def test_pack_build_rejects_bad_params(build_env, params, fragment):
 def test_pack_build_defaults_num_predict(build_env):
     build_env["persona"]["params"] = {"temperature": 0.0}
     panel.pack_build_view(build_env["body"])
-    (_, _, kwargs) = [c for c in build_env["calls"] if c[0] == "build"][0]
+    (_, _, kwargs) = next(c for c in build_env["calls"] if c[0] == "build")
     assert kwargs["num_predict"] == pt.NUM_PREDICT
     assert kwargs["temperature"] == 0.0
 
@@ -673,13 +671,13 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.pack_broadcast_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert 'prompt_stack' not in sys.modules, 'service 顶层导入了 prompt_stack'\n"
         "assert s.MAIN_PORT == 12393\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -689,7 +687,7 @@ def test_service_pack_view_contract():
     items = [{"bundle_id": "b", "params": {"temperature": 0.75}}]
     out = svc.pack_view(
         active_fn=lambda: None,
-        drift_fn=lambda: [],
+        drift_fn=list,
         list_fn=lambda: items,
         state_fn=lambda: {"active": ""},
         conf_read_fn=lambda: {"temperature": 0.3},
@@ -697,7 +695,7 @@ def test_service_pack_view_contract():
         model_vram_info_fn=lambda n: {"name": n},
         live_profile_models_fn=lambda: ["lora_ok", "proto"],
         is_proto_fn=lambda n: n == "proto",
-        list_voices_fn=lambda: [],
+        list_voices_fn=list,
         index_blend="BLEND",
         vram_total_gb=24.5,
         tts_reserve_gb=13.0,

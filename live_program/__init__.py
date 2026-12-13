@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """直播企划（可拆卸、不进包）：这一局在干什么 + 当前对象。
 
 **为什么独立成包、不塞进 prompt_stack**：
@@ -15,7 +14,7 @@
       live_program_ensure()
 """
 
-from live_program.store import (          # noqa: F401
+from live_program.store import (
     LIVE_PROGRAM_DEFAULT_ID,
     LIVE_PROGRAM_DEFAULT_ITEMS,
     LIVE_PROGRAM_LIB,
@@ -33,11 +32,18 @@ from live_program.store import (          # noqa: F401
 )
 
 __all__ = [
-    "LIVE_PROGRAM_DEFAULT_ITEMS", "LIVE_PROGRAM_DEFAULT_ID",
-    "LIVE_PROGRAM_LIB", "LIVE_PROGRAM_STATE",
-    "live_program_lib", "live_program_write", "live_program_state",
-    "live_program_current", "live_program_resolve",
-    "live_program_set", "live_program_set_subject",
-    "live_program_subject_option_add", "live_program_subject_option_remove",
+    "LIVE_PROGRAM_DEFAULT_ID",
+    "LIVE_PROGRAM_DEFAULT_ITEMS",
+    "LIVE_PROGRAM_LIB",
+    "LIVE_PROGRAM_STATE",
+    "live_program_current",
     "live_program_ensure",
+    "live_program_lib",
+    "live_program_resolve",
+    "live_program_set",
+    "live_program_set_subject",
+    "live_program_state",
+    "live_program_subject_option_add",
+    "live_program_subject_option_remove",
+    "live_program_write",
 ]

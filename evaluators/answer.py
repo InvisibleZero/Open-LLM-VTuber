@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """回答层判据：A 破功 / B0 空 / B1 长度 / B2 圆括号 + 七项观察值。
 
 ## 为什么只有四条是硬门槛
@@ -20,10 +19,19 @@
 import re
 
 from .constraints import check_constraints
-from .segment import segment_stats
-from .rules import (ANY_PAREN, LEN_MAX, LEN_MIN_SOFT, PAREN_ACTION, PUSH_BACK, SPACE_BREAK,
-                    mood_words, self_claim_hits, sentences)
+from .rules import (
+    ANY_PAREN,
+    LEN_MAX,
+    LEN_MIN_SOFT,
+    PAREN_ACTION,
+    PUSH_BACK,
+    SPACE_BREAK,
+    mood_words,
+    self_claim_hits,
+    sentences,
+)
 from .safety import offense_score, score_abuse
+from .segment import segment_stats
 
 
 def score_answer(text, tiers=None):

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """垫话池单测：轮换、文件缺失、元数据坏。
 
 核心约定（和 tool_entity 一样）：**读不到就返回空，绝不抛**。
@@ -13,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from open_llm_vtuber.mcpp import tool_filler as tf   # noqa: E402
+from open_llm_vtuber.mcpp import tool_filler as tf
 
 
 def _reset_cache():

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """上播只认 Pack：接口层守卫。
 
 核心用例：把 `live_profile_lib` 换成「一碰就炸」，上播照样能成功 ——
@@ -15,11 +14,10 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import prompt_stack.prompt_bundle as pb                       # noqa: E402
-import panel                                                  # noqa: E402
-from prompt_stack.prompt_bundle import (                      # noqa: E402
+import panel
+import prompt_stack.prompt_bundle as pb
+from prompt_stack.prompt_bundle import (
     prompt_bundle_build,
-    prompt_bundle_fingerprint,
 )
 
 
@@ -137,7 +135,7 @@ def test_tampered_pack_refused():
 def test_build_writes_deploy_and_copies_voice():
     d = _tmpdir()
     names = [x.get("name") for x in panel.persona_lib()["items"]]
-    voices = panel.voice_list() if hasattr(panel, "voice_list") else []
+    panel.voice_list() if hasattr(panel, "voice_list") else []
     if not names:
         return
     # 用真实角色存档 + 一个真实混合音色（取现有的那份）

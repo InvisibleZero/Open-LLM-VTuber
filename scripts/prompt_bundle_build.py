@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """出包：把当前原件冻成一个 bundle。
 
 出包本身**不做回归**——出来的包是「未验包」，要跑
@@ -20,7 +19,7 @@ try:
 except Exception:
     pass
 
-from prompt_stack.prompt_bundle import (                     # noqa: E402
+from prompt_stack.prompt_bundle import (
     prompt_bundle_build,
     prompt_bundle_drift,
     prompt_bundle_list,
@@ -53,7 +52,7 @@ def main():
     print(f"  指纹 {bundle['fingerprint']}　层 {len(bundle['layers']['layers'])}"
           f"　预算 {bundle['budget_total']}")
     print(f"  参数 {bundle['params']}")
-    print(f"  状态：未验包（回归未跑，不能上线）")
+    print("  状态：未验包（回归未跑，不能上线）")
     print(f"\n下一步：python scripts/eval_gate.py --bundle {bundle['bundle_id']} --skip inject")
 
     if args.verify:

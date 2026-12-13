@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 桌宠客户端（exe 探测 / 进程 / CDP / 状态 / 启动）特征测试。
 
 先对旧 panel.desk_exe / desk_proc_running / desk_cdp / desk_status / desk_start
@@ -31,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 FIXED_EXE = r"E:\_AI\z_Tools\open-llm-vtuber\open-llm-vtuber-electron.exe"
 
@@ -672,13 +671,13 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.desk_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, "
         "'service 反向导入了 panel_events'\n"
         "assert s.MAIN_PORT == 12393 and s.DESK_CDP == 9222\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

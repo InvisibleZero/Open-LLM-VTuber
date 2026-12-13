@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """萌娘百科 server 的单测：缓存行为可离线验，真实检索部分网络不可用就 skip。
 
 为什么网络用例允许 skip 而不是硬失败：萌娘百科在 Cloudflare 后面，且这台机器
@@ -15,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-import moegirl_server as ms  # noqa: E402
+import moegirl_server as ms
 
 
 @pytest.fixture

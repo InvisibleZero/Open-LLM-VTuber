@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """0.5B 小模型两个任务的单测（不联网，_chat 全 mock）。
 
 重点验三件：
@@ -16,8 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from open_llm_vtuber.mcpp import tool_small_llm as ml   # noqa: E402
-
+from open_llm_vtuber.mcpp import tool_small_llm as ml
 
 SRC_ATTACK = (
     "《进击的巨人》（日语：進撃の巨人；英语：Attack on Titan）是由谏山创创作的"

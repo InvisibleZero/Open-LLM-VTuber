@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 直播档案「快照 / 存储查询」层（本批）特征测试。
 
 先把旧 panel 这组入口的行为钉住并跑基线，再迁到
@@ -34,9 +33,9 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-import prompt_stack.prompt_bundle as pb  # noqa: E402
-import prompt_stack.prompt_compose as pc  # noqa: E402
+import panel
+import prompt_stack.prompt_bundle as pb
+import prompt_stack.prompt_compose as pc
 
 MODEL_MEDIA = "application/vnd.ollama.image."
 
@@ -320,7 +319,7 @@ def test_live_profile_model_snapshot_not_in_ollama(monkeypatch):
 
 
 def test_live_profile_model_snapshot_without_weight(monkeypatch):
-    monkeypatch.setattr(panel, "ollama_models", lambda: [])
+    monkeypatch.setattr(panel, "ollama_models", list)
     monkeypatch.setattr(panel, "model_layer_digests", lambda name: {"params": "sha256:p"})
     with pytest.raises(ValueError, match="读不到「m:1」的模型清单，记不了权重指纹"):
         panel.live_profile_model_snapshot("m:1")

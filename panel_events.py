@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """控制台埋点写入器 —— 只负责「把一条事件写到磁盘」，不认识任何业务。
 
 单独成文件的三条理由：
@@ -260,8 +259,7 @@ def panel_events_write(event):
             _stats["dropped"] += 1
         return False
     qs = _queue.qsize()
-    if qs > _stats["queued_peak"]:
-        _stats["queued_peak"] = qs
+    _stats["queued_peak"] = max(_stats["queued_peak"], qs)
     return True
 
 
@@ -312,9 +310,20 @@ def panel_events_health():
 class _Span:
     """一次操作的时间跨度。用 with 写，异常也会落一条 status=fail。"""
 
-    __slots__ = ("trace_id", "span_id", "parent", "kind", "name",
-                 "fields", "started", "status", "_done", "discard",
-                 "min_duration_ms", "_marker")
+    __slots__ = (
+        "_done",
+        "_marker",
+        "discard",
+        "fields",
+        "kind",
+        "min_duration_ms",
+        "name",
+        "parent",
+        "span_id",
+        "started",
+        "status",
+        "trace_id",
+    )
 
     def __init__(self, name, kind="route", trace_id=None, parent=None, **fields):
         self.trace_id = trace_id or panel_events_trace_id()

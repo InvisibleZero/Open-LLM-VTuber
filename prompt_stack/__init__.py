@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """提示词分层栈：本项目所有「往 system / messages 里加东西」的唯一出口。
 
 分三层看：
@@ -13,18 +12,9 @@
 这一步（数据层）只读不写 prompt —— 先把「现在八层各占多少」量出来。
 """
 
-from prompt_stack.prompt_layers import (              # noqa: F401
-    LAYERS_PATH,
-    WORLD_DIR,
-    PromptLayerSpecError,
-    prompt_layer_budget_total,
-    prompt_layer_by_id,
-    prompt_layer_source_check,
-    prompt_layer_spec,
-)
 # 企划已独立到 live_program 包（唯一不进包、可拆卸的内容）。这里只做转发，
 # 保证 `from prompt_stack import live_program_current` 这类老 import 仍可用。
-from live_program import (                            # noqa: F401
+from live_program import (
     LIVE_PROGRAM_LIB,
     LIVE_PROGRAM_STATE,
     live_program_current,
@@ -35,13 +25,31 @@ from live_program import (                            # noqa: F401
     live_program_state,
     live_program_write,
 )
+from prompt_stack.prompt_layers import (
+    LAYERS_PATH,
+    WORLD_DIR,
+    PromptLayerSpecError,
+    prompt_layer_budget_total,
+    prompt_layer_by_id,
+    prompt_layer_source_check,
+    prompt_layer_spec,
+)
 
 __all__ = [
-    "LAYERS_PATH", "WORLD_DIR", "PromptLayerSpecError",
-    "prompt_layer_spec", "prompt_layer_budget_total", "prompt_layer_by_id",
-    "prompt_layer_source_check",
-    "LIVE_PROGRAM_LIB", "LIVE_PROGRAM_STATE",
-    "live_program_lib", "live_program_write", "live_program_state",
-    "live_program_current", "live_program_set", "live_program_set_subject",
+    "LAYERS_PATH",
+    "LIVE_PROGRAM_LIB",
+    "LIVE_PROGRAM_STATE",
+    "WORLD_DIR",
+    "PromptLayerSpecError",
+    "live_program_current",
     "live_program_ensure",
+    "live_program_lib",
+    "live_program_set",
+    "live_program_set_subject",
+    "live_program_state",
+    "live_program_write",
+    "prompt_layer_budget_total",
+    "prompt_layer_by_id",
+    "prompt_layer_source_check",
+    "prompt_layer_spec",
 ]

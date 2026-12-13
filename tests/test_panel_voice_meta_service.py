@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 语音存档 / 情感参数数据层特征测试。
 
 先对旧 panel 入口跑通，再把实现迁到 console/services/voice_meta_service.py；
@@ -28,7 +27,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 @pytest.fixture
@@ -353,7 +352,7 @@ def test_set_voice_emo_uses_patched_save_voice_store(voice_paths, monkeypatch):
     mix.write_bytes(b"fake")
     written = []
     monkeypatch.setattr(panel, "voice_file", lambda ref: str(mix))
-    monkeypatch.setattr(panel, "voice_store", lambda: {})
+    monkeypatch.setattr(panel, "voice_store", dict)
     monkeypatch.setattr(panel, "save_voice_store", lambda d: written.append(d))
     monkeypatch.setattr(panel, "log", lambda text, tag="panel": None)
     monkeypatch.setattr(panel, "time", type("T", (), {
@@ -378,7 +377,7 @@ def test_delete_voice_removes_archive_entry(voice_paths, monkeypatch):
         "key": str(mix), "name": "mix_del", "path": str(mix),
         "file": "mix_del.wav", "source": "blend",
     }])
-    monkeypatch.setattr(panel, "load_conf", lambda: {})
+    monkeypatch.setattr(panel, "load_conf", dict)
     monkeypatch.setattr(panel, "log", lambda text, tag="panel": None)
     monkeypatch.setattr(panel, "_VOICE_CACHE", {"sig": "stale", "items": []})
 
@@ -394,18 +393,18 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from open_llm_vtuber.console.services import voice_meta_service  # noqa: E402
+from open_llm_vtuber.console.services import voice_meta_service
 
 
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.voice_meta_service as m\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert m.emo_conf({})['index.emo_vector'] == ''\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -498,7 +497,7 @@ def test_service_emo_conf_empty_and_defaults():
 
 
 def test_service_voice_emo_uses_injected_store():
-    store = lambda: {"mix": {"emo": {"emo_alpha": 0.6}}}  # noqa: E731
+    store = lambda: {"mix": {"emo": {"emo_alpha": 0.6}}}
     assert voice_meta_service.voice_emo("mix", store=store) == {"emo_alpha": 0.6}
     assert voice_meta_service.voice_emo("", store=store) is None
     assert voice_meta_service.voice_emo("missing", store=store) is None
@@ -524,7 +523,7 @@ def _service_emo_kwargs(tmp_path, mix_name="mix", store=None):
 
 
 def test_service_set_voice_emo_saves_with_injected_dependencies(tmp_path):
-    kwargs, mix, archive = _service_emo_kwargs(tmp_path)
+    kwargs, _mix, archive = _service_emo_kwargs(tmp_path)
     invalidations, logs = [], []
     kwargs["invalidate_cache"] = lambda: invalidations.append(1)
     kwargs["log"] = lambda text, tag: logs.append((text, tag))
@@ -555,7 +554,7 @@ def test_service_set_voice_emo_error_texts(tmp_path):
         "msg": "音色池里没有「missing」",
     }
 
-    kwargs, mix, _ = _service_emo_kwargs(tmp_path)
+    kwargs, _mix, _ = _service_emo_kwargs(tmp_path)
     outside = tmp_path / "original.wav"
     outside.write_bytes(b"fake")
     kwargs["voice_file"] = lambda ref: str(outside)

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """直接在 live_bridge.py 的真实函数上跑评估集 —— 不复制逻辑。
 
 为什么不复制：`z_Temp/eval_reply_judge.py` 里那份 v2 是开发时的草稿，
@@ -15,7 +14,7 @@ ROOT = r"E:\_AI\Projects\VTuber\Open-LLM-VTuber"
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-import live_bridge as lb  # noqa: E402
+import live_bridge as lb
 
 EVAL = r"E:\_AI\z_Temp\eval_labeled_100.jsonl"
 

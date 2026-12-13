@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """模型生命周期：线上 Modelfile 组装、重建、预热与预热接口。
 
 从 panel.py 的「模型重建 / 测试」段抽出，刻意不依赖 panel / panel_events：

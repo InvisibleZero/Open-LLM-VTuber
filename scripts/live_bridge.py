@@ -23,7 +23,6 @@ import re
 import sys
 import time
 from collections import defaultdict, deque
-from typing import Optional
 
 import websockets
 from loguru import logger
@@ -33,7 +32,7 @@ sys.path.insert(0, PROJECT_ROOT)
 # 项目包在 src/ 下，桥要复用项目里的抽词模块
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
 
-from open_llm_vtuber.live.danmaku_extract import (        # noqa: E402
+from open_llm_vtuber.live.danmaku_extract import (
     DANMAKU_EXTRACT_DONE,
     DanmakuExtractWorker,
 )
@@ -165,7 +164,7 @@ DEFAULT_SENSITIVE = [
     "网址", "http", "www.", ".com", ".cn",
 ]
 
-URL_PATTERN = re.compile(r"(https?://|www\.|\b\w+\.(com|cn|net|top|xyz)\b)", re.I)
+URL_PATTERN = re.compile(r"(https?://|www\.|\b\w+\.(com|cn|net|top|xyz)\b)", re.IGNORECASE)
 PURE_SYMBOL = re.compile(r"^[\W_]+$")
 
 
@@ -216,6 +215,7 @@ def build_lookup():
     try:
         sys.path.insert(0, os.path.join(PROJECT_ROOT, "scripts"))
         import moegirl_server as mg
+
         from open_llm_vtuber.mcpp.tool_guard import tool_guard_summarize
         from open_llm_vtuber.mcpp.tool_prefetch import tool_prefetch_first_title
         from open_llm_vtuber.mcpp.tool_small_llm import tool_small_llm_rewrite
@@ -277,7 +277,7 @@ class LiveBridge:
                 self._at_me_words += (cn[1:],)
         logger.info(f"点名判据词表：{self._at_me_words}")
 
-        self.ws: Optional[websockets.WebSocketClientProtocol] = None
+        self.ws: websockets.WebSocketClientProtocol | None = None
         # 主队列：list 而不是 asyncio.Queue —— Queue 不支持插队，而高优先级必须能排到
         # 中优先级前面。取元素靠 _queue_wake 这个 Event 唤醒，不靠 Queue 的内部阻塞。
         self.queue: list = []
@@ -374,7 +374,7 @@ class LiveBridge:
             self.ws = None
 
     # ---------- 过滤 ----------
-    def should_skip(self, uname: str, text: str) -> Optional[str]:
+    def should_skip(self, uname: str, text: str) -> str | None:
         t = text.strip()
         if len(t) < MIN_CHAR:
             return "太短"
@@ -715,8 +715,8 @@ class LiveBridge:
         # 默认不丢（DROP_MISMATCH=False）——观众觉得主播「不理我」的代价，比回错一句大。
         # 真要靠它清弹幕，把开关打开即可，判据本身已在单测里钉住。
         try:
-            from open_llm_vtuber.live.danmaku_fit import danmaku_fit_classify
             from live_program import live_program_current
+            from open_llm_vtuber.live.danmaku_fit import danmaku_fit_classify
             _kind = (live_program_current() or {}).get("subject_kind")
             payload["fit"] = danmaku_fit_classify(payload.get("text"), _kind)
             if payload["fit"] == "mismatch":
@@ -879,8 +879,8 @@ class LiveBridge:
             return
         pending, self._pending_said = self._pending_said, []
         try:
-            from open_llm_vtuber.mcpp.tool_small_llm import tool_small_llm_said
             from live_topic import live_topic_add_said
+            from open_llm_vtuber.mcpp.tool_small_llm import tool_small_llm_said
         except Exception as e:                            # noqa: BLE001
             logger.debug(f"压要点模块不可用，跳过：{e}")
             self.stat_said["failed"] += len(pending)
@@ -901,10 +901,15 @@ class LiveBridge:
         ——新分支的 hint 要等它自己聊过才知道。
         """
         try:
-            from live_topic import (live_topic_current, live_topic_should_switch,
-                                    live_topic_write)
+            from live_topic import (
+                live_topic_current,
+                live_topic_should_switch,
+                live_topic_write,
+            )
             from open_llm_vtuber.mcpp.tool_small_llm import (
-                tool_small_llm_branch, tool_small_llm_hint)
+                tool_small_llm_branch,
+                tool_small_llm_hint,
+            )
         except Exception as e:                            # noqa: BLE001
             logger.debug(f"话题推进模块不可用，跳过：{e}")
             return
@@ -1267,7 +1272,10 @@ def main():
         room_ids = [args.room]
     else:
         try:
-            from src.open_llm_vtuber.config_manager.utils import read_yaml, validate_config
+            from src.open_llm_vtuber.config_manager.utils import (
+                read_yaml,
+                validate_config,
+            )
 
             cfg = validate_config(read_yaml(os.path.join(PROJECT_ROOT, "conf.yaml")))
             room_ids = list(cfg.live_config.bilibili_live.room_ids)
@@ -1296,8 +1304,10 @@ def main():
         # 放在 finally 里是因为「下播」最常发生在 Ctrl+C / 关窗口，
         # 那些路径不会走正常返回。失败只告警，不能因为收尾失败就吞掉退出。
         try:
-            from rag.rag_activity import (rag_activity_close_session,
-                                          rag_activity_session_stats)
+            from rag.rag_activity import (
+                rag_activity_close_session,
+                rag_activity_session_stats,
+            )
             before = rag_activity_session_stats()
             res = rag_activity_close_session()
             logger.info(

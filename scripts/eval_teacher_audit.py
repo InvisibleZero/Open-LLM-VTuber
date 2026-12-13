@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """黄金基线机器预校 —— 324 条 teacher 答案先过一遍确定性判据，把可疑的挑出来。
 
 **它不是「全量人工校对」，是把人工要看的那堆从 324 条缩到几十条。**
@@ -35,8 +34,7 @@ except Exception:
 
 # 直接依赖判据库，不经 `eval_answer_score` —— 审计脚本是「批次面的另一个消费者」，
 # 从另一个脚本 import 是反向依赖（脚本 A 依赖脚本 B 的内部工具）。
-from evaluators import (banned_words, evaluators_read_jsonl,     # noqa: E402
-                        score_answer)
+from evaluators import banned_words, evaluators_read_jsonl, score_answer
 
 read_jsonl = evaluators_read_jsonl
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """线上 Pack（三期）：deploy 段、音色自带、上播 payload 只认包。
 
     python tests/test_prompt_pack.py
@@ -14,8 +13,7 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import prompt_stack.prompt_bundle as pb                       # noqa: E402
-from prompt_stack.prompt_bundle import (                      # noqa: E402
+from prompt_stack.prompt_bundle import (
     PromptBundleError,
     pack_conf_payload,
     prompt_bundle_build,

@@ -1,15 +1,17 @@
-import os
 import json
-from uuid import uuid4
-import numpy as np
+import os
 from datetime import datetime
-from fastapi import APIRouter, WebSocket, UploadFile, File, Response
+from uuid import uuid4
+
+import numpy as np
+from fastapi import APIRouter, File, Response, UploadFile, WebSocket
+from loguru import logger
 from starlette.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
-from loguru import logger
+
+from .proxy_handler import ProxyHandler
 from .service_context import ServiceContext
 from .websocket_handler import WebSocketHandler
-from .proxy_handler import ProxyHandler
 
 
 def init_client_ws_route(default_context_cache: ServiceContext) -> APIRouter:
@@ -168,7 +170,7 @@ def init_webtool_routes(default_context_cache: ServiceContext) -> APIRouter:
                 )
             except ValueError as e:
                 raise ValueError(
-                    f"Audio format error: {str(e)}. Please ensure the file is 16-bit PCM WAV format."
+                    f"Audio format error: {e!s}. Please ensure the file is 16-bit PCM WAV format."
                 )
 
             # Validate audio data

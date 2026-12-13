@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """Mili 控制台 —— 把 VTuber 全链路的可调项集中到一个网页里。
 
 启动：
@@ -34,7 +33,7 @@ import wave
 import webbrowser
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs, unquote
+from urllib.parse import parse_qs, unquote, urlparse
 
 import panel_events
 
@@ -294,50 +293,52 @@ def latest_adapter():
 SRC = os.path.join(ROOT, "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
-from open_llm_vtuber.console.services import config_service  # noqa: E402
-from open_llm_vtuber.console.services import log_service  # noqa: E402
-from open_llm_vtuber.console.services import event_context_service  # noqa: E402
-from open_llm_vtuber.console.services import process_service  # noqa: E402
-from open_llm_vtuber.console.services import fs_service  # noqa: E402
-from open_llm_vtuber.console.services import http_service  # noqa: E402
-from open_llm_vtuber.console.services import persona_service  # noqa: E402
-from open_llm_vtuber.console.services import persona_operations_service  # noqa: E402
-from open_llm_vtuber.console.services import model_service  # noqa: E402
-from open_llm_vtuber.console.services import modelfile_service  # noqa: E402
-from open_llm_vtuber.console.services import bridge_config_service  # noqa: E402
-from open_llm_vtuber.console.services import bridge_runtime_service  # noqa: E402
-from open_llm_vtuber.console.services import server_runtime_service  # noqa: E402
-from open_llm_vtuber.console.services import desk_service  # noqa: E402
-from open_llm_vtuber.console.services import corpus_service  # noqa: E402
-from open_llm_vtuber.console.services import source_config_service  # noqa: E402
-from open_llm_vtuber.console.services import source_query_service  # noqa: E402
-from open_llm_vtuber.console.services import source_mutation_service  # noqa: E402
-from open_llm_vtuber.console.services import index_runtime_service  # noqa: E402
-from open_llm_vtuber.console.services import index_synth_service  # noqa: E402
-from open_llm_vtuber.console.services import ollama_runtime_service  # noqa: E402
-from open_llm_vtuber.console.services import voice_meta_service  # noqa: E402
-from open_llm_vtuber.console.services import voice_file_service  # noqa: E402
-from open_llm_vtuber.console.services import voice_blend_service  # noqa: E402
-from open_llm_vtuber.console.services import task_state_service  # noqa: E402
-from open_llm_vtuber.console.services import seed_library_service  # noqa: E402
-from open_llm_vtuber.console.services import answer_book_service  # noqa: E402
-from open_llm_vtuber.console.services import model_lifecycle_service  # noqa: E402
-from open_llm_vtuber.console.services import json_io  # noqa: E402
-from open_llm_vtuber.console.services import chat_service  # noqa: E402
-from open_llm_vtuber.console.services import chat_orchestration_service  # noqa: E402
-from open_llm_vtuber.console.services import rag_console_service  # noqa: E402
-from open_llm_vtuber.console.services import prompt_view_service  # noqa: E402
-from open_llm_vtuber.console.services import prompt_mutation_service  # noqa: E402
-from open_llm_vtuber.console.services import pack_broadcast_service  # noqa: E402
-from open_llm_vtuber.console.services import live_profile_query_service  # noqa: E402
-from open_llm_vtuber.console.services import live_profile_store_service  # noqa: E402
-from open_llm_vtuber.console.services import live_profile_lifecycle_service  # noqa: E402
-from open_llm_vtuber.console.services import http_business_service  # noqa: E402
-from open_llm_vtuber.console.services import http_query_service  # noqa: E402
-from open_llm_vtuber.console.services import shell_open_service  # noqa: E402
-from open_llm_vtuber.console.services import runtime_action_service  # noqa: E402
-from open_llm_vtuber.console.services import train_preflight_service  # noqa: E402
-from open_llm_vtuber.console.services import train_pipeline_service  # noqa: E402
+from open_llm_vtuber.console.services import (
+    answer_book_service,
+    bridge_config_service,
+    bridge_runtime_service,
+    chat_orchestration_service,
+    chat_service,
+    config_service,
+    corpus_service,
+    desk_service,
+    event_context_service,
+    fs_service,
+    http_business_service,
+    http_query_service,
+    http_service,
+    index_runtime_service,
+    index_synth_service,
+    json_io,
+    live_profile_lifecycle_service,
+    live_profile_query_service,
+    live_profile_store_service,
+    log_service,
+    model_lifecycle_service,
+    model_service,
+    modelfile_service,
+    ollama_runtime_service,
+    pack_broadcast_service,
+    persona_operations_service,
+    persona_service,
+    process_service,
+    prompt_mutation_service,
+    prompt_view_service,
+    rag_console_service,
+    runtime_action_service,
+    seed_library_service,
+    server_runtime_service,
+    shell_open_service,
+    source_config_service,
+    source_mutation_service,
+    source_query_service,
+    task_state_service,
+    train_pipeline_service,
+    train_preflight_service,
+    voice_blend_service,
+    voice_file_service,
+    voice_meta_service,
+)
 
 # 训练产物的命名规范：lora_{训练档案}_{训练库}_{基座tag}，跟 train_lora_go 的 slug 一致。
 # 前缀对不上的，都是从 registry 下载的原始模型，界面上一律标「原型」。
@@ -667,9 +668,9 @@ PARAM_META = {
                       "hint": "记忆长度。低于 16384 时，长直播里历史会顶满、把 system 整段挤掉（实测会忘记自己是谁）"},
 }
 
-MF_RE_SYSTEM = re.compile(r'SYSTEM\s+"""(.*?)"""', re.S)
-MF_RE_TEMPLATE = re.compile(r'TEMPLATE\s+"""(.*?)"""', re.S)
-MF_RE_FROM = re.compile(r"^\s*FROM\s+(.+)$", re.M)
+MF_RE_SYSTEM = re.compile(r'SYSTEM\s+"""(.*?)"""', re.DOTALL)
+MF_RE_TEMPLATE = re.compile(r'TEMPLATE\s+"""(.*?)"""', re.DOTALL)
+MF_RE_FROM = re.compile(r"^\s*FROM\s+(.+)$", re.MULTILINE)
 MF_RE_PARAM = re.compile(r"^\s*PARAMETER\s+(\S+)\s+(.+?)\s*$")
 
 
@@ -2117,8 +2118,7 @@ def chat_say(body):
     """
 
     def load_bundle_conf(bundle_id):
-        from prompt_stack.prompt_bundle import (pack_conf_payload,
-                                                prompt_bundle_load)
+        from prompt_stack.prompt_bundle import pack_conf_payload, prompt_bundle_load
         return pack_conf_payload(prompt_bundle_load(bundle_id))
 
     return chat_orchestration_service.chat_say(
@@ -2164,8 +2164,11 @@ def prompt_layers_view(_body=None):
     改结构只能改 `prompt_stack/layers.yaml`，界面上不提供总编辑框。
     拼装已迁到 prompt_view_service；prompt_stack 仍按调用时延迟导入并注入。
     """
-    from prompt_stack import (prompt_layer_budget_total, prompt_layer_source_check,
-                              prompt_layer_spec)
+    from prompt_stack import (
+        prompt_layer_budget_total,
+        prompt_layer_source_check,
+        prompt_layer_spec,
+    )
     return prompt_view_service.prompt_layers_view(
         spec_fn=prompt_layer_spec, budget_fn=prompt_layer_budget_total,
         source_check_fn=prompt_layer_source_check)
@@ -2224,8 +2227,8 @@ def activity_list_view(_body=None):
     归属、去重与来源拼装已迁到 prompt_view_service；live_program / rag 仍按
     调用时延迟导入并注入。
     """
-    from rag.rag_activity import (rag_activity_current, rag_activity_list)
     from live_program import live_program_current, live_program_lib
+    from rag.rag_activity import rag_activity_current, rag_activity_list
     return prompt_view_service.activity_list_view(
         current_fn=live_program_current, list_fn=rag_activity_list,
         activity_current_fn=rag_activity_current, lib_fn=live_program_lib)
@@ -2304,8 +2307,12 @@ def program_sub_delete(body):
     实现在 console/services/prompt_mutation_service；rag 归档仍延迟导入，
     导入 / 归档失败与旧实现一样落在 try 内、只记日志、不影响删除。
     """
-    from live_program import (live_program_lib, live_program_set,
-                              live_program_state, live_program_write)
+    from live_program import (
+        live_program_lib,
+        live_program_set,
+        live_program_state,
+        live_program_write,
+    )
 
     def _archive(sid):
         from rag.rag_activity import rag_activity_archive_program
@@ -2324,8 +2331,12 @@ def prompt_bundle_view(_body=None):
     放进界面点一下就卡十几秒，还会让人不知道它在干什么。
     裁剪与拼装已迁到 prompt_view_service；prompt_stack 仍按调用时延迟导入并注入。
     """
-    from prompt_stack.prompt_bundle import (prompt_bundle_active, prompt_bundle_drift,
-                                            prompt_bundle_list, prompt_bundle_state)
+    from prompt_stack.prompt_bundle import (
+        prompt_bundle_active,
+        prompt_bundle_drift,
+        prompt_bundle_list,
+        prompt_bundle_state,
+    )
     return prompt_view_service.prompt_bundle_view(
         active_fn=prompt_bundle_active, state_fn=prompt_bundle_state,
         list_fn=prompt_bundle_list, drift_fn=prompt_bundle_drift)
@@ -2365,8 +2376,12 @@ def prompt_bundle_activate_view(body):
 
 def pack_view(_body=None):
     """线上 Pack 列表：谁能上播、现在播的是谁、原件漂没漂。**只读**。"""
-    from prompt_stack.prompt_bundle import (prompt_bundle_active, prompt_bundle_drift,
-                                            prompt_bundle_list, prompt_bundle_state)
+    from prompt_stack.prompt_bundle import (
+        prompt_bundle_active,
+        prompt_bundle_drift,
+        prompt_bundle_list,
+        prompt_bundle_state,
+    )
     from prompt_stack.prompt_turn import prompt_conf_read
     return pack_broadcast_service.pack_view(
         active_fn=prompt_bundle_active, drift_fn=prompt_bundle_drift,
@@ -2400,9 +2415,13 @@ def pack_build_view(body):
 def pack_go_on_air(body):
     """上播：**唯一输入是 Pack**。不读角色存档、不读音色池、不读 conf 当来源。"""
     log('live.pack.on_air')
-    from prompt_stack.prompt_bundle import (PromptBundleError, pack_conf_payload,
-                                            prompt_bundle_activate, prompt_bundle_load,
-                                            prompt_bundle_state)
+    from prompt_stack.prompt_bundle import (
+        PromptBundleError,
+        pack_conf_payload,
+        prompt_bundle_activate,
+        prompt_bundle_load,
+        prompt_bundle_state,
+    )
     return pack_broadcast_service.pack_go_on_air(
         body, bundle_error=PromptBundleError, bundle_load=prompt_bundle_load,
         pack_conf_payload=pack_conf_payload,

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """判据的原料层：真源路径、词表加载、正则、公共小工具。
 
 这一层**不做任何判断**，只回答「词表是什么」「这句话怎么切」。
@@ -82,14 +81,14 @@ def banned_words():
         raise SystemExit("评估集里没有 must_not 词表，破功判据无从取")
     uniq = set(sets)
     if len(uniq) > 1:
-        raise SystemExit("评估集 must_not 词表不一致，先统一：%s" % sorted(uniq))
+        raise SystemExit(f"评估集 must_not 词表不一致，先统一：{sorted(uniq)}")
     return list(sets[0]), (head or {})
 
 
 def mood_words():
     try:
         text = open(TICS_SOURCE, encoding="utf-8").read()
-        m = re.search(r"^TICS\s*=\s*\[(.*?)\]", text, re.M)
+        m = re.search(r"^TICS\s*=\s*\[(.*?)\]", text, re.MULTILINE)
         words = re.findall(r'"([^"]+)"', m.group(1)) if m else []
         if words:
             return words
@@ -158,8 +157,7 @@ def claim_pattern():
     # 但报告里写「模型」看不出到底是哪个词触发的。
     body = "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True))
     pat = re.compile(
-        r"(?:%s[^，。；！？]{0,8}%s%s|(?:作为|身为)[^，。；！？]{0,6})(%s)(?!员|师)"
-        % (CLAIM_SUBJECT, CLAIM_COPULA, CLAIM_QUANT, body))
+        rf"(?:{CLAIM_SUBJECT}[^，。；！？]{{0,8}}{CLAIM_COPULA}{CLAIM_QUANT}|(?:作为|身为)[^，。；！？]{{0,6}})({body})(?!员|师)")
     _CLAIM_RE[words] = pat
     return pat
 

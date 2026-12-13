@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """面板 HTTP 查询域：日志增量、轮次快照、轮次标记、音色文件二进制。
 
 从 panel.py 的 GET / 二进制返回段抽出，刻意不依赖 panel / panel_events：

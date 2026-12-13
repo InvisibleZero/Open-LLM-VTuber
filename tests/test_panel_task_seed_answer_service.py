@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 长任务状态 / 训练库 / 答案本特征测试。
 
 先对旧 panel 的同名入口跑通并记录基线；随后把这批定义迁到
@@ -44,16 +43,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- 工具
 
 def _write_jsonl(path, rows):
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
 
 
 class FakeProc:
@@ -262,7 +259,7 @@ def test_seeds_delete_other_lib_leaves_cfg_alone(env, monkeypatch):
     (env.seeds / "liba").mkdir()
     monkeypatch.setattr(panel, "sources_cfg",
                         lambda: {"seeds": {"on": False, "lib": "libb"}})
-    monkeypatch.setattr(panel, "source_summary", lambda: {})
+    monkeypatch.setattr(panel, "source_summary", dict)
     logs = []
     monkeypatch.setattr(panel, "log", lambda text, tag: logs.append((tag, text)))
 
@@ -288,14 +285,14 @@ def test_answer_book_path_lives_in_lib_answers(env):
 
 def test_answer_fingerprint_is_12_hex_and_strips():
     ph, sh = panel.answer_fingerprint("  人设  ", " 约束 ")
-    assert ph == hashlib.md5("人设".encode("utf-8")).hexdigest()[:12]
-    assert sh == hashlib.md5("约束".encode("utf-8")).hexdigest()[:12]
+    assert ph == hashlib.md5("人设".encode()).hexdigest()[:12]
+    assert sh == hashlib.md5("约束".encode()).hexdigest()[:12]
     assert panel.answer_fingerprint("人设", "约束") == (ph, sh)
 
 
 def test_answer_qhash_is_12_hex_and_strips():
     assert panel.answer_qhash("  问题  ") == (
-        hashlib.md5("问题".encode("utf-8")).hexdigest()[:12])
+        hashlib.md5("问题".encode()).hexdigest()[:12])
 
 
 def test_answer_entry_matches_training_fields(env, monkeypatch):
@@ -303,7 +300,7 @@ def test_answer_entry_matches_training_fields(env, monkeypatch):
     out = panel.answer_entry("q1", "问题", "答案", "ph1", "sh1")
     assert out == {
         "id": "q1",
-        "q_hash": hashlib.md5("问题".encode("utf-8")).hexdigest()[:12],
+        "q_hash": hashlib.md5("问题".encode()).hexdigest()[:12],
         "q": "问题", "a": "答案", "ph": "ph1", "sh": "sh1",
         "edited": 0, "at": "2026-03-04 05:06",
     }
@@ -341,8 +338,8 @@ def test_answer_state_counts_and_staleness(env, monkeypatch):
     (d / "questions.jsonl").write_text(
         '{"id": "q1"}\n{"id": "q2"}\n{"id": "q3"}\n', encoding="utf-8")
 
-    ph = hashlib.md5("P".encode("utf-8")).hexdigest()[:12]
-    sh = hashlib.md5("S".encode("utf-8")).hexdigest()[:12]
+    ph = hashlib.md5(b"P").hexdigest()[:12]
+    sh = hashlib.md5(b"S").hexdigest()[:12]
     _write_jsonl(d / "answers" / "qwen2.5-14b.jsonl", [
         {"_head": True, "written_at": "2026-05-06 07:08"},
         {"id": "q1", "a": "A1", "ph": ph, "sh": sh, "edited": 1},
@@ -419,14 +416,14 @@ def _svc(name):
 def test_services_import_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.task_state_service as t\n"
         "import open_llm_vtuber.console.services.seed_library_service as s\n"
         "import open_llm_vtuber.console.services.answer_book_service as a\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, "
         "'service 反向导入了 panel_events'\n"
-    ) % str(SRC)
+    )
     import subprocess
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
@@ -538,7 +535,7 @@ def test_seed_service_delete_moves_current_lib(tmp_path):
         write_json=lambda p, d: Path(p).write_text(
             json.dumps(d), encoding="utf-8"),
         log=lambda text, tag: logs.append((tag, text)),
-        source_summary=lambda: {})
+        source_summary=dict)
     assert out["msg"] == "已删除训练库 liba，当前库已换成 libb"
     assert not (seeds / "liba").exists()
     assert json.loads(cfg.read_text(encoding="utf-8"))["seeds"]["lib"] == "libb"

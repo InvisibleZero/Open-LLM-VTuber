@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel Modelfile 纯文本解析与参数转换（第六批）特征测试。
 
 先对旧 panel.parse_modelfile / panel.coerce_param 跑通，再迁移到
@@ -23,8 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 DEFAULT_STOPS = ['"<|im_end|>"', '"<|im_start|>"']
 
@@ -251,18 +249,18 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from open_llm_vtuber.console.services import modelfile_service  # noqa: E402
+from open_llm_vtuber.console.services import modelfile_service
 
 
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.modelfile_service as m\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert m.parse_modelfile_text('FROM x\\n')['from'] == 'x'\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

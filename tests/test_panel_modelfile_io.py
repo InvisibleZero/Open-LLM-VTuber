@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel Modelfile 路径选择与写入（第七批）特征测试。
 
 先在迁移前对旧 panel.modelfile_path / modelfile_target / write_modelfile 跑通，
@@ -27,8 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 DEFAULT_STOPS = ['"<|im_end|>"', '"<|im_start|>"']
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """队列四档优先级 + 插入位置 + 溢出 + 过期 的独立验证（坑 3）。
 
 为什么不走 `--test`：`--test` 要连主服务 ws（12393），而跑测时它可能没起。
@@ -18,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-import live_bridge as lb  # noqa: E402
+import live_bridge as lb
 
 PASS, FAIL = [], []
 

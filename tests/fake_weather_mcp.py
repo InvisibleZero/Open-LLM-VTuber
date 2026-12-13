@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """假天气 MCP server：给六道闸做端到端验证用，不接任何真实网络。
 
 为什么单独一个 server 而不是在测试里 mock：这条要验的是**真 MCP 协议**
@@ -15,7 +14,6 @@
 """
 
 import os
-import sys
 import time
 
 from mcp.server.fastmcp import FastMCP

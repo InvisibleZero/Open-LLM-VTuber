@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel Ollama 运行态（状态 / 进程名 / 启停 / 卸载 / 预热）特征测试。
 
 先对旧 panel.ollama_ps / ollama_version / ollama_proc_name / ollama_status /
@@ -33,7 +32,7 @@ SRC = ROOT / "src"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 EPOCH = 1_700_000_000.0
 
@@ -325,7 +324,7 @@ def _patch_start_deps(monkeypatch, *, status_source="panel"):
 
 
 def test_start_refuses_when_port_taken_by_panel(monkeypatch):
-    ctl, events, state = _patch_start_deps(monkeypatch)
+    _ctl, events, state = _patch_start_deps(monkeypatch)
     monkeypatch.setattr(panel, "port_open", lambda p: True)
     out = panel.start_ollama()
     assert out == {"ok": False,
@@ -335,7 +334,7 @@ def test_start_refuses_when_port_taken_by_panel(monkeypatch):
 
 
 def test_start_refuses_when_port_taken_externally(monkeypatch):
-    _, _, state = _patch_start_deps(monkeypatch, status_source="external")
+    _, _, _state = _patch_start_deps(monkeypatch, status_source="external")
     monkeypatch.setattr(panel, "port_open", lambda p: True)
     out = panel.start_ollama()
     assert out == {
@@ -344,7 +343,7 @@ def test_start_refuses_when_port_taken_externally(monkeypatch):
 
 
 def test_start_missing_exe(monkeypatch, tmp_path):
-    ctl, events, state = _patch_start_deps(monkeypatch)
+    _ctl, events, state = _patch_start_deps(monkeypatch)
     exe = tmp_path / "nope" / "ollama.exe"
     monkeypatch.setattr(panel, "OLLAMA_EXE", str(exe))
     monkeypatch.setattr(panel, "port_open",
@@ -356,7 +355,7 @@ def test_start_missing_exe(monkeypatch, tmp_path):
 
 
 def test_start_spawns_detached_and_waits_for_version(monkeypatch, tmp_path):
-    ctl, events, state = _patch_start_deps(monkeypatch)
+    ctl, _events, state = _patch_start_deps(monkeypatch)
     exe = tmp_path / "bin" / "ollama.exe"
     exe.parent.mkdir()
     exe.write_text("", encoding="utf-8")
@@ -377,7 +376,7 @@ def test_start_spawns_detached_and_waits_for_version(monkeypatch, tmp_path):
 
 
 def test_start_retries_version_up_to_twenty_times(monkeypatch, tmp_path):
-    ctl, events, state = _patch_start_deps(monkeypatch)
+    _ctl, events, state = _patch_start_deps(monkeypatch)
     exe = tmp_path / "ollama.exe"
     exe.write_text("", encoding="utf-8")
     monkeypatch.setattr(panel, "OLLAMA_EXE", str(exe))
@@ -396,7 +395,7 @@ def test_start_retries_version_up_to_twenty_times(monkeypatch, tmp_path):
 
 
 def test_start_port_never_ready_returns_without_ready_log(monkeypatch, tmp_path):
-    ctl, events, state = _patch_start_deps(monkeypatch)
+    _ctl, events, state = _patch_start_deps(monkeypatch)
     exe = tmp_path / "ollama.exe"
     exe.write_text("", encoding="utf-8")
     monkeypatch.setattr(panel, "OLLAMA_EXE", str(exe))
@@ -556,7 +555,7 @@ def _patch_api(monkeypatch):
 
 def test_unload_without_loaded_models(monkeypatch):
     calls = _patch_api(monkeypatch)
-    monkeypatch.setattr(panel, "ollama_ps", lambda: [])
+    monkeypatch.setattr(panel, "ollama_ps", list)
     logs = []
     monkeypatch.setattr(panel, "log",
                         lambda text, tag="panel": logs.append((tag, text)))
@@ -636,7 +635,7 @@ def test_warm_explicit_model_strips_and_skips_conf(monkeypatch):
 
 def test_warm_without_model_or_port(monkeypatch):
     calls = _patch_api(monkeypatch)
-    monkeypatch.setattr(panel, "state_conf", lambda: {})
+    monkeypatch.setattr(panel, "state_conf", dict)
     monkeypatch.setattr(panel, "port_open",
                         lambda p: pytest.fail("没模型不该探端口"))
     assert panel.ollama_warm() == {"ok": False, "msg": "没指定模型"}
@@ -672,7 +671,7 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.ollama_runtime_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
@@ -680,7 +679,7 @@ def test_service_imports_without_panel_or_panel_events():
         "assert s.START_POLLS == 60\n"
         "assert s.READY_POLLS == 20\n"
         "assert s.STOP_POLLS == 3\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -817,7 +816,7 @@ def test_service_stop_and_unload_and_warm():
 
     clock = Clock(1.0, 2.0, 2.0)
     out = svc.warm(
-        "m", state_conf=lambda: {}, port_open=lambda p: True, base="B",
+        "m", state_conf=dict, port_open=lambda p: True, base="B",
         open_url=fake_open, log=lambda *a, **k: None, time_module=clock)
     assert out == {"ok": True, "msg": "m 已加载进显存，用时 1.0s"}
     assert calls[-1] == (

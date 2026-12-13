@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """本机 HTTP 访问与 Ollama 模型列表。
 
 从 panel.py 的工具函数域抽出，刻意不依赖 panel / panel_events：

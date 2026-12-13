@@ -1,7 +1,8 @@
 import json
 import os
+from typing import Any, Literal
+
 from loguru import logger
-from typing import Dict, Any, List, Literal, Optional, Tuple
 
 from .types import FormattedTool
 
@@ -12,7 +13,7 @@ _TOOL_SCOPES_PATH = os.path.join(_PROJECT_ROOT, "tool_scopes.json")
 _TOOL_DESCRIPTIONS_PATH = os.path.join(_PROJECT_ROOT, "tool_descriptions.json")
 
 
-def load_tool_scopes(path: Optional[str] = None) -> Dict[str, Tuple[str, ...]]:
+def load_tool_scopes(path: str | None = None) -> dict[str, tuple[str, ...]]:
     """读「工具名 → 企划枚举」映射。没有文件或读坏了就返回空（= 全部 common）。
 
     配置长这样（未列出的工具默认 common）：
@@ -32,7 +33,7 @@ def load_tool_scopes(path: Optional[str] = None) -> Dict[str, Tuple[str, ...]]:
         return {}
 
     raw = (data or {}).get("scopes") or {}
-    out: Dict[str, Tuple[str, ...]] = {}
+    out: dict[str, tuple[str, ...]] = {}
     for name, scopes in raw.items():
         if isinstance(scopes, str):
             scopes = [scopes]
@@ -44,7 +45,7 @@ def load_tool_scopes(path: Optional[str] = None) -> Dict[str, Tuple[str, ...]]:
     return out
 
 
-def load_tool_descriptions(path: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
+def load_tool_descriptions(path: str | None = None) -> dict[str, dict[str, Any]]:
     """读「工具名 → 中文描述」覆盖表。没有文件或读坏了返回空（= 沿用原始描述）。
 
     配置长这样（params 可省，只写要覆盖的参数）：
@@ -66,7 +67,7 @@ def load_tool_descriptions(path: Optional[str] = None) -> Dict[str, Dict[str, An
         return {}
 
     raw = (data or {}).get("tools") or {}
-    out: Dict[str, Dict[str, Any]] = {}
+    out: dict[str, dict[str, Any]] = {}
     for name, item in raw.items():
         if not isinstance(item, dict):
             continue
@@ -92,31 +93,31 @@ class ToolManager:
 
     def __init__(
         self,
-        formatted_tools_openai: List[Dict[str, Any]] = None,
-        formatted_tools_claude: List[Dict[str, Any]] = None,
-        initial_tools_dict: Dict[str, FormattedTool] = None,
-        tool_scopes: Dict[str, Tuple[str, ...]] = None,
-        tool_descriptions: Dict[str, Dict[str, Any]] = None,
+        formatted_tools_openai: list[dict[str, Any]] | None = None,
+        formatted_tools_claude: list[dict[str, Any]] | None = None,
+        initial_tools_dict: dict[str, FormattedTool] | None = None,
+        tool_scopes: dict[str, tuple[str, ...]] | None = None,
+        tool_descriptions: dict[str, dict[str, Any]] | None = None,
     ) -> None:
         """Initialize the Tool Manager with pre-formatted tool lists."""
         # Store the raw tool data (optional, for get_tool)
-        self.tools: Dict[str, FormattedTool] = initial_tools_dict or {}
+        self.tools: dict[str, FormattedTool] = initial_tools_dict or {}
 
         # Store the pre-formatted lists
-        self._formatted_tools_openai: List[Dict[str, Any]] = (
+        self._formatted_tools_openai: list[dict[str, Any]] = (
             formatted_tools_openai or []
         )
-        self._formatted_tools_claude: List[Dict[str, Any]] = (
+        self._formatted_tools_claude: list[dict[str, Any]] = (
             formatted_tools_claude or []
         )
 
         # 外部显式传了就用传入的；没传就读项目根的 tool_scopes.json
-        self.tool_scopes: Dict[str, Tuple[str, ...]] = (
+        self.tool_scopes: dict[str, tuple[str, ...]] = (
             load_tool_scopes() if tool_scopes is None else dict(tool_scopes)
         )
 
         # 中文描述覆盖：传 None 读项目根配置，传空 dict 表示「明确不覆盖」
-        self.tool_descriptions: Dict[str, Dict[str, Any]] = (
+        self.tool_descriptions: dict[str, dict[str, Any]] = (
             load_tool_descriptions()
             if tool_descriptions is None
             else dict(tool_descriptions)
@@ -154,7 +155,7 @@ class ToolManager:
         return None
 
     @staticmethod
-    def _tool_name_of(item: Dict[str, Any], mode: str) -> str:
+    def _tool_name_of(item: dict[str, Any], mode: str) -> str:
         """从预格式化的工具项里取工具名（OpenAI 与 Claude 的嵌套结构不同）。"""
         try:
             if mode == "OpenAI":
@@ -213,7 +214,7 @@ class ToolManager:
                 f"{sorted(hit)}"
             )
 
-    def _scope_allows(self, tool_name: str, program_id: Optional[str]) -> bool:
+    def _scope_allows(self, tool_name: str, program_id: str | None) -> bool:
         """common 永远给；非 common 只在命中当前企划时给。"""
         scopes = self.tool_scopes.get(tool_name) or ("common",)
         if "common" in scopes:
@@ -223,8 +224,8 @@ class ToolManager:
         return program_id in scopes
 
     def get_formatted_tools(
-        self, mode: Literal["OpenAI", "Claude"], program_id: Optional[str] = None
-    ) -> List[Dict[str, Any]] | Any:
+        self, mode: Literal["OpenAI", "Claude"], program_id: str | None = None
+    ) -> list[dict[str, Any]] | Any:
         """Get the pre-formatted list of tools for the specified API mode.
 
         `program_id` 给了就按企划过滤（common + 当前企划）；不给就返回全量

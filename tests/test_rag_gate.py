@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """闸门决策表的边界测试：四条规矩、可归因、实体命中、无候选。"""
 
 import os
@@ -7,8 +6,11 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from rag.rag_gate import (rag_gate_alias_hit, rag_gate_decide_signals,
-                          rag_gate_extract_signals)
+from rag.rag_gate import (
+    rag_gate_alias_hit,
+    rag_gate_decide_signals,
+    rag_gate_extract_signals,
+)
 
 
 def _sig(bm25=0, gap=0.0, rr=None, reranked=True, top1=0.5, alias=None):

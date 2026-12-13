@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """agent 层集成：预取结果真的拼进了 system，且闸门拒绝时一次工具都不打。
 
 这一层最容易出的错是「模块写好了但没接上」——单测全绿、线上却什么都没发生。
@@ -15,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
-from open_llm_vtuber.agent.agents.basic_memory_agent import (  # noqa: E402
+from open_llm_vtuber.agent.agents.basic_memory_agent import (
     BasicMemoryAgent,
 )
 
@@ -181,6 +180,7 @@ def test_filler_off_when_switches_off():
 def _stub_embed(monkeypatch):
     """把 embedding 打桩成固定向量，避免测试加载 100MB 模型。"""
     import numpy as np
+
     from rag import rag_activity
     monkeypatch.setattr(rag_activity, "rag_embed_texts",
                         lambda texts, encoder=None: np.ones((len(texts), 4),

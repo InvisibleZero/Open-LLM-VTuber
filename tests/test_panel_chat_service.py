@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 对话测试与聊天日志域（chat_test / chat_log_* / _sender_parse）特征测试。
 
 先对旧 panel.chat_test / chat_log_read / chat_log_write / chat_combo /
@@ -39,9 +38,8 @@ SRC = ROOT / "src"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-import prompt_stack.prompt_turn as prompt_turn  # noqa: E402
-
+import panel
+from prompt_stack import prompt_turn
 
 # ---------------------------------------------------------------- 共用假件
 
@@ -230,7 +228,7 @@ def test_chat_test_http_failure_records_and_attaches_built(monkeypatch, chat_env
 
     with pytest.raises(TimeoutError) as ei:
         panel.chat_test("hi")
-    assert getattr(ei.value, "prompt_built") is built
+    assert ei.value.prompt_built is built
 
     assert len(turns) == 1
     turn = turns[0]
@@ -265,7 +263,7 @@ def test_chat_test_bundle_load_error_wraps_runtime_error(monkeypatch, chat_env):
     calls = _patch_prompt_turn(monkeypatch, built)
     turns = _patch_events(monkeypatch)
 
-    import prompt_stack.prompt_bundle as prompt_bundle
+    from prompt_stack import prompt_bundle
 
     def bad_load(bundle_id):
         raise prompt_bundle.PromptBundleError("包坏了")
@@ -287,7 +285,7 @@ def test_chat_test_bundle_passes_loaded_bundle(monkeypatch, chat_env):
     calls = _patch_prompt_turn(monkeypatch, built)
     _patch_events(monkeypatch)
 
-    import prompt_stack.prompt_bundle as prompt_bundle
+    from prompt_stack import prompt_bundle
 
     monkeypatch.setattr(prompt_bundle, "prompt_bundle_load",
                         lambda bundle_id: bundle)
@@ -370,7 +368,7 @@ def test_chat_log_get_shape(monkeypatch, chat_env):
 
 
 def test_chat_combo_empty_speaker_and_missing_values(monkeypatch):
-    monkeypatch.setattr(panel, "load_conf", lambda: {})
+    monkeypatch.setattr(panel, "load_conf", dict)
     monkeypatch.setattr(panel, "_active_chara", lambda: None)
     monkeypatch.setattr(panel, "CONF_FIELDS",
                         {"index.speaker": "speaker",
@@ -432,14 +430,14 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.chat_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert s.CHAT_LOG_MAX == 50\n"
         "assert s.CHAT_CTX_TURNS == 6\n"
         "assert s.REPLY_DUTIES == ('must', 'optional', 'ignore')\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -484,7 +482,7 @@ def test_service_chat_log_roundtrip_standalone(tmp_path):
 def test_service_chat_combo_and_clear_standalone(tmp_path):
     svc = _service()
     combo = svc.chat_combo(
-        load_conf=lambda: {},
+        load_conf=dict,
         active_chara=lambda: {"name": "小深"},
         get_path=lambda conf, key, default=None:
         {"speaker": "a/b.wav", "temp": 0.3, "model": "m"}.get(key, default),

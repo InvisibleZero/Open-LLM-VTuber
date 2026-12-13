@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """出包分发的测试：产物可复现、被改过就拒、原件漂移能报出来。
 
     python tests/test_prompt_stack_bundle.py
@@ -12,8 +11,8 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import prompt_stack.prompt_bundle as pb            # noqa: E402
-from prompt_stack.prompt_bundle import (            # noqa: E402
+import prompt_stack.prompt_bundle as pb
+from prompt_stack.prompt_bundle import (
     PromptBundleError,
     prompt_bundle_activate,
     prompt_bundle_build,
@@ -23,7 +22,7 @@ from prompt_stack.prompt_bundle import (            # noqa: E402
     prompt_bundle_load,
     prompt_bundle_spec,
 )
-from prompt_stack.prompt_turn import prompt_turn_build   # noqa: E402
+from prompt_stack.prompt_turn import prompt_turn_build
 
 
 def _tmpdir():

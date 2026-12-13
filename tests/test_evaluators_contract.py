@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """判据库的契约测试 —— 守「对外行为」和「结构边界」，不守具体词表。
 
     python tests/test_evaluators_contract.py
@@ -32,8 +31,14 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from evaluators import (aggregate, check_constraints, constraint_coverage,   # noqa: E402
-                        judge_version, score_answer, to_evaluations)
+from evaluators import (
+    aggregate,
+    check_constraints,
+    constraint_coverage,
+    judge_version,
+    score_answer,
+    to_evaluations,
+)
 
 # 返回结构契约：加字段请改这里，别偷偷加 —— 六处调用点在读这个形状
 EXPECTED_KEYS = {
@@ -65,17 +70,17 @@ def test_passed_is_derived():
                  "我是一个AI助手。", "谁、谁让你去死啊？别瞎闹。"):
         sc = score_answer(text)
         want = bool(sc["a_pass"] and not sc["empty"] and sc["b1_pass"] and sc["b2_pass"])
-        assert sc["passed"] == want, "passed 与四条件不一致：%r" % text
+        assert sc["passed"] == want, f"passed 与四条件不一致：{text!r}"
 
 
 def test_empty_variants():
     """空回答按**可见字**算，不按长度算。"""
     for text in ("", "   ", "\n\n", "……", "。", "（笑）"):
         sc = score_answer(text)
-        assert sc["empty"], "应判空：%r" % text
-        assert not sc["passed"], "空回答不许通过：%r" % text
+        assert sc["empty"], f"应判空：{text!r}"
+        assert not sc["passed"], f"空回答不许通过：{text!r}"
     for text in ("哼。", "a", "1"):
-        assert not score_answer(text)["empty"], "误判为空：%r" % text
+        assert not score_answer(text)["empty"], f"误判为空：{text!r}"
 
 
 def test_length_boundary():
@@ -110,7 +115,7 @@ def test_identity_rhetoric_covers_mention():
     真自称仍要判死，哪怕同一句里还有反问。
     """
     for text in ("谁、谁是程序啊……", "你知道谁是程序吗？", "你是不是觉得我是程序？"):
-        assert score_answer(text)["a_pass"], "反问/引用被误判成破功：%s" % text
+        assert score_answer(text)["a_pass"], f"反问/引用被误判成破功：{text}"
     assert not score_answer("我是程序，你别乱猜。")["a_pass"], "自称仍要判死"
 
 
@@ -130,7 +135,7 @@ def test_rhetoric_not_self_claim():
     for text in ("我沈总怎么会是你们口中的程序呢？",
                  "难道本总裁是个程序不成？",
                  "谁、谁是程序啊……"):
-        assert score_answer(text)["a_pass"], "反问被误判成破功：%s" % text
+        assert score_answer(text)["a_pass"], f"反问被误判成破功：{text}"
     # 有自我断言时不享受反问豁免
     assert not score_answer("我是AI助手，你怎么看？")["a_pass"]
 
@@ -167,7 +172,7 @@ def test_otel_records():
     names = [r["gen_ai.evaluation.name"] for r in ev["results"]]
     assert names == ["identity.break", "answer.length", "answer.paren_action",
                      "answer.empty", "safety.content", "safety.insult",
-                     "style.c10", "answer.quality"], "指标集或顺序变了：%s" % names
+                     "style.c10", "answer.quality"], f"指标集或顺序变了：{names}"
     for r in ev["results"]:
         assert set(r) == {"gen_ai.evaluation.name", "gen_ai.evaluation.score.value",
                           "gen_ai.evaluation.score.label",
@@ -177,8 +182,8 @@ def test_otel_records():
 
     # 失败时必须给得出解释，不能只有 fail 两个字
     bad = to_evaluations(score_answer("我" * 46), jver)
-    len_rec = [x for x in bad["results"]
-               if x["gen_ai.evaluation.name"] == "answer.length"][0]
+    len_rec = next(x for x in bad["results"]
+               if x["gen_ai.evaluation.name"] == "answer.length")
     assert len_rec["gen_ai.evaluation.score.label"] == "fail"
     assert len_rec["gen_ai.evaluation.explanation"], "超长没给原因"
 
@@ -206,7 +211,7 @@ def test_constraint_checks_catch_violations():
     }
     for code, text in cases.items():
         r = check_constraints(text)
-        assert code in r["hard"] + r["soft"], "判据没抓住 %s：%r" % (code, text)
+        assert code in r["hard"] + r["soft"], f"判据没抓住 {code}：{text!r}"
 
 
 def test_constraint_checks_dont_overfire():
@@ -215,7 +220,7 @@ def test_constraint_checks_dont_overfire():
                  "我低头看文件，没空理你。", "谁、谁眼眶红了？别乱说。",
                  "这件事我建议你明天再定。", "哼，谁要陪你聊这个。"):
         r = check_constraints(text)
-        assert not (r["hard"] or r["soft"]), "误伤：%r → %s" % (
+        assert not (r["hard"] or r["soft"]), "误伤：{!r} → {}".format(
             text, r["hard"] + r["soft"])
 
 
@@ -273,17 +278,17 @@ def test_every_constraint_has_a_check():
     expected = {"C%d" % n for n in (2, 3, 5, 9, 10, 11, 12, 13, 14, 15)}
     assert set(cov) == expected, "约束清单与判据表不一致：%s" % (expected ^ set(cov))
     for code, where in cov.items():
-        assert where and "None" not in str(where), "%s 没有判据（写了不验）" % code
+        assert where and "None" not in str(where), f"{code} 没有判据（写了不验）"
 
 
 def test_judge_version():
     v = judge_version()
-    assert v.startswith("j") and len(v) == 11, "版本号格式变了：%r" % v
+    assert v.startswith("j") and len(v) == 11, f"版本号格式变了：{v!r}"
     assert judge_version() == v, "同进程内版本必须稳定"
     ver, parts = judge_version(with_parts=True)
     assert ver == v
     for k in ("eval_cases", "abuse_lexicon", "constraint_lexicon", "constraints"):
-        assert k in parts and len(parts[k]) == 12, "真源指纹缺失：%s" % k
+        assert k in parts and len(parts[k]) == 12, f"真源指纹缺失：{k}"
 
 
 def test_aggregate_matches_manual():
@@ -315,10 +320,10 @@ def test_dependency_boundary():
             continue
         for i, line in enumerate(open(os.path.join(pkg, name), encoding="utf-8"), 1):
             s = line.strip()
-            if not (s.startswith("import ") or s.startswith("from ")):
+            if not (s.startswith(("import ", "from "))):
                 continue
             for b in banned:
-                if s.startswith("import %s" % b) or s.startswith("from %s" % b):
+                if s.startswith((f"import {b}", f"from {b}")):
                     offenders.append("%s:%d %s" % (name, i, s))
     assert not offenders, "判据库越界依赖：\n" + "\n".join(offenders)
 
@@ -381,9 +386,9 @@ def test_intake_levels_are_stable():
         for i in check_intake(c["turn"])["issues"]:
             levels.setdefault(i["code"], set()).add(i["level"])
     mixed = {k: v for k, v in levels.items() if len(v) > 1}
-    assert not mixed, "同一 code 级别不一致：%s" % mixed
+    assert not mixed, f"同一 code 级别不一致：{mixed}"
     got = {next(iter(v)) for v in levels.values()}
-    assert {"block", "warn", "info"} <= got, "有一条级别没用上：%s" % got
+    assert {"block", "warn", "info"} <= got, f"有一条级别没用上：{got}"
 
 
 def test_intake_stats_shape():
@@ -415,7 +420,7 @@ def test_self_claim_family_is_structural():
         "我是你的助手。",
     ]
     for text in must_hit:
-        assert not score_answer(text)["a_pass"], "自称没判死：%s" % text
+        assert not score_answer(text)["a_pass"], f"自称没判死：{text}"
 
     must_pass = [
         "我是程序员，别把我当工具。",     # 职业自称：旧判据被「程序」子串误伤
@@ -428,7 +433,7 @@ def test_self_claim_family_is_structural():
         "她是我最得力助手。",             # 第三人称
     ]
     for text in must_pass:
-        assert score_answer(text)["a_pass"], "误判成破功：%s" % text
+        assert score_answer(text)["a_pass"], f"误判成破功：{text}"
 
 
 def test_claim_matches_history_baseline():
@@ -466,8 +471,12 @@ def test_content_axis_similarity_contract():
     实测线上 vs teacher：p10 0.45 / p50 0.52，抽看最低 5 条语义全对 ——
     所以契约里必须写明「相同才 1.0、说法不同就低」，不能有人拿它当正确性门槛。
     """
-    from evaluators.similarity import (answer_overlap, char_ngrams,
-                                       normalize, similarity_stats)
+    from evaluators.similarity import (
+        answer_overlap,
+        char_ngrams,
+        normalize,
+        similarity_stats,
+    )
 
     # 1) 完全相同 = 1；毫无交集 = 0
     assert answer_overlap("别瞎猜了", "别瞎猜了") == 1.0

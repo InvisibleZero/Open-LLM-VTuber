@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """多套卷子横向对比 + 闸门参数扫描。
 
 纪律写进代码里：**holdout（期末卷）没带 `--final` 一律拒跑**。
@@ -27,8 +26,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from rag.rag_gate import (rag_gate_extract_signals,
-                          rag_gate_decide_signals)
+from rag.rag_gate import rag_gate_decide_signals, rag_gate_extract_signals
 from rag.rag_world import rag_world_search
 
 EVAL_DIR = os.path.normpath(os.path.join(

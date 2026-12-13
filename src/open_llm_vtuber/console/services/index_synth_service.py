@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """IndexTTS-2 合成请求：无代理 POST 与 /tts 参数整理。
 
 从 panel.py 的语音合成域抽出，刻意不依赖 panel / panel_events：

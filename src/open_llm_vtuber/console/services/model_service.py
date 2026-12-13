@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """模型列表与模型元数据的工具函数。
 
 从 panel.py 的模型域抽出，刻意不依赖 panel / panel_events：

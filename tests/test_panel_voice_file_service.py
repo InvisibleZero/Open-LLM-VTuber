@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 音色文件层（扫描 / 上传 / 删除 / speaker 解析）特征测试。
 
 先对旧 panel 入口跑通并记录基线，再迁移到
@@ -36,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 class FakeClock:
@@ -102,7 +101,7 @@ def _files(directory):
 
 
 def _conf(monkeypatch, online=""):
-    monkeypatch.setattr(panel, "load_conf", lambda: {})
+    monkeypatch.setattr(panel, "load_conf", dict)
     monkeypatch.setattr(panel, "get_path", lambda conf, path, d=None: online)
     monkeypatch.setattr(panel, "CONF_FIELDS", {"index.speaker": "S"})
 
@@ -521,7 +520,7 @@ def test_voice_file_resolves_key_and_file(env):
 def test_voice_file_falls_back_to_blend_stem(env, monkeypatch):
     f = env["blend"] / "blend_y.wav"
     f.write_bytes(b"x")
-    monkeypatch.setattr(panel, "list_voices", lambda: [])
+    monkeypatch.setattr(panel, "list_voices", list)
 
     assert panel.voice_file("blend_y") == os.path.abspath(str(f))
     assert panel.voice_file("blend_y.wav") == os.path.abspath(str(f))
@@ -529,7 +528,7 @@ def test_voice_file_falls_back_to_blend_stem(env, monkeypatch):
 
 def test_voice_file_does_not_escape_blend_dir(env, monkeypatch):
     (env["root"] / "secret.wav").write_bytes(b"x")
-    monkeypatch.setattr(panel, "list_voices", lambda: [])
+    monkeypatch.setattr(panel, "list_voices", list)
 
     assert panel.voice_file("../secret.wav") is None
 
@@ -558,14 +557,14 @@ def _svc():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.voice_file_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert s.MAX_UPLOAD_BYTES == 60 * 1024 * 1024\n"
         "assert s.PACK_CACHE_TTL == 60\n"
         "assert callable(s.list_voices)\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -635,9 +634,9 @@ def test_service_list_voices_empty_with_injected_deps(tmp_path):
         packs_dir=str(tmp_path / "p"), audio_ext=(".wav",),
         voice_cache={"sig": None, "items": []},
         pack_files=lambda force: [],
-        pack_meta=lambda: {},
-        voice_meta=lambda: {},
-        voice_store=lambda: {},
+        pack_meta=dict,
+        voice_meta=dict,
+        voice_store=dict,
         wav_duration=lambda path: None,
     )
     assert out == []
@@ -676,11 +675,11 @@ def test_service_delete_voice_rules(tmp_path):
     svc = _svc()
 
     def kwargs(**over):
-        base = dict(
-            load_conf=lambda: {}, get_path=lambda c, k, d: "",
-            speaker_field="S", list_voices=lambda: [],
-            read_store=lambda: {}, write_store=lambda d: None,
-            voice_cache={"sig": None}, log=lambda *a: None)
+        base = {
+            "load_conf": dict, "get_path": lambda c, k, d: "",
+            "speaker_field": "S", "list_voices": list,
+            "read_store": dict, "write_store": lambda d: None,
+            "voice_cache": {"sig": None}, "log": lambda *a: None}
         base.update(over)
         return base
 
@@ -720,8 +719,8 @@ def test_service_voice_file_resolution(tmp_path):
     absf.write_bytes(b"x")
 
     def kw(voices):
-        return dict(list_voices=lambda: voices, blend_dir=str(blend),
-                    audio_ext=(".wav",))
+        return {"list_voices": lambda: voices, "blend_dir": str(blend),
+                    "audio_ext": (".wav",)}
 
     assert svc.voice_file("", **kw([])) is None
     assert svc.voice_file(str(absf), **kw([])) == str(absf)

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 模型生命周期（组装 / 重建 / 预热 / 预热接口）特征测试。
 
 先对旧 panel.assemble_modelfile / rebuild_model / llm_warm / llm_warm_view
@@ -32,9 +31,8 @@ SRC = ROOT / "src"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-import prompt_stack.prompt_turn as prompt_turn  # noqa: E402
-
+import panel
+from prompt_stack import prompt_turn
 
 # ---------------------------------------------------------------- 组装 Modelfile
 
@@ -358,7 +356,7 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.model_lifecycle_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
@@ -366,7 +364,7 @@ def test_service_imports_without_panel_or_panel_events():
         "assert s.REBUILD_STOP_TIMEOUT == 60\n"
         "assert s.WARM_PS_TIMEOUT == 5\n"
         "assert s.WARM_CHAT_TIMEOUT == 900\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -375,7 +373,7 @@ def test_service_assemble_standalone():
     svc = _service()
     written = {}
     out = svc.assemble_modelfile(
-        load_conf=lambda: {}, get_path=lambda c, k, d=None: "P",
+        load_conf=dict, get_path=lambda c, k, d=None: "P",
         conf_fields={"character.persona_prompt": "k"},
         split_persona=lambda t: ("P", "S"),
         active_chara=lambda: {"params": {"temperature": "0.3"}},

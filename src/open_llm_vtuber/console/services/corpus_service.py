@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """语料汇总：daily.jsonl 的状态统计与「重新汇总」的编排。
 
 从 panel.py 的语料域抽出，刻意不依赖 panel / panel_events：

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """工具 scope 的单测：common 永远可见、非 common 只给命中企划、无企划时回全量。"""
 
 import json
@@ -9,7 +8,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-from open_llm_vtuber.mcpp.tool_manager import (  # noqa: E402
+from open_llm_vtuber.mcpp.tool_manager import (
     ToolManager,
     load_tool_scopes,
 )

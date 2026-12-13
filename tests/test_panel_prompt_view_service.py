@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 提示词只读视图（本批）特征测试。
 
 先把旧 panel.prompt_layers_view / prompt_program_view / prompt_probe_hash /
@@ -30,8 +29,7 @@ SRC = ROOT / "src"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- 假模块工具
 
@@ -477,7 +475,7 @@ def _service():
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.prompt_view_service as s\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
@@ -486,7 +484,7 @@ def test_service_imports_without_panel_or_panel_events():
         "assert 'rag' not in sys.modules, 'service 顶层导入了 rag'\n"
         "assert s.prompt_probe_hash('x', build=lambda **kw: {'system_hash': kw['utterance']})"
         " == 'x'\n"
-    ) % str(SRC)
+    )
     subprocess.run(
         [sys.executable, "-c", code],
         cwd=str(ROOT),

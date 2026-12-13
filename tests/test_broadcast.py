@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """开播 / 停播的编排测试：分阶段报错、停播不碰主服务。
 
 不真的起服务、不真的连直播间：把 pack_go_on_air / start_server / 桥启停都换成记录器。
@@ -13,8 +12,8 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import panel                                              # noqa: E402
-import prompt_stack.prompt_bundle as pb                   # noqa: E402
+import panel
+import prompt_stack.prompt_bundle as pb
 
 
 class _fake:
@@ -89,7 +88,7 @@ def test_server_start_failure_reports_stage_server():
 
 
 def test_bridge_failure_reports_half_state():
-    with _fake(bridge_ok=False) as f:
+    with _fake(bridge_ok=False):
         r = panel.broadcast_start({})
     assert r["ok"] is False and r["stage"] == "bridge"
     assert "配置已上播" in r["msg"] and "还没填直播间号" in r["msg"]
@@ -109,7 +108,7 @@ def test_stop_only_touches_bridge():
 
 
 def test_stop_when_bridge_down_reports_clearly():
-    with _fake(bridge_ok=False) as f:
+    with _fake(bridge_ok=False):
         r = panel.broadcast_stop({})
     assert r["ok"] is False and "没在运行" in r["msg"]
 

@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 人设域（提示词拆分/拼接 + 两套 JSON 存档库）特征测试。
 
 先对旧 panel 跑通，再迁移到 console 人设服务；同一批用例保持通过，
@@ -18,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
+import panel
 
 
 @pytest.fixture
@@ -191,7 +190,7 @@ def test_migrate_v4_splits_train_layer_and_keeps_existing(libs, monkeypatch):
     train.write_text(json.dumps({"version": 1, "items": [
         {"name": "a", "train_prompt": "用户改过的训练A"}]}, ensure_ascii=False),
         encoding="utf-8")
-    monkeypatch.setattr(panel, "load_conf", lambda: {})
+    monkeypatch.setattr(panel, "load_conf", dict)
     data = panel.persona_lib()
     names = {x["name"]: x for x in data["items"]}
     assert data["version"] == 8
@@ -236,18 +235,18 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from open_llm_vtuber.console.services import persona_service  # noqa: E402
+from open_llm_vtuber.console.services import persona_service
 
 
 def test_service_imports_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.persona_service as m\n"
         "assert 'panel' not in sys.modules, 'service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'service 反向导入了 panel_events'\n"
         "assert m.STYLE_RE and m.split_persona('x') == ('x', None)\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 

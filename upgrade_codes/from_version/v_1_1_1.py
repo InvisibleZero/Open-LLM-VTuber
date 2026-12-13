@@ -1,4 +1,5 @@
 import copy
+
 import yaml
 
 
@@ -63,12 +64,11 @@ class to_v_1_2_1:
 
             upgraded = copy.deepcopy(model)
 
-            if name in upgrades:
-                if name == "mao_pro":
-                    upgraded["url"] = (
-                        "/live2d-models/mao_pro/runtime/mao_pro.model3.json"
-                    )
-                    upgraded["kScale"] = 0.5
+            if name in upgrades and name == "mao_pro":
+                upgraded["url"] = (
+                    "/live2d-models/mao_pro/runtime/mao_pro.model3.json"
+                )
+                upgraded["kScale"] = 0.5
 
             new_models.append(upgraded)
 

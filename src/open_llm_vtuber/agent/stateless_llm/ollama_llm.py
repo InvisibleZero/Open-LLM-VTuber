@@ -1,6 +1,8 @@
 import atexit
+
 import requests
 from loguru import logger
+
 from .openai_compatible_llm import AsyncLLM
 
 

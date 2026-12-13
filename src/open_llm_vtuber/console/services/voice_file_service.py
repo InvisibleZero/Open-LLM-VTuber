@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """音色文件层：扫描 voices / blend / voice-packs，上传、删除与 speaker 解析。
 
 从 panel.py 的 IndexTTS 音色文件域抽出，刻意不依赖 panel / panel_events：

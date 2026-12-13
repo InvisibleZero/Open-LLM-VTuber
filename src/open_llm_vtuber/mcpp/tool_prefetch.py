@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """闸门放行后的「预取」：不依赖模型自己调工具，先把答案查好。
 
 为什么需要这一层：
@@ -19,7 +18,7 @@
 import datetime
 import json
 import time
-from typing import Any, Dict, Optional
+from typing import Any
 
 from loguru import logger
 
@@ -72,7 +71,7 @@ def tool_prefetch_format(tool_name: str, text: str, question: str = "") -> str:
 
 
 
-def tool_prefetch_first_title(search_text: str) -> Optional[str]:
+def tool_prefetch_first_title(search_text: str) -> str | None:
     """从搜索结果里取第一条标题。取不到返回 None（= 这个词条不存在）。"""
     if not search_text or not search_text.startswith(_SEARCH_PREFIX):
         return None
@@ -97,10 +96,10 @@ def tool_prefetch_is_disambiguation(first_para: str) -> bool:
 
 async def tool_prefetch_run(
     executor: Any,
-    plan: Dict[str, Any],
+    plan: dict[str, Any],
     summarize_chars: int = 80,
     question: str = "",
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """按 plan 调工具。两跳（搜索→取首段）自己串，不让模型参与。
 
     plan 来自 `tool_entity_extract`：
@@ -161,6 +160,7 @@ async def tool_prefetch_run(
     via = "rule"
     if tool in ("moegirl_page", "moegirl_search"):
         import asyncio
+
         from .tool_small_llm import tool_small_llm_rewrite
         # **必须放线程**：rewrite 是同步 HTTP（最长 8 秒）。直接在协程里调会把
         # 整个服务的事件循环卡住，主模型那一轮也跟着停——那就谈不上和 0.5B 并行了。

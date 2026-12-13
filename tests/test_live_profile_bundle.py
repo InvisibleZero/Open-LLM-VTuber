@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """直播档案 ↔ 提示词包的绑定规则。
 
 上线用的是「包」，档案只是「谁 + 哪个模型 + 哪个音色」；两边对不上就不许上播。
@@ -15,9 +14,9 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-import prompt_stack.prompt_bundle as pb                     # noqa: E402
-import panel                                                # noqa: E402
-from prompt_stack.prompt_bundle import prompt_bundle_build  # noqa: E402
+import panel
+import prompt_stack.prompt_bundle as pb
+from prompt_stack.prompt_bundle import prompt_bundle_build
 
 
 def _tmpdir():
@@ -78,7 +77,7 @@ class _patched:
 
 def test_no_bundle_refused():
     it = _profile()
-    b, err, warn = panel.live_profile_bundle_check(it)
+    b, err, _warn = panel.live_profile_bundle_check(it)
     assert b is None and "没绑提示词包" in err
 
 
@@ -86,7 +85,7 @@ def test_model_mismatch_refused():
     d, bundle = _bundle(model="qwen2.5:14b")
     with _patched(d):
         it = _profile(model="lora_test_7b:latest", bundle=bundle)
-        b, err, warn = panel.live_profile_bundle_check(it)
+        b, err, _warn = panel.live_profile_bundle_check(it)
     assert b is None
     assert "不是一个模型" in err, err
     assert "qwen2.5:14b" in err and "lora_test_7b" in err
@@ -132,7 +131,7 @@ def test_payload_takes_persona_from_bundle():
     try:
         it = _profile(bundle=bundle)
         it["voice"] = {"speaker": speaker, "name": "v", "emo": {}}
-        payload, warnings = panel.live_profile_payload(it, bundle)
+        payload, _warnings = panel.live_profile_payload(it, bundle)
     finally:
         panel.INDEX_BLEND, panel.model_layer_digests = old
     assert payload["character.persona_prompt"] == "包里的人设正文。"
@@ -144,7 +143,7 @@ def test_fingerprint_mismatch_refused():
     with _patched(d):
         it = _profile(bundle=bundle)
         it["prompt_bundle"]["fingerprint"] = "deadbeefdeadbeef"
-        b, err, warn = panel.live_profile_bundle_check(it)
+        b, err, _warn = panel.live_profile_bundle_check(it)
     assert b is None and "指纹" in err
 
 
@@ -157,7 +156,7 @@ def test_unverified_bundle_refused():
     json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False)
     with _patched(d):
         it = _profile(bundle=bundle)
-        b, err, warn = panel.live_profile_bundle_check(it)
+        b, err, _warn = panel.live_profile_bundle_check(it)
     assert b is None and "回归" in err
 
 

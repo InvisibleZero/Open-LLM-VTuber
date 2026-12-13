@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel HTTP 业务 / 查询域特征测试。
 
 先对旧 panel 跑通，再迁移到 console 服务；同一批用例保持通过，
@@ -17,9 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-import panel_events  # noqa: E402
-
+import panel
+import panel_events
 
 # ---------------------------------------------------------------- 业务域
 
@@ -247,14 +245,14 @@ def test_state_all_assembles_contract(tmp_path, monkeypatch):
     monkeypatch.setattr(panel, "parse_modelfile", lambda: {"params": {}})
     monkeypatch.setattr(panel, "live_bridge_parse", lambda: {"room": []})
     monkeypatch.setattr(panel, "ollama_status", lambda: {"models": ["a"]})
-    monkeypatch.setattr(panel, "train_base_list", lambda: [])
+    monkeypatch.setattr(panel, "train_base_list", list)
     monkeypatch.setattr(panel, "base_tag", lambda p: "tag")
     monkeypatch.setattr(panel, "latest_adapter", lambda: "adapter1")
     monkeypatch.setattr(panel, "persona_list", lambda: [{"name": "p"}])
     monkeypatch.setattr(panel, "train_list", lambda: [{"name": "t"}])
     monkeypatch.setattr(panel, "train_default", lambda: {"name": "t"})
     monkeypatch.setattr(panel, "model_meta_read", lambda: {"m": {}})
-    monkeypatch.setattr(panel, "seeds_list", lambda: [])
+    monkeypatch.setattr(panel, "seeds_list", list)
     monkeypatch.setattr(panel, "proto_flags", lambda models: ["a"])
     monkeypatch.setattr(panel, "server_status", lambda: {"running": True})
     monkeypatch.setattr(panel, "live_bridge_status", lambda: {"running": False})
@@ -320,23 +318,23 @@ def test_state_all_uses_first_default_base(tmp_path, monkeypatch):
         {"path": "a", "default": False},
         {"path": "b", "default": True},
     ])
-    monkeypatch.setattr(panel, "state_conf", lambda: {})
-    monkeypatch.setattr(panel, "parse_modelfile", lambda: {})
-    monkeypatch.setattr(panel, "live_bridge_parse", lambda: {})
+    monkeypatch.setattr(panel, "state_conf", dict)
+    monkeypatch.setattr(panel, "parse_modelfile", dict)
+    monkeypatch.setattr(panel, "live_bridge_parse", dict)
     monkeypatch.setattr(panel, "ollama_status", lambda: {"models": []})
-    monkeypatch.setattr(panel, "persona_list", lambda: [])
-    monkeypatch.setattr(panel, "train_list", lambda: [])
-    monkeypatch.setattr(panel, "train_default", lambda: {})
-    monkeypatch.setattr(panel, "model_meta_read", lambda: {})
-    monkeypatch.setattr(panel, "seeds_list", lambda: [])
+    monkeypatch.setattr(panel, "persona_list", list)
+    monkeypatch.setattr(panel, "train_list", list)
+    monkeypatch.setattr(panel, "train_default", dict)
+    monkeypatch.setattr(panel, "model_meta_read", dict)
+    monkeypatch.setattr(panel, "seeds_list", list)
     monkeypatch.setattr(panel, "proto_flags", lambda models: [])
-    monkeypatch.setattr(panel, "server_status", lambda: {})
-    monkeypatch.setattr(panel, "live_bridge_status", lambda: {})
-    monkeypatch.setattr(panel, "desk_status", lambda: {})
-    monkeypatch.setattr(panel, "task_status", lambda: {})
-    monkeypatch.setattr(panel, "index_status", lambda: {})
-    monkeypatch.setattr(panel, "corpus_status", lambda: {})
-    monkeypatch.setattr(panel, "source_summary", lambda: [])
+    monkeypatch.setattr(panel, "server_status", dict)
+    monkeypatch.setattr(panel, "live_bridge_status", dict)
+    monkeypatch.setattr(panel, "desk_status", dict)
+    monkeypatch.setattr(panel, "task_status", dict)
+    monkeypatch.setattr(panel, "index_status", dict)
+    monkeypatch.setattr(panel, "corpus_status", dict)
+    monkeypatch.setattr(panel, "source_summary", list)
     monkeypatch.setattr(panel, "latest_adapter", lambda: None)
     monkeypatch.setattr(panel, "modelfile_path", lambda: str(tmp_path / "none"))
     monkeypatch.setattr(panel, "GGUF_DIR", str(tmp_path / "none"))
@@ -350,8 +348,8 @@ def test_selftest_all_reports_ok_and_failures(monkeypatch):
     def boom():
         raise RuntimeError("坏文件")
 
-    monkeypatch.setattr(panel, "parse_modelfile", lambda: {})
-    monkeypatch.setattr(panel, "live_bridge_parse", lambda: {})
+    monkeypatch.setattr(panel, "parse_modelfile", dict)
+    monkeypatch.setattr(panel, "live_bridge_parse", dict)
     monkeypatch.setattr(panel, "port_open", lambda port: port == 11434)
     assert panel.selftest_all() == {
         "conf_parse": True,
@@ -448,26 +446,26 @@ def test_voice_ref_bytes_missing_and_hit(monkeypatch):
 
 # ---------------------------------------------------------------- 服务层独立测试
 
-import subprocess  # noqa: E402
+import subprocess
 
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from open_llm_vtuber.console.services import http_business_service as biz  # noqa: E402
-from open_llm_vtuber.console.services import http_query_service as query  # noqa: E402
+from open_llm_vtuber.console.services import http_business_service as biz
+from open_llm_vtuber.console.services import http_query_service as query
 
 
 def test_services_import_without_panel_or_panel_events():
     code = (
         "import sys\n"
-        "sys.path.insert(0, %r)\n"
+        f"sys.path.insert(0, {str(SRC)!r})\n"
         "import open_llm_vtuber.console.services.http_business_service as b\n"
         "import open_llm_vtuber.console.services.http_query_service as q\n"
         "assert 'panel' not in sys.modules, 'business service 反向导入了 panel'\n"
         "assert 'panel_events' not in sys.modules, 'query service 反向导入了 panel_events'\n"
         "assert callable(b.state_all) and callable(q.turns_recent)\n"
-    ) % str(SRC)
+    )
     subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
                    check=True, capture_output=True, text=True)
 
@@ -572,7 +570,7 @@ def _state_deps(tmp_path):
         "parse_modelfile": lambda: {"params": {}},
         "live_bridge_parse": lambda: {"room": []},
         "ollama_status": lambda: {"models": ["a"]},
-        "train_base_list": lambda: [],
+        "train_base_list": list,
         "hf_base": str(hf),
         "base_tag": lambda p: "tag",
         "modelfile_path": lambda: str(modelfile),
@@ -590,7 +588,7 @@ def _state_deps(tmp_path):
         "num_params": {"temperature": 1},
         "proto_flags": lambda models: ["a"],
         "model_meta_read": lambda: {"m": {}},
-        "seeds_list": lambda: [],
+        "seeds_list": list,
         "quant_tags": ["q4"],
         "server_status": lambda: {"running": True},
         "live_bridge_status": lambda: {"running": False},
@@ -624,7 +622,7 @@ def test_service_state_all_with_injected_deps(tmp_path):
 
 def test_service_selftest_all_with_injected_deps():
     assert biz.selftest_all(
-        parse_modelfile=lambda: {}, live_bridge_parse=lambda: {},
+        parse_modelfile=dict, live_bridge_parse=dict,
         port_open=lambda port: port == 12393) == {
         "conf_parse": True, "modelfile_parse": True, "bridge_parse": True,
         "ollama": False, "server": True}

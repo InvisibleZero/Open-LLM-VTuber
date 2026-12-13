@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """用「干净验证集」检验判据有没有过拟合。
 
 对比三组：
@@ -17,7 +16,7 @@ ROOT = r"E:\_AI\Projects\VTuber\Open-LLM-VTuber"
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-import live_bridge as lb  # noqa: E402
+import live_bridge as lb
 
 OLD = os.path.join(ROOT, "tests", "eval_cases.jsonl")
 VERIFY = os.path.join(ROOT, "tests", "eval_holdout.jsonl")

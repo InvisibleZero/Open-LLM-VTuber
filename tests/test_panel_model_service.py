@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 """panel 模型域纯工具（训练产物前缀识别 / 原型过滤）特征测试。
 
 先对迁移前的 panel 入口跑通这一组，再把实现搬到
@@ -18,8 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel  # noqa: E402
-
+import panel
 
 # ---------------------------------------------------------------- panel 入口特征测试
 # 迁移前后跑同一组，作为兼容契约。

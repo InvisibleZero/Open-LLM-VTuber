@@ -1,6 +1,6 @@
 # upgrade/comment_sync.py
-from typing import Dict
 from logging import Logger
+
 from ruamel.yaml import YAML
 from ruamel.yaml.comments import CommentedMap
 
@@ -12,7 +12,7 @@ class CommentSynchronizer:
         user_path: str,
         logger: Logger,
         yaml: YAML,
-        texts_compare: Dict[str, str],
+        texts_compare: dict[str, str],
     ):
         self.default_path = default_path
         self.user_path = user_path
