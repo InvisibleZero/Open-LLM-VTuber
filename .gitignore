@@ -117,3 +117,7 @@ live_topic_state.json
 **/bin/
 **/obj/
 *.pdb
+
+# Generated lint reports and Python build metadata
+ruff_report.json
+*.egg-info/
