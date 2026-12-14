@@ -16,10 +16,12 @@ REQUIRED_STEPS = ["pack", "rag", "input", "quality", "bundle"]
 def gate(tmp_path, monkeypatch, capsys):
     baseline = tmp_path / "eval_baseline.json"
     baseline.write_text(
-        json.dumps({
-            "headline": {"value": 85, "total": 20},
-            "thresholds": {"hard_drop": 15, "warn_drop": 10},
-        }),
+        json.dumps(
+            {
+                "headline": {"value": 85, "total": 20},
+                "thresholds": {"hard_drop": 15, "warn_drop": 10},
+            }
+        ),
         encoding="utf-8",
     )
     monkeypatch.setattr(eval_gate, "BASELINE", str(baseline))
@@ -32,13 +34,15 @@ def gate(tmp_path, monkeypatch, capsys):
     judge = Mock(return_value=(True, "ok", {}))
     monkeypatch.setattr(eval_gate, "judge_quality", judge)
     monkeypatch.setattr(eval_gate, "judge_rag", judge)
-    monkeypatch.setattr(eval_gate, "STEPS", [dict(s, judge=judge) for s in eval_gate.STEPS])
+    monkeypatch.setattr(
+        eval_gate, "STEPS", [dict(s, judge=judge) for s in eval_gate.STEPS]
+    )
 
     def invoke(*args):
         monkeypatch.setattr(sys, "argv", ["eval_gate.py", "--json", *args])
         rc = eval_gate.main()
         summary = json.loads(capsys.readouterr().out.splitlines()[-1])
-        report_path, = tmp_path.glob("eval_gate_*.json")
+        (report_path,) = tmp_path.glob("eval_gate_*.json")
         return rc, summary, json.loads(report_path.read_text(encoding="utf-8"))
 
     return invoke, run, model_ok, judge, baseline

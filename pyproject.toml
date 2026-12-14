@@ -27,7 +27,7 @@ dependencies = [
     "pyyaml>=6.0.2",
     "requests>=2.32.3",
     "ruamel-yaml>=0.18.10",
-    "ruff>=0.8.6",
+    "ruff==0.14.14",
     "scipy>=1.14.1",
     "sherpa-onnx>=1.10.39",
     "soundfile>=0.12.1",
@@ -36,6 +36,7 @@ dependencies = [
     "torch>=2.6.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "torch>=2.6.0; sys_platform != 'darwin'",
     "tqdm>=4.67.1",
+    "typing-extensions>=4.0.0",
     "uvicorn[standard]>=0.33.0",
     "websocket-client>=1.8.0",
     "letta-client>=0.1.100",
@@ -83,8 +84,11 @@ forbidden_modules = ["prompt_stack"]
 
 [tool.ruff]
 target-version = "py310"
+required-version = "==0.14.14"
 
 [tool.ruff.lint]
+# Freeze the existing default rules; expand them separately from cleanup.
+select = ["E4", "E7", "E9", "F"]
 # Ignore E402 (module level import not at top of file) for the run_bilibili_live.py script
 per-file-ignores = { "scripts/run_bilibili_live.py" = ["E402"] }
 

@@ -1144,6 +1144,7 @@ typing-extensions==4.15.0
     #   letta-client
     #   mcp
     #   multidict
+    #   open-llm-vtuber
     #   openai
     #   pydantic
     #   pydantic-core

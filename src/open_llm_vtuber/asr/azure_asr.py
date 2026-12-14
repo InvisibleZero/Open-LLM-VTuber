@@ -21,6 +21,7 @@ class VoiceRecognition(ASRInterface):
         languages=None,
         callback: Callable = logger.info,
     ):
+        """Configure auto-detection; omitted or None languages use en-US and zh-CN."""
         if languages is None:
             languages = ["en-US", "zh-CN"]
         if not subscription_key or not region:

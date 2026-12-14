@@ -15,8 +15,9 @@ Open-LLM-VTuber is a voice-interactive AI companion with Live2D avatar support t
 - **Update project**: `uv run upgrade.py`
 
 ### Code Quality
-- **Lint code**: `ruff check .`
-- **Format code**: `ruff format .`
+- **Ruff version**: use `0.14.14` via `uv run ruff`; pre-commit and CI use the same version and read `[tool.ruff]` in `pyproject.toml`. The lint selection is `E4`, `E7`, `E9`, and `F`, with a per-file exception for `E402` in `scripts/run_bilibili_live.py`.
+- **Lint code**: `uv run ruff check .`
+- **Check code formatting**: `uv run ruff format --check .`
 - **Run pre-commit hooks**: `pre-commit run --all-files`
 
 ### Server Configuration
