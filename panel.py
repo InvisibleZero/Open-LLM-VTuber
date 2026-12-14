@@ -176,7 +176,7 @@ def _code_version():
 
 
 def _config_hash():
-    return event_context_service.config_hash(conf=CONF, read_text=read_text)
+    return event_context_service.config_hash(conf=CONF)
 
 
 _CODE_VERSION = None
@@ -293,7 +293,7 @@ def latest_adapter():
 SRC = os.path.join(ROOT, "src")
 if SRC not in sys.path:
     sys.path.insert(0, SRC)
-from open_llm_vtuber.console.services import (
+from open_llm_vtuber.console.services import (  # noqa: E402 (src path bootstrap above)
     answer_book_service,
     bridge_config_service,
     bridge_runtime_service,
@@ -377,7 +377,6 @@ _scan = config_service._scan
 _split_comment = config_service._split_comment
 _block_end = config_service._block_end
 _fmt_scalar = config_service._fmt_scalar
-_yaml_scalar = config_service._yaml_scalar
 check_scope = config_service.check_scope
 
 
@@ -3230,8 +3229,14 @@ class Handler(BaseHTTPRequestHandler):
                 _mark_span(sp, result)
                 return self._json(result)
         except Exception as e:
-            log_block(traceback.format_exc(), "error")
-            return self._json({"ok": False, "msg": f"{type(e).__name__}: {e}",
+            if u.path == "/api/save":
+                # Request validation or I/O errors may include submitted input.
+                message = f"保存配置失败（{type(e).__name__}）"
+                log_block(message, "error")
+            else:
+                log_block(traceback.format_exc(), "error")
+                message = f"{type(e).__name__}: {e}"
+            return self._json({"ok": False, "msg": message,
                                "trace_id": getattr(sp, "trace_id", None)}, 500)
 
 

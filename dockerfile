@@ -44,6 +44,11 @@ RUN printf '%s\n' \
   '  exit 1' \
   'fi' \
   '' \
+  '# Optional local MCP settings, supplied at runtime instead of baked into the image' \
+  'if [ -f "/app/conf/mcp_servers.json" ]; then' \
+  '  ln -sf /app/conf/mcp_servers.json /app/mcp_servers.json' \
+  'fi' \
+  '' \
   '# 2) model_dict.json (optional)' \
   'if [ -f "/app/conf/model_dict.json" ]; then' \
   '  ln -sf /app/conf/model_dict.json /app/model_dict.json' \

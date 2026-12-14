@@ -32,7 +32,7 @@ sys.path.insert(0, PROJECT_ROOT)
 # 项目包在 src/ 下，桥要复用项目里的抽词模块
 sys.path.insert(0, os.path.join(PROJECT_ROOT, "src"))
 
-from open_llm_vtuber.live.danmaku_extract import (
+from open_llm_vtuber.live.danmaku_extract import (  # noqa: E402 (src path bootstrap above)
     DANMAKU_EXTRACT_DONE,
     DanmakuExtractWorker,
 )
@@ -1256,7 +1256,10 @@ def main():
     parser.add_argument("--test", action="store_true", help="本地测试模式，从标准输入读弹幕")
     args = parser.parse_args()
 
-    # 桥日志落盘：默认 loguru 只打到 stderr（控制台窗口），进程一关就丢，事后无法
+    logger.remove()
+    logger.add(sys.stderr, diagnose=False)
+
+    # 桥日志落盘：只打到 stderr（控制台窗口），进程一关就丢，事后无法
     # 排查「这条弹幕被拦了吗 / 抽词命中没 / 预查查到没」。落成按天分文件、留 7 天。
     # enqueue=True 让写盘走后台线程，不阻塞桥的 asyncio 事件循环（抽词/ws 都靠它）。
     _log_dir = os.path.join(PROJECT_ROOT, "logs")
@@ -1264,7 +1267,7 @@ def main():
     logger.add(
         os.path.join(_log_dir, "bridge_{time:YYYY-MM-DD}.log"),
         rotation="00:00", retention="7 days",
-        encoding="utf-8", enqueue=True,
+        encoding="utf-8", enqueue=True, diagnose=False,
     )
 
     room_ids, sessdata, character_name = [], "", ""
@@ -1283,7 +1286,7 @@ def main():
             # 角色名给点名判据用（「沈清寒」→ 观众喊「清寒」也算点名）
             character_name = getattr(cfg.character_config, "character_name", "") or ""
         except Exception as e:
-            logger.error(f"读取 conf.yaml 失败：{e}")
+            logger.error("读取 conf.yaml 失败：{}", type(e).__name__)
 
     if not args.test and not room_ids:
         logger.error("没有直播间 ID，请在 conf.yaml 的 live_config.bilibili_live.room_ids 填入，或用 --room 指定")

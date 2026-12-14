@@ -22,8 +22,12 @@ async def main():
     try:
         # Load configuration
         config_path = os.path.join(project_root, "conf.yaml")
-        config_data = read_yaml(config_path)
-        config = validate_config(config_data)
+        try:
+            config_data = read_yaml(config_path)
+            config = validate_config(config_data)
+        except Exception as e:
+            logger.error("Could not load conf.yaml ({})", type(e).__name__)
+            return
 
         # Extract BiliBili Live configuration
         bilibili_config = config.live_config.bilibili_live
@@ -55,6 +59,8 @@ async def main():
 
 
 if __name__ == "__main__":
+    logger.remove()
+    logger.add(sys.stderr, diagnose=False)
     try:
         asyncio.run(main())
     except KeyboardInterrupt:

@@ -554,7 +554,13 @@ class WebSocketHandler:
     ) -> None:
         """Handle fetching available configurations"""
         context = self.client_contexts[client_uid]
-        config_files = scan_config_alts_directory(context.system_config.config_alts_dir)
+        try:
+            config_files = scan_config_alts_directory(context.system_config.config_alts_dir)
+        except Exception as e:
+            message = f"Error listing configurations ({type(e).__name__})"
+            logger.error(message)
+            await websocket.send_text(json.dumps({"type": "error", "message": message}))
+            return
         await websocket.send_text(
             json.dumps({"type": "config-files", "configs": config_files})
         )
@@ -566,7 +572,14 @@ class WebSocketHandler:
         config_file_name = data.get("file")
         if config_file_name:
             context = self.client_contexts[client_uid]
-            await context.handle_config_switch(websocket, config_file_name)
+            try:
+                await context.handle_config_switch(websocket, config_file_name)
+            except WebSocketDisconnect:
+                raise
+            except Exception:
+                # ServiceContext already logged the failure and sent a safe error.
+                # The original parser/validator exception may contain input values.
+                return
 
     async def _handle_fetch_backgrounds(
         self, websocket: WebSocket, client_uid: str, data: WSMessage

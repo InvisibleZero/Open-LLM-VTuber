@@ -11,6 +11,7 @@
 - INT_FIELDS 里的项转 int；BLOCK_FIELDS 里的字符串按块文本写回。
 """
 
+import json
 import math
 import re
 
@@ -19,7 +20,13 @@ import yaml  # PyYAML：只用来读取
 
 def load_conf(conf_path):
     with open(conf_path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+        try:
+            return yaml.safe_load(f) or {}
+        except yaml.YAMLError as e:
+            # Parser snippets include the original line, which may be a credential.
+            mark = getattr(e, "problem_mark", None)
+            location = f"，第 {mark.line + 1} 行第 {mark.column + 1} 列" if mark else ""
+            raise ValueError(f"conf.yaml 解析失败（{type(e).__name__}{location}）") from None
 
 
 def get_path(conf, path, default=None):
@@ -62,9 +69,14 @@ def _scan(lines):
 def _split_comment(rest):
     """把「值 + 行内注释」拆开，引号里的 # 不算注释，注释前的空格保留。"""
     q = None
+    escaped = False
     for idx, ch in enumerate(rest):
         if q:
-            if ch == q:
+            if escaped:
+                escaped = False
+            elif q == '"' and ch == "\\":
+                escaped = True
+            elif ch == q:
                 q = None
         elif ch in "'\"":
             q = ch
@@ -164,28 +176,7 @@ CONF_FIELDS = {
 }
 
 BLOCK_FIELDS = {"character.persona_prompt"}
-
-
-def _yaml_scalar(raw):
-    """把 YAML 行里的原始文本还原成可比较的标量。
-
-    不还原的话，「改前」是字符串 "True"、「改后」是布尔 false —— 同一条事件里
-    两种类型，事后比对和统计都要额外抹平，而且看不出到底变没变。
-    """
-    s = (raw or "").strip()
-    if s in ("True", "true"):
-        return True
-    if s in ("False", "false"):
-        return False
-    if s in ("", "None", "null", "~"):
-        return None
-    if re.fullmatch(r"-?\d+", s):
-        return int(s)
-    if re.fullmatch(r"-?\d+\.\d*", s):
-        return float(s)
-    if len(s) >= 2 and s[0] == s[-1] and s[0] in "'\"":
-        return s[1:-1]
-    return s
+WRITE_ONLY_FIELDS = {"live.sessdata"}
 
 
 def apply_conf(payload, conf_path, *, read_text, atomic_write, emit=None):
@@ -215,6 +206,8 @@ def apply_conf(payload, conf_path, *, read_text, atomic_write, emit=None):
 
     edits = []
     for key, val in payload.items():
+        if key in WRITE_ONLY_FIELDS and not isinstance(val, str):
+            raise ValueError(f"「{key}」必须是字符串")
         path = tuple(CONF_FIELDS[key].split("."))
         if path not in index:
             raise ValueError(f"conf.yaml 里找不到 {CONF_FIELDS[key]}")
@@ -222,7 +215,8 @@ def apply_conf(payload, conf_path, *, read_text, atomic_write, emit=None):
         # 原来那一行是数字，就别让文字或空串顶上去（会写成 'None' / '' 这种坏值）。
         # 判「原来是数字」而不是维护一张类型表：清单以后增删字段也不用跟着改。
         old_raw = _split_comment(raw)[0].strip()
-        if isinstance(val, str) and re.fullmatch(r"-?\d+(\.\d+)?", old_raw or ""):
+        if key not in WRITE_ONLY_FIELDS and isinstance(val, str) and re.fullmatch(
+                r"-?\d+(\.\d+)?", old_raw or ""):
             raise ValueError(f"「{key}」是数字项，不能填文字或留空（清空等于不改）")
         if key in INT_FIELDS and val is not None:
             try:
@@ -237,33 +231,32 @@ def apply_conf(payload, conf_path, *, read_text, atomic_write, emit=None):
     for is_block, i, ind, raw, val, key in sorted(edits, key=lambda e: e[1], reverse=True):
         if is_block:
             j = _block_end(lines, i, ind)
-            before = "\n".join(lines[i + 1:j])
             pad = " " * (ind + 2)
             body = [(pad + ln) if ln.strip() else "" for ln in str(val).rstrip("\n").split("\n")]
             lines[i + 1:j] = body
-            changes[key] = {"old": before, "new": str(val)}
         else:
             m = RE_KEY.match(lines[i])
             _, comment = _split_comment(m.group(3))
-            before = _yaml_scalar(_split_comment(raw)[0])
-            lines[i] = f"{m.group(1)}{m.group(2)}: {_fmt_scalar(val, m.group(3))}{comment}"
-            changes[key] = {"old": before, "new": val}
+            # Quoted YAML scalars must not let a credential inject extra lines.
+            scalar = json.dumps(val, ensure_ascii=False) if key in WRITE_ONLY_FIELDS else _fmt_scalar(val, m.group(3))
+            lines[i] = f"{m.group(1)}{m.group(2)}: {scalar}{comment}"
+        changes[key] = True
 
     atomic_write(conf_path, "\n".join(lines))
-    # 配置变更单独记一条，记「哪个键、改前是什么、改后是什么」。
-    # 以前上播只记「写了 conf n 项」，事后发现模型不对时仍要去翻配置文件比对。
-    # 用字典不用列表：字典形式的摘要有 20 个键的余量，列表只留前 5 项，
-    # 而上播一次能改十几项，靠后的会被悄悄截掉。
+    # 只记录已通过白名单的字段及写入结果，不记录任何值。
     if emit is not None:
         emit("conf", kind="config", changes=changes, count=len(changes)).finish()
     return len(payload)
 
 
 def state_values(conf):
-    """按 CONF_FIELDS 取出扁平值（纯读取，不做人设拼接）。"""
+    """按 CONF_FIELDS 取出扁平值；只写字段只返回是否已配置。"""
     out = {}
     for key, path in CONF_FIELDS.items():
         v = get_path(conf, path)
+        if key in WRITE_ONLY_FIELDS:
+            out[f"{key}_configured"] = bool(v)
+            continue
         if hasattr(v, "tolist"):  # ruamel CommentedSeq
             v = list(v)
         out[key] = v

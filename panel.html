@@ -1128,8 +1128,9 @@
           </div>
           <div class="field">
             <label>SESSDATA</label>
-            <input type="password" data-k="live.sessdata" placeholder="留空则用户名显示为星号">
-            <div class="hint">浏览器登录 B 站后，开发者工具 → Application → Cookies → SESSDATA</div>
+            <input type="password" data-k="live.sessdata" autocomplete="new-password" placeholder="留空不修改；输入新值可替换">
+            <div class="hint"><span id="sessdataStatus">—</span>。浏览器登录 B 站后，开发者工具 → Application → Cookies → SESSDATA</div>
+            <label><input id="sessdataClear" type="checkbox" data-dirty="live.sessdata"> 清除已保存的 SESSDATA（保存并重启后生效）</label>
           </div>
           <div class="btns"><button class="btn primary" data-save="live">保存直播间</button></div>
         </div>
@@ -1411,6 +1412,7 @@ function fill(){
   // 在这里既读不到有用信息也没法改。
   $$('[data-k]').forEach(el=>{
     const k = el.dataset.k;
+    if (k === 'live.sessdata') return; // 凭证只写，绝不回填
     let v = c[k];
     if (v === undefined || v === null) return;
     if (el.type === 'checkbox') el.checked = !!v;
@@ -2275,7 +2277,11 @@ function collect(keys, root){
   keys.forEach(k=>{
     const el = scope.querySelector(`[data-k="${k}"]`);
     if (!el){ console.warn('[collect] 本页没有 ' + k + '，已跳过'); return; }
-    if (el.type === 'checkbox') out[k] = el.checked;
+    if (k === 'live.sessdata'){
+      if ($('#sessdataClear').checked) out[k] = '';
+      else if (el.value.trim()) out[k] = el.value;
+    }
+    else if (el.type === 'checkbox') out[k] = el.checked;
     else if (el.type === 'range' || el.type === 'number'){
       // 清空算不改：空框不提交。以前空框会变成「不是数」，序列化成 null 写进配置，
       // 最后落盘成字符串 'None'，主服务读到的就不是数字了。
@@ -2382,6 +2388,13 @@ $$('[data-save]').forEach(b=>{
     payload.__kind = kind;              // 服务端靠这个查作用域白名单
     const j = await api('/api/save', payload);
     if (j.ok){
+      if (Object.hasOwn(payload, 'live.sessdata')){
+        $('[data-k="live.sessdata"]').value = '';
+        $('#sessdataClear').checked = false;
+        ++STATE_SEQ; // 不让保存前发出的轮询响应覆盖凭证状态
+        STATE.conf['live.sessdata_configured'] = Boolean(payload['live.sessdata']);
+        renderSessdataStatus();
+      }
       // 空框没提交，存完把当前生效值填回去，别让框空着像「已经清空生效了」
       const blanks = refillBlankNumbers(b.closest('.page'));
       toast(j.msg + (blanks.length ? `；空着的「${blanks.join('、')}」保持原值` : ''), 'ok');
@@ -4952,7 +4965,13 @@ function switchTo(p){
 let IDX_VOICE_SIG = '';
 // 把手上这份 STATE 铺成界面。refresh 拿到新数据后调它，init 也直接调它 ——
 // 首屏已经 fetch 过一次了，再走一遍 refresh 等于把 2 秒的接口又等一次。
+function renderSessdataStatus(){
+  $('#sessdataStatus').textContent = STATE.conf?.['live.sessdata_configured']
+    ? '已配置' : '未配置（用户名将显示为星号）';
+}
+
 function renderAll(){
+  renderSessdataStatus();
   updateStatus();        // 运行状态卡
   updateOllama();        // Ollama 卡（以前靠 updateStatus 尾巴调，属于块之间互相代刷）
   updateIndexUI();       // IndexTTS 卡

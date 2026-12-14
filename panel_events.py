@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import queue
+import re
 import threading
 import time
 import uuid
@@ -105,8 +106,16 @@ def _versions_due(target="events"):
 
 # ---------------------------------------------------------------- 摘要
 
-def _summarize(value, depth=0):
-    """把任意值压成能安全落盘的样子。
+def _credential_field(key):
+    normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
+    return any(normalized.endswith(suffix) for suffix in (
+        "apikey", "secret", "clientsecret", "password", "token", "sessdata",
+        "authorization", "cookie", "privatekey",
+    ))
+
+
+def _summarize(value, depth=0, *, config_metadata=False):
+    """限制落盘大小；已知凭证字段在截断或摘要之前移除。
 
     配置正文、人设全文、音频字节都会从这里过。不压的话，一次「保存角色」
     就能往日志里写几十 KB。
@@ -126,7 +135,11 @@ def _summarize(value, depth=0):
     if isinstance(value, dict):
         if depth >= 2:
             return {"keys": len(value)}
-        return {str(k): _summarize(v, depth + 1) for k, v in list(value.items())[:20]}
+        return {
+            str(k): _summarize(v, depth + 1)
+            for k, v in list(value.items())[:20]
+            if not _credential_field(k) or (config_metadata and v is True)
+        }
     if isinstance(value, (list, tuple)):
         if depth >= 2:
             return {"len": len(value)}
@@ -370,7 +383,15 @@ class _Span:
             "name": self.name,
             "duration_ms": duration_ms,
             "status": self.status,
-            "fields": {k: _summarize(v) for k, v in self.fields.items()},
+            "fields": {
+                k: _summarize(
+                    v, config_metadata=(self.kind, self.name, k) in {
+                        ("config", "conf", "changes"),
+                        ("route", "/api/save", "config_fields"),
+                    },
+                )
+                for k, v in self.fields.items() if not _credential_field(k)
+            },
         }
         panel_events_write(event)
         return event
@@ -387,7 +408,8 @@ class _Span:
         elif st:
             st.pop()  # 顺序被打乱也弹掉一层，别让栈越积越深
         if exc is not None:
-            self.fail(f"{exc_type.__name__}: {exc}")
+            # An exception message can quote rejected request or config values.
+            self.fail(exc_type.__name__)
         self.finish()
         return False
 

@@ -2,7 +2,7 @@
 import os
 import re
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, TypeVar, get_args, get_origin
 
 import chardet
 import yaml
@@ -49,8 +49,54 @@ def read_yaml(config_path: str) -> dict[str, Any]:
     try:
         return yaml.safe_load(content)
     except yaml.YAMLError as e:
-        logger.critical(f"Error parsing YAML file: {e}")
+        # YAML parser messages and mark snippets can contain the original input.
+        mark = getattr(e, "problem_mark", None)
+        if mark is None:
+            logger.critical("Error parsing YAML ({})", type(e).__name__)
+        else:
+            logger.critical(
+                "Error parsing YAML ({}) at line {}, column {}",
+                type(e).__name__,
+                mark.line + 1,
+                mark.column + 1,
+            )
         raise
+
+
+def _safe_config_path(location: tuple[str | int, ...]) -> str:
+    """Keep schema field names, not the user-supplied keys of free-form maps."""
+    annotation = Config
+    path = []
+    for part in location:
+        if isinstance(part, int):
+            sequence = next(
+                (
+                    model
+                    for model in (annotation, *get_args(annotation))
+                    if get_origin(model) in (list, tuple)
+                ),
+                None,
+            )
+            if sequence is None:
+                break
+            path.append(str(part))
+            annotation = next(iter(get_args(sequence)), None)
+            continue
+        candidates = (annotation, *get_args(annotation))
+        field = next(
+            (
+                field
+                for model in candidates
+                for name, field in getattr(model, "model_fields", {}).items()
+                if part == name or part == field.alias
+            ),
+            None,
+        )
+        if field is None:
+            break
+        path.append(part)
+        annotation = field.annotation
+    return ".".join(path) or "<root>"
 
 
 def validate_config(config_data: dict) -> Config:
@@ -67,11 +113,16 @@ def validate_config(config_data: dict) -> Config:
         ValidationError: If the configuration fails validation.
     """
     try:
-        return Config(**config_data)
+        return Config.model_validate(config_data)
     except ValidationError as e:
-        logger.critical(f"Error validating configuration: {e}")
-        logger.error("Configuration data:")
-        logger.error(config_data)
+        for error in e.errors(
+            include_input=False, include_context=False, include_url=False
+        ):
+            logger.critical(
+                "Error validating configuration at {} ({})",
+                _safe_config_path(error["loc"]),
+                error["type"],
+            )
         raise
 
 
@@ -101,7 +152,7 @@ def load_text_file_with_guess_encoding(file_path: str) -> str | None:
         if detected["encoding"]:
             return raw_data.decode(detected["encoding"])
     except Exception as e:
-        logger.error(f"Error detecting encoding for config file {file_path}: {e}")
+        logger.error("Error detecting config file encoding ({})", type(e).__name__)
     return None
 
 
@@ -168,7 +219,7 @@ def scan_config_alts_directory(config_alts_dir: str) -> list[dict]:
                         else file,
                     }
                 )
-    logger.debug(f"Found config files: {config_files}")
+    logger.debug("Found {} config files", len(config_files))
     return config_files
 
 

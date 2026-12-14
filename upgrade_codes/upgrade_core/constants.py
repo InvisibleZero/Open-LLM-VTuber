@@ -2,7 +2,8 @@
 # CURRENT_SCRIPT_VERSION = "0.2.0"
 import os
 
-from ruamel.yaml import YAML
+from loguru import logger
+from ruamel.yaml import YAML, YAMLError
 
 from src.open_llm_vtuber.config_manager.utils import load_text_file_with_guess_encoding
 
@@ -23,7 +24,20 @@ def load_user_config():
     text = load_text_file_with_guess_encoding(USER_CONF)
     if text is None:
         return None
-    return yaml.load(text)
+    try:
+        return yaml.load(text)
+    except YAMLError as e:
+        mark = getattr(e, "problem_mark", None)
+        if mark is None:
+            logger.error("Error reading config version ({})", type(e).__name__)
+        else:
+            logger.error(
+                "Error reading config version ({}) at line {}, column {}",
+                type(e).__name__,
+                mark.line + 1,
+                mark.column + 1,
+            )
+        return None
 
 
 def get_current_script_version():

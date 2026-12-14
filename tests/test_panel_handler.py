@@ -13,6 +13,7 @@ rfile/wfile，用假 span 记录 fail/set，验证：
 - 回包时 BrokenPipeError / ConnectionAbortedError 被吞掉，不影响请求线程。
 """
 
+import asyncio
 import io
 import json
 import sys
@@ -20,12 +21,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from src.open_llm_vtuber.config_manager.utils import read_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel
+import panel  # noqa: E402 (repository path bootstrap above)
 
 
 class FakeSpan:
@@ -309,6 +311,121 @@ def test_send_swallows_broken_socket(exc):
     h = _handler(wfile=wfile)
     h._send(200, "ok")
     assert wfile.writes == 2
+
+
+@pytest.mark.parametrize("clear", [False, True], ids=["preserve", "clear"])
+def test_console_credential_is_write_only(tmp_path, monkeypatch, clear):
+    from types import ModuleType
+    from unittest.mock import Mock
+
+    from scripts.live_bridge import LiveBridge
+    from src.open_llm_vtuber.config_manager.live import LiveConfig
+
+    old_key = "SYNTHETIC_OLD_CONSOLE_API_KEY"
+    key = "SYNTHETIC_CONSOLE_API_KEY"
+    conf = tmp_path / "conf.yaml"
+    conf.write_text(
+        f'live_config:\n  bilibili_live:\n    room_ids: [1]\n    sessdata: "{old_key}"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(panel, "CONF", str(conf))
+    monkeypatch.setattr(panel, "_refresh_event_context", lambda: None)
+    monkeypatch.setattr(panel, "POLL_SLOW_MS", 0)
+    monkeypatch.setitem(panel.GET_ROUTES, "/api/state", lambda _: {"conf": panel.state_conf()})
+    events = []
+    monkeypatch.setattr(panel.panel_events, "panel_events_write", events.append)
+
+    def save(values):
+        body = json.dumps({"__kind": "live", **values}).encode()
+        handler = _handler("/api/save", body=body, headers={"Content-Length": str(len(body))})
+        handler.do_POST()
+        code, _, body = _response(handler)
+        assert code == 200 and _json_body(body)["ok"]
+        assert key.encode() not in body and old_key.encode() not in body
+
+    before = panel._config_hash()
+    save({"live.sessdata": key})
+    assert panel._config_hash() == before  # A credential-only change does not change the fingerprint.
+    save({"live.sessdata": ""} if clear else {"live.room_ids": [1]})
+    assert panel._config_hash() == before
+
+    handler = _handler("/api/state")
+    handler.do_GET()
+    code, _, body = _response(handler)
+    assert code == 200
+    values = _json_body(body)["conf"]
+    assert "live.sessdata" not in values
+    assert values["live.sessdata_configured"] is (not clear)
+    assert key.encode() not in body and old_key.encode() not in body
+
+    output = "".join(panel.panel_events._encode(event) for event in events)
+    assert old_key not in output and key not in output
+    assert '"changes": {"live.sessdata": true}' in output
+    assert '"config_fields": {"live.sessdata": true}' in output
+    assert all("payload" not in event["fields"] for event in events if event["name"] == "/api/save")
+
+    # Use the bridge's real config field, but stop at cookie hand-off before
+    # constructing an HTTP session or invoking any SDK/live code.
+    live = LiveConfig.model_validate(read_yaml(str(conf))["live_config"]).bilibili_live
+    assert live.sessdata == ("" if clear else key)
+    sdk = ModuleType("blivedm")
+    monkeypatch.setitem(sys.modules, "blivedm", sdk)
+    monkeypatch.setitem(sys.modules, "blivedm.handlers", SimpleNamespace(BaseHandler=object))
+    monkeypatch.setitem(sys.modules, "blivedm.models", SimpleNamespace(web=SimpleNamespace(DanmakuMessage=object)))
+
+    class StopBeforeNetwork(Exception):
+        pass
+
+    session = Mock(side_effect=StopBeforeNetwork)
+    monkeypatch.setitem(sys.modules, "aiohttp", SimpleNamespace(ClientSession=session))
+    bridge = SimpleNamespace(sessdata=live.sessdata, room_ids=live.room_ids)
+    with pytest.raises(StopBeforeNetwork):
+        asyncio.run(LiveBridge.run_bilibili(bridge))
+    session.assert_called_once_with(cookies={} if clear else {"SESSDATA": key})
+
+
+def test_console_failed_save_does_not_log_or_return_credential(tmp_path, monkeypatch):
+    key = "SYNTHETIC_CONSOLE_API_KEY"
+    conf = tmp_path / "conf.yaml"
+    conf.write_text("live_config:\n  bilibili_live:\n    sessdata: ''\n", encoding="utf-8")
+    monkeypatch.setattr(panel, "CONF", str(conf))
+    monkeypatch.setattr(panel, "_refresh_event_context", lambda: None)
+    events, logs = [], []
+    monkeypatch.setattr(panel.panel_events, "panel_events_write", events.append)
+    monkeypatch.setattr(panel, "log_block", lambda message, tag: logs.append(message))
+
+    def fail_write(_path, text):
+        raise OSError(text)  # Simulate an exception containing the full write buffer.
+
+    monkeypatch.setattr(panel, "atomic_write", fail_write)
+    body = json.dumps({"__kind": "live", "live.sessdata": key}).encode()
+    handler = _handler("/api/save", body=body, headers={"Content-Length": str(len(body))})
+    handler.do_POST()
+    code, _, body = _response(handler)
+    assert code == 500
+    assert _json_body(body)["trace_id"] == events[0]["trace_id"]
+    assert events[0]["status"] == "fail" and events[0]["fields"]["error"] == "OSError"
+    assert key not in json.dumps([events, logs, _json_body(body)])
+
+
+def test_console_invalid_config_response_does_not_expose_yaml_snippet(tmp_path, monkeypatch):
+    key = "SYNTHETIC_CONSOLE_API_KEY"
+    conf = tmp_path / "conf.yaml"
+    conf.write_text(f"live_config: [\n  sessdata: {key}, }}\n", encoding="utf-8")
+    monkeypatch.setattr(panel, "CONF", str(conf))
+    monkeypatch.setattr(panel, "_refresh_event_context", lambda: None)
+    monkeypatch.setitem(panel.GET_ROUTES, "/api/state", lambda _: {"conf": panel.state_conf()})
+    events, logs = [], []
+    monkeypatch.setattr(panel.panel_events, "panel_events_write", events.append)
+    monkeypatch.setattr(panel, "log_block", lambda message, tag: logs.append(message))
+
+    handler = _handler("/api/state")
+    handler.do_GET()
+    code, _, body = _response(handler)
+    assert code == 500
+    payload = _json_body(body)
+    assert "ParserError" in payload["msg"]
+    assert key not in json.dumps([events, logs, payload])
 
 
 def test_send_encodes_text_and_sets_json_headers():

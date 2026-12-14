@@ -7,7 +7,7 @@ fs_service,http_service}.py；迁移后 panel 只留同名同签名薄包装，
 
 - log / log_block：条目结构、序号、时间与 tag，LOG / LOG_LOCK / _log_seq
   仍是调用时的注入源；panel.log 被替换后 log_block 仍走替换后的实现；
-- _code_version / _config_hash：git 调用参数、md5 前 12 位、失败回落 unknown；
+- _code_version / _config_hash：git 调用参数、配置指纹、失败回落 unknown；
 - _refresh_event_context：代码版本只登记一次，conf 只在 mtime 变化时重读，
   模型名与配置指纹按旧口径登记；_CODE_VERSION / _CTX_MTIME 仍可外部观察；
 - _route_span / _mark_span：快照路由不抄 payload、轮询路由只留慢的、
@@ -25,7 +25,6 @@ fs_service,http_service}.py；迁移后 panel 只留同名同签名薄包装，
 不写真实配置、模型、训练、直播或日志文件。
 """
 
-import hashlib
 import json
 import os
 import subprocess
@@ -39,8 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import panel
-import panel_events
+import panel  # noqa: E402 (repository path bootstrap above)
+import panel_events  # noqa: E402
 
 # ---------------------------------------------------------------- log / log_block
 
@@ -130,20 +129,18 @@ def test_code_version_failure_is_unknown(monkeypatch):
     assert panel._code_version() == "unknown"
 
 
-def test_config_hash_md5_prefix_of_conf_text(monkeypatch):
-    monkeypatch.setattr(panel, "CONF", "C:/fake/conf.yaml")
-    monkeypatch.setattr(panel, "read_text", lambda path: "人设: 测试\n")
+def test_config_hash_changes_for_nonsecret_config(monkeypatch, tmp_path):
+    conf = tmp_path / "conf.yaml"
+    monkeypatch.setattr(panel, "CONF", str(conf))
+    conf.write_text("live_config: {bilibili_live: {room_ids: [1]}}", encoding="utf-8")
+    before = panel._config_hash()
+    conf.write_text("live_config: {bilibili_live: {room_ids: [2]}}", encoding="utf-8")
+    assert len(before) == 12
+    assert panel._config_hash() != before
 
-    expect = hashlib.md5("人设: 测试\n".encode()).hexdigest()[:12]
-    assert panel._config_hash() == expect
 
-
-def test_config_hash_failure_is_unknown(monkeypatch):
-    def boom(path):
-        raise OSError("gone")
-
-    monkeypatch.setattr(panel, "read_text", boom)
-
+def test_config_hash_failure_is_unknown(monkeypatch, tmp_path):
+    monkeypatch.setattr(panel, "CONF", str(tmp_path / "missing.yaml"))
     assert panel._config_hash() == "unknown"
 
 
@@ -160,8 +157,7 @@ def test_refresh_event_context_registers_code_once_and_reloads_on_mtime(
     monkeypatch.setattr(panel, "load_conf", lambda: {"llm": {"model": "m1"}})
     monkeypatch.setattr(panel, "get_path",
                         lambda conf, path, default: conf["llm"]["model"])
-    monkeypatch.setattr(panel, "read_text",
-                        lambda path: reads.append(path) or "cfg")
+    monkeypatch.setattr(panel, "_config_hash", lambda: reads.append(panel.CONF) or "hash")
     monkeypatch.setattr(panel.os.path, "getmtime", lambda path: clock["mtime"])
     monkeypatch.setattr(panel_events, "panel_events_set_context",
                         lambda **kw: contexts.append(kw))
@@ -169,7 +165,7 @@ def test_refresh_event_context_registers_code_once_and_reloads_on_mtime(
     panel._refresh_event_context()
     assert panel._CODE_VERSION == "v1"
     assert panel._CTX_MTIME == 100.0
-    expected_hash = hashlib.md5(b"cfg").hexdigest()[:12]
+    expected_hash = "hash"
     assert contexts == [
         {"code": "v1"},
         {"model": "m1", "config": expected_hash},
@@ -222,7 +218,7 @@ def test_refresh_event_context_keeps_state_when_context_emit_raises(monkeypatch)
     monkeypatch.setattr(panel, "load_conf", lambda: {"llm": {"model": "m"}})
     monkeypatch.setattr(panel, "get_path",
                         lambda conf, path, default: conf["llm"]["model"])
-    monkeypatch.setattr(panel, "read_text", lambda path: "cfg")
+    monkeypatch.setattr(panel, "_config_hash", lambda: "hash")
 
     def emit(**kw):
         if "model" in kw:

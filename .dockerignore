@@ -1,14 +1,15 @@
-# User config & backup
-/conf.yaml
-# Avatars
-# avatars/*
-# Backgrounds
-# backgrounds/*
+# Git objects, metadata, and submodule git files
+.git
+**/.git
 
-/conf.yaml.backup
-
-# Default templates retained
-!/config_templates/**
+# User config & backups
+**/conf.yaml
+**/conf.yml
+**/conf.yaml.*
+**/conf.yml.*
+**/*.bak*
+**/mcp_servers.json
+# conf.default.yaml and conf.ZH.default.yaml in config_templates remain available.
 
 # Live2D models - ignore non-defaults
 live2d-models/*
@@ -37,10 +38,16 @@ lab.py
 .conda/
 conda/
 
-# API keys, secrets
-.env
-api_keys.py
-src/open_llm_vtuber/llm/user_credentials.json
+# API keys, secrets (at any directory depth)
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/credentials.json
+**/user_credentials.json
+**/api_keys.py
 
 # Database
 memory.db*
@@ -48,7 +55,21 @@ mem.json
 
 # Logs
 server.log
-logs/*
+**/panel.out.log
+logs/
+
+# Local profiles and prompt/telemetry artifacts
+persona_lib.json
+train_lib.json
+live_profile_lib.json
+live_profile_state.json
+live_program_lib.json
+live_program_state.json
+prompt_bundle_state.json
+live_profiles_archive/
+prompt_bundles/
+prompt_bundles_archive/
+instrumentation*.json
 
 # Cache & models
 cache/*

@@ -1,5 +1,8 @@
 # ignore the user configuration file
 conf.yaml
+conf.yml
+conf.yaml.tmp
+conf.yml.tmp
 
 # ignore non-default background images
 /backgrounds/*
@@ -34,6 +37,12 @@ conda
 
 # Sensitive data
 .env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+credentials.json
 api_keys.py
 src/open_llm_vtuber/llm/user_credentials.json
 

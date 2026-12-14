@@ -35,12 +35,14 @@ class UpgradeManager:
         logger.add(
             sys.stdout,
             level="DEBUG",
+            diagnose=False,
             colorize=True,
             format="<green>[{level}]</green> <level>{message}</level>",
         )
         logger.add(
             log_file,
             level="DEBUG",
+            diagnose=False,
             format="{time:YYYY-MM-DD HH:mm:ss} | {level} | {message}",
         )
 

@@ -35,27 +35,34 @@ class TTSEngine(TTSInterface):
 
         """
 
-        logger.info(
-            f"\nFish TTS API initialized with api key: {api_key} baseurl: {base_url} reference_id: {reference_id}, latency: {latency}"
-        )
-
         self.reference_id = reference_id
         self.latency = latency
-        self.session = Session(apikey=api_key, base_url=base_url)
+        try:
+            self.session = Session(apikey=api_key, base_url=base_url)
+        except Exception as e:
+            logger.error("Fish TTS API initialization failed ({})", type(e).__name__)
+            raise
+        logger.info("Fish TTS API initialized")
 
     def generate_audio(self, text, file_name_no_ext=None):
         file_name = self.generate_cache_file_name(file_name_no_ext, self.file_extension)
 
         try:
             with open(file_name, "wb") as f:
-                f.writelines(self.session.tts(
-                    TTSRequest(
-                        text=text, reference_id=self.reference_id, latency=self.latency
+                f.writelines(
+                    self.session.tts(
+                        TTSRequest(
+                            text=text,
+                            reference_id=self.reference_id,
+                            latency=self.latency,
+                        )
                     )
-                ))
+                )
 
         except Exception as e:
-            logger.critical(f"\nError: Fish TTS API fail to generate audio: {e}")
+            logger.critical(
+                "Fish TTS API failed to generate audio ({})", type(e).__name__
+            )
             return None
 
         return file_name

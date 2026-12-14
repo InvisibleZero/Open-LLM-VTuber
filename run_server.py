@@ -35,6 +35,7 @@ def init_logger(console_log_level: str = "INFO") -> None:
         level=console_log_level,
         format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> | {message}",
         colorize=True,
+        diagnose=False,
     )
 
     # File output
@@ -45,7 +46,7 @@ def init_logger(console_log_level: str = "INFO") -> None:
         level="DEBUG",
         format="{time:YYYY-MM-DD HH:mm:ss.SSS} | {level: <8} | {name}:{function}:{line} | {message} | {extra}",
         backtrace=True,
-        diagnose=True,
+        diagnose=False,
     )
 
 
@@ -133,12 +134,17 @@ def run(console_log_level: str):
     try:
         upgrade_manager.sync_user_config()
     except Exception as e:
-        logger.error(f"Error syncing user config: {e}")
+        logger.error("Error syncing user config ({})", type(e).__name__)
 
     atexit.register(WebSocketServer.clean_cache)
 
     # Load configurations from yaml file
-    config: Config = validate_config(read_yaml("conf.yaml"))
+    try:
+        config: Config = validate_config(read_yaml("conf.yaml"))
+    except Exception as e:
+        # The config helpers log diagnostics without including any input values.
+        logger.error("Could not load conf.yaml ({})", type(e).__name__)
+        sys.exit(1)
     server_config = config.system_config
 
     if server_config.enable_proxy:
@@ -153,7 +159,7 @@ def run(console_log_level: str):
         asyncio.run(server.initialize())
         logger.info("Server context initialized successfully.")
     except Exception as e:
-        logger.error(f"Failed to initialize server context: {e}")
+        logger.error("Failed to initialize server context ({})", type(e).__name__)
         sys.exit(1)  # Exit if initialization fails
 
     # Run the Uvicorn server
@@ -200,7 +206,7 @@ def run(console_log_level: str):
             _urlreq.urlopen(req, timeout=300).read()
             logger.info(f"LLM 预热完成 {name} {int((_t.perf_counter() - t0) * 1000)}ms")
         except Exception as e:
-            logger.warning(f"LLM 预热失败（首条弹幕会等模型加载）：{e}")
+            logger.warning("LLM 预热失败（首条弹幕会等模型加载）：{}", type(e).__name__)
 
     threading.Thread(target=_rag_warmup, name="rag-warmup", daemon=True).start()
     # 两个预热串行会互相抢显存，所以分开起线程，互不阻塞

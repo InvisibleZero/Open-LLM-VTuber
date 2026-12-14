@@ -11,11 +11,23 @@
 - 代码版本只在状态为 None 时取一次；
 - 每个请求都调，但只有 conf 的 mtime 变化时才重读模型并重算配置指纹；
 - conf 不存在（OSError）时只登记代码版本，不更新 mtime；
-- 快照路由不抄 payload；轮询路由只把最小耗时抬高到设定值并打 ``poll=True``；
+- 快照和写入路由不抄 payload；保存配置只记允许列表中的字段名；
+- 轮询路由只把最小耗时抬高到设定值并打 ``poll=True``；
 - 返回 ``{ok: False}`` 的接口记为失败，消息取 ``msg``，缺省 ``ok=False``。
 """
 
 import hashlib
+import json
+
+from .config_service import CONF_FIELDS, get_path, load_conf
+
+# Only operational settings are fingerprinted — never credentials or their
+# configured flags, URLs (which can embed credentials), or raw YAML text.
+_FINGERPRINT_FIELDS = (
+    "llm.provider", "llm.model", "llm.temperature", "llm.keep_alive",
+    "llm.faster_first_response", "llm.unload_at_exit", "tts.tts_model",
+    "index.speaker", "index.emo_alpha", "index.max_tokens", "live.room_ids",
+)
 
 
 def code_version(*, root, run, timeout=5):
@@ -28,10 +40,12 @@ def code_version(*, root, run, timeout=5):
         return "unknown"
 
 
-def config_hash(*, conf, read_text):
-    """conf 文本的 md5 前 12 位；读不到就 ``unknown``。"""
+def config_hash(*, conf):
+    """取允许列表中非敏感配置的指纹；读不到就 ``unknown``。"""
     try:
-        return hashlib.md5(read_text(conf).encode("utf-8")).hexdigest()[:12]
+        config = load_conf(conf)
+        fields = {key: get_path(config, CONF_FIELDS[key]) for key in _FINGERPRINT_FIELDS}
+        return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:12]
     except Exception:
         return "unknown"
 
@@ -73,12 +87,16 @@ def refresh_event_context(*, code_state, ctx_mtime, code_version,
 
 def route_span(path, method, payload, *, snapshot_routes, poll_routes,
                poll_slow_ms, refresh, span):
-    """开一条路由 span；快照路由不抄 payload，轮询路由只留慢的。"""
-    if path in snapshot_routes:
-        payload = None
+    """开一条路由 span；写入路由不抄原始请求，轮询路由只留慢的。"""
+    extra = {}
+    if method == "POST":
+        # Never copy a mutation body. For config saves the allowed field names
+        # are enough to identify the change, even before validation succeeds.
+        if path == "/api/save" and isinstance(payload, dict):
+            extra["config_fields"] = {key: True for key in payload if key in CONF_FIELDS}
+    elif path not in snapshot_routes and payload is not None:
+        extra["payload"] = payload
     refresh()
-    # None 要整个字段省掉，不能留成 {"payload": null}
-    extra = {} if payload is None else {"payload": payload}
     sp = span(path, kind="route", method=method, **extra)
     if path in poll_routes:
         sp.min_duration_ms = poll_slow_ms
