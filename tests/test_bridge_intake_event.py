@@ -18,13 +18,14 @@
 import asyncio
 import os
 import sys
+from types import SimpleNamespace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for p in (ROOT, os.path.join(ROOT, "src"), os.path.join(ROOT, "scripts")):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import live_bridge as lb
+import live_bridge as lb  # noqa: E402
 
 
 class _FakePanelEvents:
@@ -41,6 +42,8 @@ class _FakePanelEvents:
 def _bridge(monkeypatch, test_mode=False):
     fake = _FakePanelEvents()
     monkeypatch.setitem(sys.modules, "panel_events", fake)
+    monkeypatch.setitem(sys.modules, "live_program", SimpleNamespace(live_program_current=lambda: {}))
+    monkeypatch.setattr(lb, "build_lookup", lambda: None)
     b = lb.LiveBridge(room_ids=[], test_mode=test_mode)
     # 抽词器不真跑：本测试只验埋点，不验旁路抽词。
     b.extract_worker.submit = lambda payload: "pending"

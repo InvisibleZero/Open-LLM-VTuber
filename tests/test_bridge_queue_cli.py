@@ -27,6 +27,5 @@ def test_bridge_queue_43():
                        errors="replace", timeout=180)
     out = (p.stdout or "") + (p.stderr or "")
     assert p.returncode == 0, "队列逻辑检查失败：\n" + out[-4000:]
-    # 只断言退出码不够 —— 脚本 43 项里若有一项 FAIL，退出码也是 1，
-    # 但哪天有人把 FAIL 计数改成不返回码，这条断言仍然守着。
-    assert "FAIL 0" in out, "队列检查没跑完或计数异常：\n" + out[-2000:]
+    # 同时校验完成的检查数，避免只跑部分检查也以 0 退出。
+    assert "PASS 43  FAIL 0" in out.splitlines(), "队列检查没跑完或计数异常：\n" + out[-2000:]

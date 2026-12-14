@@ -12,12 +12,14 @@ import asyncio
 import os
 import sys
 import time
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 
-import live_bridge as lb
+import live_bridge as lb  # noqa: E402
 
 PASS, FAIL = [], []
 
@@ -249,7 +251,12 @@ async def main():
 
 def run():
     """跑全部 11 组、返回退出码。命令行与 pytest（子进程）共用这一个入口。"""
-    return asyncio.run(main())
+    # Keep the standalone checker independent of local program state and tool setup.
+    program = SimpleNamespace(live_program_current=lambda: {})
+    with patch.object(lb, "build_lookup", return_value=None), patch.dict(
+        sys.modules, {"live_program": program}
+    ):
+        return asyncio.run(main())
 
 
 if __name__ == "__main__":
