@@ -173,11 +173,23 @@ def run(console_log_level: str):
             import time as _t
 
             from prompt_stack.prompt_turn import prompt_rag_layers
+
             t0 = _t.perf_counter()
-            prompt_rag_layers("bilibili:warmup", "预热", "on",
-                              db_path=os.path.join(os.path.dirname(__file__),
-                                                   "..", "..", "..", "Workspaces",
-                                                   "World", "shenqinghan", "world.db"))
+            prompt_rag_layers(
+                "bilibili:warmup",
+                "预热",
+                "on",
+                db_path=os.path.join(
+                    os.path.dirname(__file__),
+                    "..",
+                    "..",
+                    "..",
+                    "Workspaces",
+                    "World",
+                    "shenqinghan",
+                    "world.db",
+                ),
+            )
             logger.info(f"RAG 预热完成 {int((_t.perf_counter() - t0) * 1000)}ms")
         except Exception as e:
             logger.warning(f"RAG 预热失败（对话会自动降级为不注入）：{e}")
@@ -193,15 +205,24 @@ def run(console_log_level: str):
             import json as _json
             import time as _t
             import urllib.request as _urlreq
+
             conf = read_yaml(str(Path(__file__).parent / "conf.yaml"))
-            name = (conf["character_config"]["agent_config"]["llm_configs"]
-                    ["ollama_llm"]["model"])
-            body = _json.dumps({"model": name, "prompt": "",
-                                "keep_alive": "30m",
-                                "options": {"num_predict": 0}}).encode()
-            req = _urlreq.Request("http://127.0.0.1:11434/api/generate",
-                                  data=body,
-                                  headers={"Content-Type": "application/json"})
+            name = conf["character_config"]["agent_config"]["llm_configs"][
+                "ollama_llm"
+            ]["model"]
+            body = _json.dumps(
+                {
+                    "model": name,
+                    "prompt": "",
+                    "keep_alive": "30m",
+                    "options": {"num_predict": 0},
+                }
+            ).encode()
+            req = _urlreq.Request(
+                "http://127.0.0.1:11434/api/generate",
+                data=body,
+                headers={"Content-Type": "application/json"},
+            )
             t0 = _t.perf_counter()
             _urlreq.urlopen(req, timeout=300).read()
             logger.info(f"LLM 预热完成 {name} {int((_t.perf_counter() - t0) * 1000)}ms")

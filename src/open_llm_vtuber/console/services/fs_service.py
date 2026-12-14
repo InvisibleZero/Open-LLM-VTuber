@@ -49,12 +49,12 @@ def read_text(path):
         return f.read()
 
 
-def latest_adapter(adapter_dir, *, listdir=os.listdir, isdir=os.path.isdir,
-                   getmtime=os.path.getmtime):
+def latest_adapter(
+    adapter_dir, *, listdir=os.listdir, isdir=os.path.isdir, getmtime=os.path.getmtime
+):
     """ADAPTER_DIR 下最近改过的那份 adapter 名，给旧手动流水线兜底用。"""
     try:
-        ds = [d for d in listdir(adapter_dir)
-              if isdir(os.path.join(adapter_dir, d))]
+        ds = [d for d in listdir(adapter_dir) if isdir(os.path.join(adapter_dir, d))]
     except Exception:
         return None
     if not ds:

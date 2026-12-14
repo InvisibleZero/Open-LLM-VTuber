@@ -69,8 +69,19 @@ def status(*, running, pid_file, ctl):
     }
 
 
-def start(*, status, port_open, load_conf, get_path, conf_fields,
-          spawn, ctl, root, uv_exe, log):
+def start(
+    *,
+    status,
+    port_open,
+    load_conf,
+    get_path,
+    conf_fields,
+    spawn,
+    ctl,
+    root,
+    uv_exe,
+    log,
+):
     log("live.bridge.start")
     if status()["running"]:
         return {"ok": False, "msg": "弹幕桥已经在跑了"}
@@ -80,15 +91,16 @@ def start(*, status, port_open, load_conf, get_path, conf_fields,
     # 用户看着绿灯几秒后自己灭，只能去翻日志找原因 —— 挡在门口更省事。
     try:
         rooms = get_path(load_conf(), conf_fields["live.room_ids"], [])
-    except Exception:              # noqa: BLE001
+    except Exception:  # noqa: BLE001
         rooms = []
     if isinstance(rooms, str):
         rooms = re.split(r"[,，\s]+", rooms)
     if not [r for r in (rooms or []) if str(r).strip()]:
         return {"ok": False, "msg": "还没填直播间号，先到「直播间」页填上再启动"}
     ctl.bridge_proc = spawn(
-        [uv_exe, "run", "python", "scripts/live_bridge.py"], root, "bridge")
-    ctl.bridge_dirty = False       # 新起的进程读的就是刚存进去的值
+        [uv_exe, "run", "python", "scripts/live_bridge.py"], root, "bridge"
+    )
+    ctl.bridge_dirty = False  # 新起的进程读的就是刚存进去的值
     return {"ok": True, "msg": "弹幕桥已启动"}
 
 
@@ -108,7 +120,7 @@ def stop(*, running, pid_file, kill_tree, ctl, log, remove, pid_path):
     if not stopped:
         return {"ok": False, "msg": "弹幕桥没在运行"}
     try:
-        remove(pid_path)           # 留着新鲜时间戳会让下一次误判成「还在跑」
+        remove(pid_path)  # 留着新鲜时间戳会让下一次误判成「还在跑」
     except OSError:
         pass
     log("已停止弹幕桥", "bridge")

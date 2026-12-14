@@ -34,13 +34,13 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 EVENT_DIR = os.path.join(ROOT, "logs", "events")
 TURN_DIR = os.path.join(ROOT, "logs", "turns")
 
-QUEUE_MAX = 4000          # 积压上限，超了就丢新事件并计数
-FLUSH_EVERY = 0.5         # 秒，攒批间隔
-FLUSH_BATCH = 200         # 一次最多写多少条
-KEEP_DAYS = 14            # 事件保留天数（给机器算趋势）
-TURN_KEEP_DAYS = 7        # 轮次快照保留天数（含观众原文，短一些）
-STRING_PREVIEW = 40       # 长字符串只留开头这么多字
-STRING_LIMIT = 80         # 超过这个长度就改成「长度 + 指纹 + 开头」
+QUEUE_MAX = 4000  # 积压上限，超了就丢新事件并计数
+FLUSH_EVERY = 0.5  # 秒，攒批间隔
+FLUSH_BATCH = 200  # 一次最多写多少条
+KEEP_DAYS = 14  # 事件保留天数（给机器算趋势）
+TURN_KEEP_DAYS = 7  # 轮次快照保留天数（含观众原文，短一些）
+STRING_PREVIEW = 40  # 长字符串只留开头这么多字
+STRING_LIMIT = 80  # 超过这个长度就改成「长度 + 指纹 + 开头」
 
 # 快照是给人复盘用的，不能被摘要压掉：完整 prompt 压成「长度+指纹」就等于没存。
 # 所以 turn 走自己的序列化路径，只有明确标了 `_long=True` 的字段才原样保留。
@@ -58,10 +58,11 @@ _TARGETS = {
     "events": (EVENT_DIR, KEEP_DAYS),
     TURN_TARGET: (TURN_DIR, TURN_KEEP_DAYS),
 }
-_current_day = {}          # target -> 已清理到哪一天
+_current_day = {}  # target -> 已清理到哪一天
 
 
 # ---------------------------------------------------------------- 上下文
+
 
 def panel_events_set_context(code=None, model=None, config=None):
     """登记版本三元组，由 panel.py 在启动和每次保存配置后调用。
@@ -83,7 +84,7 @@ def panel_events_context():
 
 
 _versions_lock = threading.Lock()
-_versions_last = {}        # 目标文件 -> {key, day}；两个文件各算各的
+_versions_last = {}  # 目标文件 -> {key, day}；两个文件各算各的
 
 
 def _versions_due(target="events"):
@@ -106,12 +107,23 @@ def _versions_due(target="events"):
 
 # ---------------------------------------------------------------- 摘要
 
+
 def _credential_field(key):
     normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
-    return any(normalized.endswith(suffix) for suffix in (
-        "apikey", "secret", "clientsecret", "password", "token", "sessdata",
-        "authorization", "cookie", "privatekey",
-    ))
+    return any(
+        normalized.endswith(suffix)
+        for suffix in (
+            "apikey",
+            "secret",
+            "clientsecret",
+            "password",
+            "token",
+            "sessdata",
+            "authorization",
+            "cookie",
+            "privatekey",
+        )
+    )
 
 
 def _summarize(value, depth=0, *, config_metadata=False):
@@ -143,7 +155,10 @@ def _summarize(value, depth=0, *, config_metadata=False):
     if isinstance(value, (list, tuple)):
         if depth >= 2:
             return {"len": len(value)}
-        return {"len": len(value), "head": [_summarize(v, depth + 1) for v in list(value)[:5]]}
+        return {
+            "len": len(value),
+            "head": [_summarize(v, depth + 1) for v in list(value)[:5]],
+        }
     return _summarize(str(value), depth)
 
 
@@ -153,6 +168,7 @@ def panel_events_summarize(value):
 
 
 # ---------------------------------------------------------------- 写入
+
 
 def _day_path(target, day):
     directory = _TARGETS[target][0]
@@ -169,7 +185,7 @@ def _purge_old(target, today):
         for name in os.listdir(directory):
             if not name.endswith(".jsonl"):
                 continue
-            if not name[:4].isdigit():   # marks.jsonl 这类不是按天切的，别误删
+            if not name[:4].isdigit():  # marks.jsonl 这类不是按天切的，别误删
                 continue
             if name[:-6] in keep:
                 continue
@@ -212,7 +228,9 @@ def _worker_loop():
                 pending.append(nxt)
         except queue.Empty:
             pass
-        if pending and (time.time() - last_flush >= FLUSH_EVERY or len(pending) >= FLUSH_BATCH):
+        if pending and (
+            time.time() - last_flush >= FLUSH_EVERY or len(pending) >= FLUSH_BATCH
+        ):
             _flush(pending)
             pending = []
             last_flush = time.time()
@@ -229,7 +247,8 @@ def _flush(batch):
             continue
         target = item.get("_target", "events")
         groups.setdefault(target, []).append(
-            {k: v for k, v in item.items() if k != "_target"})
+            {k: v for k, v in item.items() if k != "_target"}
+        )
     for target, items in groups.items():
         directory = _TARGETS[target][0]
         try:
@@ -251,7 +270,9 @@ def _ensure_worker():
     global _worker
     with _lock:
         if _worker is None or not _worker.is_alive():
-            _worker = threading.Thread(target=_worker_loop, name="panel-events", daemon=True)
+            _worker = threading.Thread(
+                target=_worker_loop, name="panel-events", daemon=True
+            )
             _worker.start()
 
 
@@ -260,7 +281,9 @@ def panel_events_write(event):
     _ensure_worker()
     if not isinstance(event, dict):
         return False
-    event.setdefault("ts", datetime.now().astimezone().isoformat(timespec="milliseconds"))
+    event.setdefault(
+        "ts", datetime.now().astimezone().isoformat(timespec="milliseconds")
+    )
     if "versions" not in event:
         due = _versions_due(event.get("_target", "events"))
         if due is not None:
@@ -320,6 +343,7 @@ def panel_events_health():
 
 # ---------------------------------------------------------------- 计时
 
+
 class _Span:
     """一次操作的时间跨度。用 with 写，异常也会落一条 status=fail。"""
 
@@ -372,7 +396,9 @@ class _Span:
         duration_ms = round((time.perf_counter() - self.started) * 1000, 1)
         # 轮询类路由只留慢的：/api/logs 一秒一条，全记的话一天几十万行，
         # 真实操作会被淹掉。快的不写，但慢的必须留下。
-        if self.discard or (self.min_duration_ms and duration_ms < self.min_duration_ms):
+        if self.discard or (
+            self.min_duration_ms and duration_ms < self.min_duration_ms
+        ):
             return None
         event = {
             "trace_id": self.trace_id,
@@ -385,12 +411,15 @@ class _Span:
             "status": self.status,
             "fields": {
                 k: _summarize(
-                    v, config_metadata=(self.kind, self.name, k) in {
+                    v,
+                    config_metadata=(self.kind, self.name, k)
+                    in {
                         ("config", "conf", "changes"),
                         ("route", "/api/save", "config_fields"),
                     },
                 )
-                for k, v in self.fields.items() if not _credential_field(k)
+                for k, v in self.fields.items()
+                if not _credential_field(k)
             },
         }
         panel_events_write(event)
@@ -456,7 +485,9 @@ def panel_events_turn(turn):
     if not isinstance(turn, dict):
         return False
     event = dict(turn)
-    event.setdefault("ts", datetime.now().astimezone().isoformat(timespec="milliseconds"))
+    event.setdefault(
+        "ts", datetime.now().astimezone().isoformat(timespec="milliseconds")
+    )
     event["_target"] = TURN_TARGET
     if "versions" not in event:
         due = _versions_due(TURN_TARGET)
@@ -474,8 +505,11 @@ def panel_events_turn_mark(trace_id, symptom, note=""):
     if not trace_id:
         return {"ok": False, "msg": "缺 trace_id"}
     if symptom not in TURN_SYMPTOMS:
-        return {"ok": False, "msg": f"未知症状：{symptom}",
-                "allowed": list(TURN_SYMPTOMS)}
+        return {
+            "ok": False,
+            "msg": f"未知症状：{symptom}",
+            "allowed": list(TURN_SYMPTOMS),
+        }
     row = {
         "trace_id": trace_id,
         "symptom": symptom,
@@ -513,8 +547,14 @@ def panel_events_marks():
 def _turn_files_desc():
     """按天切分的快照文件，从新到旧。"""
     try:
-        names = sorted((n for n in os.listdir(TURN_DIR)
-                        if n.endswith(".jsonl") and n[:4].isdigit()), reverse=True)
+        names = sorted(
+            (
+                n
+                for n in os.listdir(TURN_DIR)
+                if n.endswith(".jsonl") and n[:4].isdigit()
+            ),
+            reverse=True,
+        )
     except OSError:
         return []
     return [os.path.join(TURN_DIR, n) for n in names]
@@ -545,27 +585,34 @@ def panel_events_turn_recent(limit=50):
             sent = t.get("sender") or {}
             audio = t.get("audio") or {}
             out = t.get("output") or {}
-            rows.append({
-                "trace_id": t.get("trace_id"),
-                "ts": t.get("ts"),
-                "channel": t.get("channel"),
-                "sender": {"ref": sent.get("ref"), "name": sent.get("name"),
-                           "reply_duty": sent.get("reply_duty")},
-                "input_head": str((t.get("input") or {}).get("raw", ""))[:60],
-                "output_head": str(out.get("text", ""))[:60],
-                "chars": out.get("chars"),
-                # 检索只回摘要：命中几条、注入多少字、花多久。完整候选点开再看
-                "recall": {"status": (t.get("recall") or {}).get("status"),
-                           "items": len((t.get("recall") or {}).get("items") or []),
-                           "sources": (t.get("recall") or {}).get("sources"),
-                           "inject_tokens": (t.get("recall") or {}).get("inject_tokens"),
-                           "retrieval_ms": (t.get("durations") or {}).get("retrieval_ms")},
-                "total_ms": (t.get("durations") or {}).get("total_ms"),
-                "audio_s": audio.get("duration_s"),
-                "audio_missing": bool(audio.get("missing")),
-                "status": t.get("status", "ok"),
-                "marks": marks.get(t.get("trace_id"), []),
-            })
+            rows.append(
+                {
+                    "trace_id": t.get("trace_id"),
+                    "ts": t.get("ts"),
+                    "channel": t.get("channel"),
+                    "sender": {
+                        "ref": sent.get("ref"),
+                        "name": sent.get("name"),
+                        "reply_duty": sent.get("reply_duty"),
+                    },
+                    "input_head": str((t.get("input") or {}).get("raw", ""))[:60],
+                    "output_head": str(out.get("text", ""))[:60],
+                    "chars": out.get("chars"),
+                    # 检索只回摘要：命中几条、注入多少字、花多久。完整候选点开再看
+                    "recall": {
+                        "status": (t.get("recall") or {}).get("status"),
+                        "items": len((t.get("recall") or {}).get("items") or []),
+                        "sources": (t.get("recall") or {}).get("sources"),
+                        "inject_tokens": (t.get("recall") or {}).get("inject_tokens"),
+                        "retrieval_ms": (t.get("durations") or {}).get("retrieval_ms"),
+                    },
+                    "total_ms": (t.get("durations") or {}).get("total_ms"),
+                    "audio_s": audio.get("duration_s"),
+                    "audio_missing": bool(audio.get("missing")),
+                    "status": t.get("status", "ok"),
+                    "marks": marks.get(t.get("trace_id"), []),
+                }
+            )
             if len(rows) >= limit:
                 return rows
         if len(rows) >= limit:

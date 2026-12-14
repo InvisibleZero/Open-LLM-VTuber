@@ -41,8 +41,10 @@ def name_norm(name, *, clean=lib_name_clean):
 def name_check(name, what="档案名", *, name_re=NAME_RE):
     if name_re.match(name or ""):
         return None
-    return (f"{what}只能用 字母 / 数字 / . _ -，32 字以内，且不能以符号开头。"
-            f"模型名会原样用它，Ollama 不接受中文；中文说明请写「备注」。")
+    return (
+        f"{what}只能用 字母 / 数字 / . _ -，32 字以内，且不能以符号开头。"
+        f"模型名会原样用它，Ollama 不接受中文；中文说明请写「备注」。"
+    )
 
 
 def num_params(params):
@@ -66,14 +68,16 @@ def chara_snapshot(conf, *, get_path, conf_fields, split_persona, merge_prompt):
     persona, style = split_persona(raw)
     return {
         "system_prompt": merge_prompt(persona, style),
-        "character_name": get_path(conf, conf_fields["character.character_name"], "") or "",
+        "character_name": get_path(conf, conf_fields["character.character_name"], "")
+        or "",
         "human_name": get_path(conf, conf_fields["character.human_name"], "") or "",
         "live2d": get_path(conf, conf_fields["character.live2d_model_name"], "") or "",
     }
 
 
-def persona_ensure(*, lib, persona_path, load_conf, snapshot, parse_modelfile,
-                   num_params, write, log):
+def persona_ensure(
+    *, lib, persona_path, load_conf, snapshot, parse_modelfile, num_params, write, log
+):
     """第一次打开时，把现在这套配置备份成角色存档的「初始人设」。
 
     **只碰角色存档**：训练档案库是另一套库，它的初始内容由用户自己写/自己存，
@@ -84,19 +88,27 @@ def persona_ensure(*, lib, persona_path, load_conf, snapshot, parse_modelfile,
     snap = snapshot(load_conf())
     if not snap["system_prompt"]:
         return data
-    entry = {"name": "初始人设", "saved_at": time.strftime("%Y-%m-%d %H:%M"),
-             "ts": round(time.time(), 3), "note": "首次打开时从 conf.yaml 自动备份"}
+    entry = {
+        "name": "初始人设",
+        "saved_at": time.strftime("%Y-%m-%d %H:%M"),
+        "ts": round(time.time(), 3),
+        "note": "首次打开时从 conf.yaml 自动备份",
+    }
     entry.update(snap)
     entry["params"] = num_params(parse_modelfile().get("params") or {})
     data["items"].append(entry)
     write(data)
 
-    log("存档已初始化：当前配置存成「初始人设」（只写角色存档，训练档案库不碰）", "persona")
+    log(
+        "存档已初始化：当前配置存成「初始人设」（只写角色存档，训练档案库不碰）",
+        "persona",
+    )
     return data
 
 
-def persona_list(conf=None, *, ensure, load_conf, snapshot, online_persona,
-                 num_params, lib_name_key):
+def persona_list(
+    conf=None, *, ensure, load_conf, snapshot, online_persona, num_params, lib_name_key
+):
     data = ensure()
     if conf is None:
         conf = load_conf()
@@ -107,24 +119,29 @@ def persona_list(conf=None, *, ensure, load_conf, snapshot, online_persona,
         system = it.get("system_prompt") or ""
         # v8 起只有一个「提示词」：active 只比它 + Live2D 两样。
         # 模型不参与（v7 起存档不记模型名）：它由直播间页「上播」决定。
-        active = (system.strip() == cur["system_prompt"].strip()
-                  and (it.get("live2d") or "") == cur["live2d"])
-        out.append({
-            "name": it.get("name") or "",
-            "system_chars": len(system.strip()),
-            "style_chars": 0,          # v8 前是「输出约束」字数，已并进 system_chars
-            "params": num_params(it.get("params") or {}),
-            "saved_at": it.get("saved_at") or "",
-            "ts": it.get("ts") or 0,
-            "note": it.get("note") or "",
-            "character_name": it.get("character_name") or "",
-            "human_name": it.get("human_name") or "",
-            "live2d": it.get("live2d") or "",
-            "conf_uid": it.get("conf_uid") or "",
-            "active": bool(cur["system_prompt"]) and active,
-            # 线上模型名里的档案段说了算：两份存档 system 只差一个换行时，上面那套比对会指错
-            "online": bool(onp) and lib_name_key(it.get("name")) == lib_name_key(onp),
-        })
+        active = (
+            system.strip() == cur["system_prompt"].strip()
+            and (it.get("live2d") or "") == cur["live2d"]
+        )
+        out.append(
+            {
+                "name": it.get("name") or "",
+                "system_chars": len(system.strip()),
+                "style_chars": 0,  # v8 前是「输出约束」字数，已并进 system_chars
+                "params": num_params(it.get("params") or {}),
+                "saved_at": it.get("saved_at") or "",
+                "ts": it.get("ts") or 0,
+                "note": it.get("note") or "",
+                "character_name": it.get("character_name") or "",
+                "human_name": it.get("human_name") or "",
+                "live2d": it.get("live2d") or "",
+                "conf_uid": it.get("conf_uid") or "",
+                "active": bool(cur["system_prompt"]) and active,
+                # 线上模型名里的档案段说了算：两份存档 system 只差一个换行时，上面那套比对会指错
+                "online": bool(onp)
+                and lib_name_key(it.get("name")) == lib_name_key(onp),
+            }
+        )
     out.sort(key=lambda x: (x["ts"], x["saved_at"]), reverse=True)
     # 运行层完全相同的条目可能不止一条，只认最新的那条
     seen = False
@@ -142,30 +159,44 @@ def train_list(*, lib, online_persona, lib_name_key):
     out = []
     for it in data["items"]:
         style = (it.get("style_system") or "").strip()
-        out.append({
-            "name": it.get("name") or "",
-            "train_chars": len((it.get("train_prompt") or "").strip()),
-            "style_chars": len(style),
-            "saved_at": it.get("saved_at") or "",
-            "ts": it.get("ts") or 0,
-            "note": it.get("note") or "",
-            # 「哪份训练档案正在用」只看模型名的档案段（online）。训练档案不参与线上配置，
-            # 所以没有 active 这个字段。
-            "online": bool(onp) and lib_name_key(it.get("name")) == lib_name_key(onp),
-        })
+        out.append(
+            {
+                "name": it.get("name") or "",
+                "train_chars": len((it.get("train_prompt") or "").strip()),
+                "style_chars": len(style),
+                "saved_at": it.get("saved_at") or "",
+                "ts": it.get("ts") or 0,
+                "note": it.get("note") or "",
+                # 「哪份训练档案正在用」只看模型名的档案段（online）。训练档案不参与线上配置，
+                # 所以没有 active 这个字段。
+                "online": bool(onp)
+                and lib_name_key(it.get("name")) == lib_name_key(onp),
+            }
+        )
     out.sort(key=lambda x: (x["ts"], x["saved_at"]), reverse=True)
     return out
 
 
-def persona_save(body, *, ensure, name_norm, name_check, persona_max,
-                 lib_name_key, merge_prompt, write, log, list_fn):
+def persona_save(
+    body,
+    *,
+    ensure,
+    name_norm,
+    name_check,
+    persona_max,
+    lib_name_key,
+    merge_prompt,
+    write,
+    log,
+    list_fn,
+):
     """存「角色存档」：只收运行层，训练字段一律忽略。
 
     前端就算还在 body 里带「模型」，这里也不收 —— v7 起存档不记模型（归线上组合）。"""
     name = name_norm(body.get("name"))
     sp = body.get("system_prompt")
     if sp is None:
-        sp = body.get("prompt")            # 旧前端兼容
+        sp = body.get("prompt")  # 旧前端兼容
     sp = (sp or "").strip()
     if not name:
         return {"ok": False, "msg": "先给这个存档起个名字，方便以后回溯"}
@@ -179,11 +210,17 @@ def persona_save(body, *, ensure, name_norm, name_check, persona_max,
 
     data = ensure()
     key = lib_name_key(name)
-    same = next((it for it in data["items"] if lib_name_key(it.get("name")) == key), None)
+    same = next(
+        (it for it in data["items"] if lib_name_key(it.get("name")) == key), None
+    )
     if same and not body.get("overwrite"):
-        return {"ok": False, "exists": True, "name": same.get("name"),
-                "msg": f"角色存档里已经有个叫「{same.get('name')}」的（{same.get('saved_at')}），"
-                       f"换个名字，或者确认覆盖"}
+        return {
+            "ok": False,
+            "exists": True,
+            "name": same.get("name"),
+            "msg": f"角色存档里已经有个叫「{same.get('name')}」的（{same.get('saved_at')}），"
+            f"换个名字，或者确认覆盖",
+        }
 
     # 覆盖时没带的字段保留原值，避免只改提示词却把角色名 / Live2D 清空
     def _field(k):
@@ -209,8 +246,10 @@ def persona_save(body, *, ensure, name_norm, name_check, persona_max,
         conf_uid = (same or {}).get("conf_uid") or ""
     conf_uid = (conf_uid or "").strip()
     if conf_uid and not re.match(r"^[a-z][a-z0-9_-]{2,23}$", conf_uid):
-        return {"ok": False,
-                "msg": "会话标识（conf_uid）只能是 3~24 位小写字母/数字/连字符（它同时是聊天历史目录名）"}
+        return {
+            "ok": False,
+            "msg": "会话标识（conf_uid）只能是 3~24 位小写字母/数字/连字符（它同时是聊天历史目录名）",
+        }
 
     entry = {
         "name": same.get("name") if same else name,
@@ -235,8 +274,9 @@ def persona_save(body, *, ensure, name_norm, name_check, persona_max,
     return {"ok": True, "msg": msg, "name": entry["name"], "items": list_fn()}
 
 
-def train_save(body, *, name_norm, name_check, persona_max, lib_name_key,
-               lib, write, log, list_fn):
+def train_save(
+    body, *, name_norm, name_check, persona_max, lib_name_key, lib, write, log, list_fn
+):
     """存「训练档案」：只收训练层（人设 + teacher输出约束），不碰 conf.yaml、不碰角色存档。"""
     name = name_norm(body.get("name"))
     tp = (body.get("train_prompt") or "").strip()
@@ -253,11 +293,17 @@ def train_save(body, *, name_norm, name_check, persona_max, lib_name_key,
 
     data = lib()
     key = lib_name_key(name)
-    same = next((it for it in data["items"] if lib_name_key(it.get("name")) == key), None)
+    same = next(
+        (it for it in data["items"] if lib_name_key(it.get("name")) == key), None
+    )
     if same and not body.get("overwrite"):
-        return {"ok": False, "exists": True, "name": same.get("name"),
-                "msg": f"训练档案里已经有个叫「{same.get('name')}」的（{same.get('saved_at')}），"
-                       f"换个名字，或者确认覆盖"}
+        return {
+            "ok": False,
+            "exists": True,
+            "name": same.get("name"),
+            "msg": f"训练档案里已经有个叫「{same.get('name')}」的（{same.get('saved_at')}），"
+            f"换个名字，或者确认覆盖",
+        }
     entry = {
         "name": same.get("name") if same else name,
         "train_prompt": tp + ("\n" if tp else ""),
@@ -281,7 +327,9 @@ def persona_find(name, *, ensure, lib_name_key):
     if not key:
         return None, None
     data = ensure()
-    return data, next((x for x in data["items"] if lib_name_key(x.get("name")) == key), None)
+    return data, next(
+        (x for x in data["items"] if lib_name_key(x.get("name")) == key), None
+    )
 
 
 def train_find(name, *, lib, lib_name_key):
@@ -289,26 +337,42 @@ def train_find(name, *, lib, lib_name_key):
     if not key:
         return None, None
     data = lib()
-    return data, next((x for x in data["items"] if lib_name_key(x.get("name")) == key), None)
+    return data, next(
+        (x for x in data["items"] if lib_name_key(x.get("name")) == key), None
+    )
 
 
 def train_touch(data, it, changed, label, *, write, log):
     if not changed:
-        return {"sync": True, "changed": False, "sync_name": it.get("name"),
-                "sync_msg": f"训练档案「{it.get('name')}」没变"}
+        return {
+            "sync": True,
+            "changed": False,
+            "sync_name": it.get("name"),
+            "sync_msg": f"训练档案「{it.get('name')}」没变",
+        }
     it["saved_at"] = time.strftime("%Y-%m-%d %H:%M")
     it["ts"] = round(time.time(), 3)
     write(data)
-    log(f"已把{label}同步回训练档案「{it.get('name')}」（{', '.join(changed)}）", "persona")
-    return {"sync": True, "changed": True, "sync_name": it.get("name"),
-            "sync_msg": f"已更新训练档案「{it.get('name')}」"}
+    log(
+        f"已把{label}同步回训练档案「{it.get('name')}」（{', '.join(changed)}）",
+        "persona",
+    )
+    return {
+        "sync": True,
+        "changed": True,
+        "sync_name": it.get("name"),
+        "sync_msg": f"已更新训练档案「{it.get('name')}」",
+    }
 
 
 def train_sync(name, body, *, find, touch):
     """保存训练档案后，只把训练层写回**训练档案库**。conf.yaml 一个字不碰。"""
     data, it = find(name)
     if not it:
-        return {"sync": False, "sync_msg": f"训练档案里没有「{name}」，这次改动没有落库" if name else ""}
+        return {
+            "sync": False,
+            "sync_msg": f"训练档案里没有「{name}」，这次改动没有落库" if name else "",
+        }
     changed = []
     for field in ("train_prompt", "style_system"):
         if field not in body:
@@ -343,7 +407,9 @@ def train_default(*, lib, online_persona, lib_name_key):
     hit = None
     onp = online_persona()
     if onp and items:
-        hit = next((x for x in items if lib_name_key(x.get("name")) == lib_name_key(onp)), None)
+        hit = next(
+            (x for x in items if lib_name_key(x.get("name")) == lib_name_key(onp)), None
+        )
     if hit is None and items:
         # 兜底：取最近保存的那份。用户刚点完「保存训练档案」，那就是他现在的意图。
         hit = max(items, key=lambda x: (x.get("ts") or 0))
@@ -383,10 +449,13 @@ def persona_delete(name, force=False, *, ensure, list_fn, lib_name_key, write, l
     data = ensure()
     me = next((r for r in list_fn() if lib_name_key(r.get("name")) == key), None)
     if me and me.get("active") and not force:
-        return {"ok": False, "need_force": True,
-                "msg": f"「{me.get('name')}」的内容就是线上现在用的那段提示词。"
-                       f"删掉它线上照跑（文本还在 conf 里），但以后没法再用这份存档切回来了，"
-                       f"存档里的采样参数也会跟着没。"}
+        return {
+            "ok": False,
+            "need_force": True,
+            "msg": f"「{me.get('name')}」的内容就是线上现在用的那段提示词。"
+            f"删掉它线上照跑（文本还在 conf 里），但以后没法再用这份存档切回来了，"
+            f"存档里的采样参数也会跟着没。",
+        }
     keep = [it for it in data["items"] if lib_name_key(it.get("name")) != key]
     if len(keep) == len(data["items"]):
         return {"ok": False, "msg": f"角色存档里没有「{name}」"}

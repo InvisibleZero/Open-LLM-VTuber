@@ -30,16 +30,66 @@
 # 放进来等于把噪声当成实体放过去。词表要窄，宁可漏也别滥。
 RAG_GATE_ALIASES = (
     # 人物与关系
-    "沈清寒", "清寒", "沈总", "沈知和", "妹妹", "陈叙", "助理", "周副总",
-    "林医生", "秘书", "母亲", "妈妈", "父亲", "爸爸", "家里", "长女", "女儿",
+    "沈清寒",
+    "清寒",
+    "沈总",
+    "沈知和",
+    "妹妹",
+    "陈叙",
+    "助理",
+    "周副总",
+    "林医生",
+    "秘书",
+    "母亲",
+    "妈妈",
+    "父亲",
+    "爸爸",
+    "家里",
+    "长女",
+    "女儿",
     # 组织与地点
-    "清和集团", "集团", "公司", "办公室", "总部", "会议室", "粤菜馆", "云吞面",
-    "32 层", "墓园", "仓库", "董事会", "副总", "零售", "港口",
+    "清和集团",
+    "集团",
+    "公司",
+    "办公室",
+    "总部",
+    "会议室",
+    "粤菜馆",
+    "云吞面",
+    "32 层",
+    "墓园",
+    "仓库",
+    "董事会",
+    "副总",
+    "零售",
+    "港口",
     # 日常事物
-    "黑猫", "合伙人", "咖啡", "香水", "雪松", "泡面", "轿车", "窗帘", "空调",
-    "失眠", "安眠药", "威士忌", "签字", "财报", "商学院", "大学", "读研",
+    "黑猫",
+    "合伙人",
+    "咖啡",
+    "香水",
+    "雪松",
+    "泡面",
+    "轿车",
+    "窗帘",
+    "空调",
+    "失眠",
+    "安眠药",
+    "威士忌",
+    "签字",
+    "财报",
+    "商学院",
+    "大学",
+    "读研",
     # 不放单字（「字」会把「名字」误命中）；口语同义对应语料里的书面说法
-    "多大", "几岁", "年纪", "年龄", "管公司", "接手", "念书", "上班",
+    "多大",
+    "几岁",
+    "年纪",
+    "年龄",
+    "管公司",
+    "接手",
+    "念书",
+    "上班",
 )
 
 
@@ -75,45 +125,59 @@ def rag_gate_extract_signals(world):
     vec = (world.get("recall") or {}).get("vector") or []
     vec_scores = [float(x.get("score") or 0) for x in vec]
     vec_top1 = round(vec_scores[0], 4) if vec_scores else 0.0
-    vec_gap = round(vec_scores[0] - vec_scores[1], 4) if len(vec_scores) > 1 else vec_top1
+    vec_gap = (
+        round(vec_scores[0] - vec_scores[1], 4) if len(vec_scores) > 1 else vec_top1
+    )
 
     results = world.get("results") or []
     rerank_top1 = None
     if results and "rerank" in results[0]:
         rerank_top1 = round(float(results[0]["rerank"]), 4)
     matched = rag_gate_alias_hit(world.get("query"))
-    return {"bm25_hits": bm25_hits, "vec_top1": vec_top1,
-            "vec_gap": vec_gap, "rerank_top1": rerank_top1,
-            "reranked": bool(world.get("reranked")),
-            "alias_hit": bool(matched), "alias_matched": matched}
+    return {
+        "bm25_hits": bm25_hits,
+        "vec_top1": vec_top1,
+        "vec_gap": vec_gap,
+        "rerank_top1": rerank_top1,
+        "reranked": bool(world.get("reranked")),
+        "alias_hit": bool(matched),
+        "alias_matched": matched,
+    }
 
 
-def rag_gate_decide_signals(sig, gap_min=RAG_GATE_GAP_MIN,
-                            rerank_min=RAG_GATE_RERANK_MIN):
+def rag_gate_decide_signals(
+    sig, gap_min=RAG_GATE_GAP_MIN, rerank_min=RAG_GATE_RERANK_MIN
+):
     """纯判定：只吃 signals，不碰检索层。矩阵扫参数走这里。"""
     rules = {
         "keyword_hit": sig.get("bm25_hits", 0) > 0,
         "clear_winner": sig.get("vec_gap", 0) >= gap_min,
         # 没开重排时不拿这条当证据：不能假装有一条没走过的路径
         "rerank_confident": bool(sig.get("reranked"))
-                            and sig.get("rerank_top1") is not None
-                            and sig["rerank_top1"] >= rerank_min,
+        and sig.get("rerank_top1") is not None
+        and sig["rerank_top1"] >= rerank_min,
         "entity_hit": bool(sig.get("alias_hit")),
     }
     passed = [k for k, ok in rules.items() if ok]
-    has_results = (sig.get("vec_top1", 0) > 0 or sig.get("bm25_hits", 0) > 0)
-    return {"inject": bool(passed) or not has_results,
-            "reason": ("no_candidates" if not has_results
-                       else "passed_by:" + "+".join(passed) if passed
-                       else "all_rules_failed"),
-            "rules": rules,
-            "signals": dict(sig, gap_min=gap_min, rerank_min=rerank_min)}
+    has_results = sig.get("vec_top1", 0) > 0 or sig.get("bm25_hits", 0) > 0
+    return {
+        "inject": bool(passed) or not has_results,
+        "reason": (
+            "no_candidates"
+            if not has_results
+            else "passed_by:" + "+".join(passed)
+            if passed
+            else "all_rules_failed"
+        ),
+        "rules": rules,
+        "signals": dict(sig, gap_min=gap_min, rerank_min=rerank_min),
+    }
 
 
-def rag_gate_decide(world, gap_min=RAG_GATE_GAP_MIN,
-                    rerank_min=RAG_GATE_RERANK_MIN):
+def rag_gate_decide(world, gap_min=RAG_GATE_GAP_MIN, rerank_min=RAG_GATE_RERANK_MIN):
     """输入 `rag_world_search()` 的返回值，输出闸门决定 + 可归因的理由。"""
     decision = rag_gate_decide_signals(
-        rag_gate_extract_signals(world), gap_min, rerank_min)
+        rag_gate_extract_signals(world), gap_min, rerank_min
+    )
     decision["scope"] = "world"
     return decision

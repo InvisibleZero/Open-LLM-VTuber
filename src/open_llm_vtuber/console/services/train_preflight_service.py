@@ -69,8 +69,9 @@ def train_base_check(path):
             return False, f"还缺 {len(miss)} 个分片（没下完）", 0
     if not shards:
         names = os.listdir(path)
-        shards = ([n for n in names if n.endswith(".safetensors")]
-                  or [n for n in names if n.startswith("pytorch_model") and n.endswith(".bin")])
+        shards = [n for n in names if n.endswith(".safetensors")] or [
+            n for n in names if n.startswith("pytorch_model") and n.endswith(".bin")
+        ]
         if not shards:
             return False, "没有权重文件", 0
     size = 0
@@ -100,7 +101,9 @@ def train_base_list(hf_dir, hf_base, *, check, cache=None, now=None, tag=None):
         names = sorted(os.listdir(hf_dir))
     except OSError:
         return []
-    dirs = [os.path.join(hf_dir, n) for n in names if os.path.isdir(os.path.join(hf_dir, n))]
+    dirs = [
+        os.path.join(hf_dir, n) for n in names if os.path.isdir(os.path.join(hf_dir, n))
+    ]
     if not dirs:
         return []
     sig = tuple((os.path.basename(p), os.path.getmtime(p)) for p in dirs)
@@ -112,16 +115,18 @@ def train_base_list(hf_dir, hf_base, *, check, cache=None, now=None, tag=None):
     for p in dirs:
         ready, reason, size = check(p)
         if not ready and reason == "没有 config.json":
-            continue                     # 不是模型目录，不进列表
-        items.append({
-            "name": os.path.basename(p),
-            "path": p,
-            "tag": tag(p),
-            "ready": ready,
-            "reason": reason,
-            "size_gb": round(size / 1024 ** 3, 1),
-            "default": os.path.normcase(os.path.abspath(p)) == default_key,
-        })
+            continue  # 不是模型目录，不进列表
+        items.append(
+            {
+                "name": os.path.basename(p),
+                "path": p,
+                "tag": tag(p),
+                "ready": ready,
+                "reason": reason,
+                "size_gb": round(size / 1024**3, 1),
+                "default": os.path.normcase(os.path.abspath(p)) == default_key,
+            }
+        )
     # 默认基座 → 能训的 → 没下完的，同档按名字
     items.sort(key=lambda x: (not x["default"], not x["ready"], x["name"]))
     cache.update({"sig": sig, "at": at, "items": items})

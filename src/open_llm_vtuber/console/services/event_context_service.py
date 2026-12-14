@@ -24,17 +24,30 @@ from .config_service import CONF_FIELDS, get_path, load_conf
 # Only operational settings are fingerprinted — never credentials or their
 # configured flags, URLs (which can embed credentials), or raw YAML text.
 _FINGERPRINT_FIELDS = (
-    "llm.provider", "llm.model", "llm.temperature", "llm.keep_alive",
-    "llm.faster_first_response", "llm.unload_at_exit", "tts.tts_model",
-    "index.speaker", "index.emo_alpha", "index.max_tokens", "live.room_ids",
+    "llm.provider",
+    "llm.model",
+    "llm.temperature",
+    "llm.keep_alive",
+    "llm.faster_first_response",
+    "llm.unload_at_exit",
+    "tts.tts_model",
+    "index.speaker",
+    "index.emo_alpha",
+    "index.max_tokens",
+    "live.room_ids",
 )
 
 
 def code_version(*, root, run, timeout=5):
     """取 git 短哈希；取不到或输出为空都写 ``unknown``。"""
     try:
-        out = run(["git", "rev-parse", "--short", "HEAD"], cwd=root,
-                  capture_output=True, text=True, timeout=timeout)
+        out = run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
         return (out.stdout or "").strip() or "unknown"
     except Exception:
         return "unknown"
@@ -44,16 +57,29 @@ def config_hash(*, conf):
     """取允许列表中非敏感配置的指纹；读不到就 ``unknown``。"""
     try:
         config = load_conf(conf)
-        fields = {key: get_path(config, CONF_FIELDS[key]) for key in _FINGERPRINT_FIELDS}
-        return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:12]
+        fields = {
+            key: get_path(config, CONF_FIELDS[key]) for key in _FINGERPRINT_FIELDS
+        }
+        return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[
+            :12
+        ]
     except Exception:
         return "unknown"
 
 
-def refresh_event_context(*, code_state, ctx_mtime, code_version,
-                          set_context, conf, getmtime, load_model,
-                          config_hash, on_code_state=None,
-                          on_ctx_mtime=None):
+def refresh_event_context(
+    *,
+    code_state,
+    ctx_mtime,
+    code_version,
+    set_context,
+    conf,
+    getmtime,
+    load_model,
+    config_hash,
+    on_code_state=None,
+    on_ctx_mtime=None,
+):
     """登记版本三元组，返回更新后的 ``(code_state, ctx_mtime)``。
 
     ``code_state`` 为 None 时调用一次 ``code_version`` 并登记；
@@ -85,15 +111,18 @@ def refresh_event_context(*, code_state, ctx_mtime, code_version,
     return code_state, ctx_mtime
 
 
-def route_span(path, method, payload, *, snapshot_routes, poll_routes,
-               poll_slow_ms, refresh, span):
+def route_span(
+    path, method, payload, *, snapshot_routes, poll_routes, poll_slow_ms, refresh, span
+):
     """开一条路由 span；写入路由不抄原始请求，轮询路由只留慢的。"""
     extra = {}
     if method == "POST":
         # Never copy a mutation body. For config saves the allowed field names
         # are enough to identify the change, even before validation succeeds.
         if path == "/api/save" and isinstance(payload, dict):
-            extra["config_fields"] = {key: True for key in payload if key in CONF_FIELDS}
+            extra["config_fields"] = {
+                key: True for key in payload if key in CONF_FIELDS
+            }
     elif path not in snapshot_routes and payload is not None:
         extra["payload"] = payload
     refresh()

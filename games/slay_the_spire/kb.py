@@ -56,12 +56,18 @@ def card(name, kb):
         seen.add(w)
         kd = _keyword_def(w, kb)
         if kd:
-            kds.append({"name": w, "text": kd.get("text") or "",
-                        "kind": kd.get("kind") or ""})
+            kds.append(
+                {"name": w, "text": kd.get("text") or "", "kind": kd.get("kind") or ""}
+            )
     kds.sort(key=lambda x: x["name"])
-    return {"name": name, "cost": c.get("cost"), "type": c.get("type") or "",
-            "rarity": c.get("rarity") or "", "text": c.get("text") or "",
-            "keyword_defs": kds}
+    return {
+        "name": name,
+        "cost": c.get("cost"),
+        "type": c.get("type") or "",
+        "rarity": c.get("rarity") or "",
+        "text": c.get("text") or "",
+        "keyword_defs": kds,
+    }
 
 
 def type_of(name, kb):
@@ -88,7 +94,7 @@ def hand_prompt(hand, kb, title="你的手牌"):
         if c:
             cost = c["cost"]
             if cost in (None, "", "-"):
-                cost_s = "无费"          # 诅咒/状态牌没有费用，写「费」会读成 0 费
+                cost_s = "无费"  # 诅咒/状态牌没有费用，写「费」会读成 0 费
             elif cost == 0:
                 cost_s = "0费"
             else:
@@ -113,8 +119,10 @@ def hand_prompt(hand, kb, title="你的手牌"):
 
     if missing_names:
         lines.append("")
-        lines.append(f"注意：{('、'.join(missing_names))} 在资料库里查不到，"
-                     f"不要假设它们的具体数值。")
+        lines.append(
+            f"注意：{('、'.join(missing_names))} 在资料库里查不到，"
+            f"不要假设它们的具体数值。"
+        )
     return "\n".join(lines)
 
 
@@ -124,9 +132,14 @@ def monster(name, kb):
     if not m:
         return None
     tier = (m.get("tier") or "").lower()
-    return {"name": hit, "tier": tier, "tier_cn": _TIER_CN.get(tier, tier),
-            "phase": m.get("phase"), "act": m.get("act") or "",
-            "meaning": _TIER_MEANING.get(tier, "")}
+    return {
+        "name": hit,
+        "tier": tier,
+        "tier_cn": _TIER_CN.get(tier, tier),
+        "phase": m.get("phase"),
+        "act": m.get("act") or "",
+        "meaning": _TIER_MEANING.get(tier, ""),
+    }
 
 
 def enemies_prompt(enemies, kb, title="敌人"):
@@ -147,8 +160,10 @@ def enemies_prompt(enemies, kb, title="敌人"):
             if m["meaning"]:
                 line += f" —— {m['meaning']}"
         else:
-            line = (f"{i}. {kb_strip_number(raw)}{(' ' + hp) if hp else ''}"
-                    f" —— 资料库没有这只怪，按它的实际血量和意图保守应对")
+            line = (
+                f"{i}. {kb_strip_number(raw)}{(' ' + hp) if hp else ''}"
+                f" —— 资料库没有这只怪，按它的实际血量和意图保守应对"
+            )
         lines.append(line)
     return "\n".join(lines)
 
@@ -164,8 +179,14 @@ def monsters_by(kb, tier=None, phase=None, act=None):
         if act and (m.get("act") or "") != act:
             continue
         out.append((name, m))
-    out.sort(key=lambda kv: ((kv[1].get("phase") or 0), kv[1].get("act") or "",
-                             kv[1].get("tier") or "", kv[0]))
+    out.sort(
+        key=lambda kv: (
+            (kv[1].get("phase") or 0),
+            kv[1].get("act") or "",
+            kv[1].get("tier") or "",
+            kv[0],
+        )
+    )
     return out
 
 

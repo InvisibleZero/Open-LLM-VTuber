@@ -532,6 +532,7 @@ class WebSocketHandler:
         # 埋点不许把对话搞挂。`chat()` 里的 begin() 会认领这个时刻当起点。
         try:
             from .utils.turn_timing import turn_timing_note_arrival
+
             turn_timing_note_arrival()
         except Exception:
             pass
@@ -555,7 +556,9 @@ class WebSocketHandler:
         """Handle fetching available configurations"""
         context = self.client_contexts[client_uid]
         try:
-            config_files = scan_config_alts_directory(context.system_config.config_alts_dir)
+            config_files = scan_config_alts_directory(
+                context.system_config.config_alts_dir
+            )
         except Exception as e:
             message = f"Error listing configurations ({type(e).__name__})"
             logger.error(message)

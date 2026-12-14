@@ -7,8 +7,9 @@ from loguru import logger
 from .types import FormattedTool
 
 # 项目根：src/open_llm_vtuber/mcpp/ 往上四层
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))))
+_PROJECT_ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
 _TOOL_SCOPES_PATH = os.path.join(_PROJECT_ROOT, "tool_scopes.json")
 _TOOL_DESCRIPTIONS_PATH = os.path.join(_PROJECT_ROOT, "tool_descriptions.json")
 
@@ -28,7 +29,7 @@ def load_tool_scopes(path: str | None = None) -> dict[str, tuple[str, ...]]:
             return {}
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except Exception as e:                                  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"tool_scopes.json 读取失败，按全部 common 处理：{e}")
         return {}
 
@@ -62,7 +63,7 @@ def load_tool_descriptions(path: str | None = None) -> dict[str, dict[str, Any]]
             return {}
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
-    except Exception as e:                                  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"tool_descriptions.json 读取失败，沿用原始描述：{e}")
         return {}
 
@@ -73,9 +74,11 @@ def load_tool_descriptions(path: str | None = None) -> dict[str, dict[str, Any]]
             continue
         desc = str(item.get("description") or "").strip()
         params = item.get("params") or {}
-        clean_params = {
-            str(k): str(v) for k, v in params.items() if str(v).strip()
-        } if isinstance(params, dict) else {}
+        clean_params = (
+            {str(k): str(v) for k, v in params.items() if str(v).strip()}
+            if isinstance(params, dict)
+            else {}
+        )
         if desc or clean_params:
             out[str(name)] = {"description": desc, "params": clean_params}
     return out
@@ -239,7 +242,8 @@ class ToolManager:
         if program_id is None:
             return base
         filtered = [
-            t for t in base
+            t
+            for t in base
             if self._scope_allows(self._tool_name_of(t, mode), program_id)
         ]
         if len(filtered) != len(base):

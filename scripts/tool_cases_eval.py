@@ -58,15 +58,21 @@ SYS_FEWSHOT = """你是直播间的助手。观众问到需要外部信息的事
 
 # 工具名 → 领域（判断「调到了哪个域」）
 DOMAIN_OF = {
-    "get_current_time": "time", "convert_time": "time", "get_time_ago": "time",
-    "moegirl_search": "wiki", "moegirl_page": "wiki",
-    "search": "search", "fetch_content": "search", "expand_link": "search",
+    "get_current_time": "time",
+    "convert_time": "time",
+    "get_time_ago": "time",
+    "moegirl_search": "wiki",
+    "moegirl_page": "wiki",
+    "search": "search",
+    "fetch_content": "search",
+    "expand_link": "search",
 }
 
 
 def _port_open(p):
-    s = socket.socket(); s.settimeout(0.5)
-    r = s.connect_ex(("127.0.0.1", p)); s.close()
+    with socket.socket() as probe_socket:
+        probe_socket.settimeout(0.5)
+        r = probe_socket.connect_ex(("127.0.0.1", p))
     return r == 0
 
 
@@ -98,6 +104,7 @@ def _read_cases():
 
 def _model_name():
     import yaml
+
     conf = yaml.safe_load(open(CONF, encoding="utf-8"))
     ac = conf["character_config"]["agent_config"]
     return ac["llm_configs"]["ollama_llm"]["model"]
@@ -122,20 +129,28 @@ def _tools_schema(servers):
         finally:
             try:
                 await client.aclose()
-            except Exception:                       # noqa: BLE001
+            except Exception:  # noqa: BLE001
                 pass
+
     return asyncio.run(_go())
 
 
 def _chat(model, user, tools, sys_text=SYS, temperature=0.3):
-    body = {"model": model, "stream": False,
-            "options": {"temperature": temperature, "num_predict": 128},
-            "messages": [{"role": "system", "content": sys_text},
-                         {"role": "user", "content": user}],
-            "tools": tools}
-    req = urllib.request.Request(OLLAMA + "/api/chat",
-                                 data=json.dumps(body).encode("utf-8"),
-                                 headers={"Content-Type": "application/json"})
+    body = {
+        "model": model,
+        "stream": False,
+        "options": {"temperature": temperature, "num_predict": 128},
+        "messages": [
+            {"role": "system", "content": sys_text},
+            {"role": "user", "content": user},
+        ],
+        "tools": tools,
+    }
+    req = urllib.request.Request(
+        OLLAMA + "/api/chat",
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
     op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with op.open(req, timeout=180) as r:
         data = json.loads(r.read().decode("utf-8"))
@@ -151,35 +166,53 @@ def _chat(model, user, tools, sys_text=SYS, temperature=0.3):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0)
-    ap.add_argument("--with-search", action="store_true",
-                    help="额外加载 ddg-search（默认只 time + moegirl）")
+    ap.add_argument(
+        "--with-search",
+        action="store_true",
+        help="额外加载 ddg-search（默认只 time + moegirl）",
+    )
     ap.add_argument("--model", default="", help="换模型跑（对照用，默认读 conf）")
-    ap.add_argument("--sys-mode", choices=["simple", "rules", "fewshot"],
-                    default="fewshot",
-                    help="system 风格：simple 极简 / rules 场景化规则 / fewshot 带调用样例")
-    ap.add_argument("--temperature", type=float, default=0.3,
-                    help="采样温度。工具决策要求稳定，线上 0.8 太高，评测用 0 或 0.3")
-    ap.add_argument("--tools-mode", choices=["zh", "raw"], default="zh",
-                    help="zh=套用 tool_descriptions.json 的中文描述（线上默认）；raw=用 MCP 原始英文描述")
+    ap.add_argument(
+        "--sys-mode",
+        choices=["simple", "rules", "fewshot"],
+        default="fewshot",
+        help="system 风格：simple 极简 / rules 场景化规则 / fewshot 带调用样例",
+    )
+    ap.add_argument(
+        "--temperature",
+        type=float,
+        default=0.3,
+        help="采样温度。工具决策要求稳定，线上 0.8 太高，评测用 0 或 0.3",
+    )
+    ap.add_argument(
+        "--tools-mode",
+        choices=["zh", "raw"],
+        default="zh",
+        help="zh=套用 tool_descriptions.json 的中文描述（线上默认）；raw=用 MCP 原始英文描述",
+    )
     args = ap.parse_args()
 
     if not ensure_ollama():
-        print("Ollama 起不来，中止。"); return 2
+        print("Ollama 起不来，中止。")
+        return 2
 
     servers = ["time", "moegirl"] + (["ddg-search"] if args.with_search else [])
     print(f"拉工具：{servers} ...", flush=True)
     try:
         tools = _tools_schema(servers)
-    except Exception as e:                          # noqa: BLE001
-        print(f"拉工具失败：{type(e).__name__}: {e}"); return 2
+    except Exception as e:  # noqa: BLE001
+        print(f"拉工具失败：{type(e).__name__}: {e}")
+        return 2
 
     if args.tools_mode == "zh":
         from open_llm_vtuber.mcpp.tool_manager import (
             ToolManager,
             load_tool_descriptions,
         )
-        tm = ToolManager(formatted_tools_openai=tools,
-                         tool_descriptions=load_tool_descriptions())
+
+        tm = ToolManager(
+            formatted_tools_openai=tools, tool_descriptions=load_tool_descriptions()
+        )
         tools = tm.get_formatted_tools("OpenAI")
         print("描述模式：zh（tool_descriptions.json）")
     else:
@@ -191,14 +224,14 @@ def main():
 
     cases = _read_cases()
     if args.limit:
-        cases = cases[:args.limit]
+        cases = cases[: args.limit]
 
     rows = []
     sys_text = {"rules": SYS_RULES, "fewshot": SYS_FEWSHOT}.get(args.sys_mode, SYS)
     for i, c in enumerate(cases, 1):
         try:
             got = _chat(model, c["q"], tools, sys_text, args.temperature)
-        except Exception as e:                      # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             got = []
             err = f"{type(e).__name__}: {e}"
             print(f"  [{i:2d}] {c['id']} 调用出错：{err}")
@@ -211,28 +244,50 @@ def main():
         else:
             ok = not got
             kind = "ok" if ok else "over_call"
-        rows.append({"id": c["id"], "q": c["q"], "want": want,
-                     "got": got, "ok": ok, "kind": kind})
+        rows.append(
+            {
+                "id": c["id"],
+                "q": c["q"],
+                "want": want,
+                "got": got,
+                "ok": ok,
+                "kind": kind,
+            }
+        )
         flag = "ok " if ok else "BAD"
         print(f"  [{i:2d}] {flag} {c['id']:<4} 期望 {want:<22} 实际 {got or '不调'}")
 
     bad = [r for r in rows if not r["ok"]]
-    print(f"\n合计 {len(rows)} 条：对 {len(rows)-len(bad)} / 错 {len(bad)}"
-          f"（{'通过' if len(bad) <= 4 else '未通过'}，阈值 ≤4）")
+    print(
+        f"\n合计 {len(rows)} 条：对 {len(rows) - len(bad)} / 错 {len(bad)}"
+        f"（{'通过' if len(bad) <= 4 else '未通过'}，阈值 ≤4）"
+    )
     if bad:
         from collections import Counter
+
         print("错误类型分布：", dict(Counter(r["kind"] for r in bad)))
         for r in bad:
             print(f"  - {r['id']} {r['q']}  期望 {r['want']} 实际 {r['got'] or '不调'}")
 
-    out = os.path.join(ROOT, "logs", "probe",
-                       f"tool_cases_eval_{time.strftime('%Y%m%d_%H%M%S')}.json")
+    out = os.path.join(
+        ROOT, "logs", "probe", f"tool_cases_eval_{time.strftime('%Y%m%d_%H%M%S')}.json"
+    )
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"model": model, "servers": servers, "tools": len(tools),
-                   "tools_mode": args.tools_mode, "sys_mode": args.sys_mode,
-                   "passed": len(bad) <= 4, "rows": rows}, f,
-                  ensure_ascii=False, indent=1)
+        json.dump(
+            {
+                "model": model,
+                "servers": servers,
+                "tools": len(tools),
+                "tools_mode": args.tools_mode,
+                "sys_mode": args.sys_mode,
+                "passed": len(bad) <= 4,
+                "rows": rows,
+            },
+            f,
+            ensure_ascii=False,
+            indent=1,
+        )
     print("结果：" + out)
     return 0 if len(bad) <= 4 else 1
 

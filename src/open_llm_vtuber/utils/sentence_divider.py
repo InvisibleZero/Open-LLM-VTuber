@@ -188,7 +188,7 @@ def ellipsis_split(text: str, min_head: int = 2) -> tuple[str, str]:
     for m in _ELLIPSIS.finditer(text or ""):
         head = text[: m.end()]
         if _visible_len(head) >= min_head:
-            return head, text[m.end():]
+            return head, text[m.end() :]
     return "", text or ""
 
 
@@ -199,9 +199,23 @@ def ellipsis_split(text: str, min_head: int = 2) -> tuple[str, str]:
 #   ② 连词（但是/反正/就是…）→ 切在它**前面**（"……啊" | "反正我不在乎…"）
 # 找不到这两类就**不切**（硬切会劈开词，实测「有点|烦」这种断法不能上线）。
 # 只对中文生效，英文一律不动。
-_TAIL_PARTICLES = "啊呢吧呀嘛哦呗啦哈咯嘞吗呐"   # 别加「了」：会从「为了|解」中间切开
-_JOIN_WORDS = ("但是", "不过", "而且", "反正", "然后", "所以", "就是", "因为",
-               "其实", "要是", "可是", "不然", "只是", "再说")
+_TAIL_PARTICLES = "啊呢吧呀嘛哦呗啦哈咯嘞吗呐"  # 别加「了」：会从「为了|解」中间切开
+_JOIN_WORDS = (
+    "但是",
+    "不过",
+    "而且",
+    "反正",
+    "然后",
+    "所以",
+    "就是",
+    "因为",
+    "其实",
+    "要是",
+    "可是",
+    "不然",
+    "只是",
+    "再说",
+)
 
 
 def _is_cjk_dominant(text: str) -> bool:
@@ -222,7 +236,7 @@ def _split_long_segment(text: str, max_chars: int = 8, min_chars: int = 5) -> li
     cuts = set()
     for i, ch in enumerate(text):
         if ch in _TAIL_PARTICLES:
-            cuts.add(i + 1)                      # 语气词留在前一段
+            cuts.add(i + 1)  # 语气词留在前一段
     for w in _JOIN_WORDS:
         start = 0
         while True:
@@ -230,17 +244,17 @@ def _split_long_segment(text: str, max_chars: int = 8, min_chars: int = 5) -> li
             if j < 0:
                 break
             if j > 0:
-                cuts.add(j)                      # 连词开新一段
+                cuts.add(j)  # 连词开新一段
             start = j + 1
 
     ok = sorted(c for c in cuts if min_chars <= _visible_len(text[:c]) <= max_chars)
     if not ok:
-        return [text]                            # 没有自然切点就整段留着，宁长不劈词
+        return [text]  # 没有自然切点就整段留着，宁长不劈词
     cut = ok[0]
     if cut <= 0 or cut >= len(text):
         return [text]
     if _visible_len(text[cut:]) < min_chars:
-        return [text]                            # 尾巴太短（如「办呢」）就别切了
+        return [text]  # 尾巴太短（如「办呢」）就别切了
     head, rest = text[:cut].strip(), text[cut:].strip()
     return [head] + _split_long_segment(rest, max_chars, min_chars)
 
@@ -415,7 +429,9 @@ class SentenceDivider:
             split_long = os.environ.get("VTUBER_SPLIT_LONG", "1") == "1"
         self.split_long = split_long
         try:
-            self.long_max_chars = int(os.environ.get("VTUBER_SPLIT_LONG_CHARS", long_max_chars))
+            self.long_max_chars = int(
+                os.environ.get("VTUBER_SPLIT_LONG_CHARS", long_max_chars)
+            )
         except ValueError:
             self.long_max_chars = long_max_chars
         self.long_min_chars = long_min_chars
@@ -663,11 +679,15 @@ class SentenceDivider:
             )
             self._buffer = ""  # Clear buffer after flushing
 
-    def _expand_long_segment(self, sentence: "SentenceWithTags") -> list["SentenceWithTags"]:
+    def _expand_long_segment(
+        self, sentence: "SentenceWithTags"
+    ) -> list["SentenceWithTags"]:
         """超长段再切几刀。只改「合成粒度」，文字一字不增不减（拼回去等于原文）。"""
         if not self.split_long:
             return [sentence]
-        parts = _split_long_segment(sentence.text, self.long_max_chars, self.long_min_chars)
+        parts = _split_long_segment(
+            sentence.text, self.long_max_chars, self.long_min_chars
+        )
         if len(parts) <= 1:
             return [sentence]
         return [SentenceWithTags(text=p, tags=sentence.tags) for p in parts]

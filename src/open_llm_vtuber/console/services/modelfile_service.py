@@ -31,8 +31,15 @@ import os
 import re
 
 # 与 panel.NUM_PARAMS 保持一致（顺序即写回顺序，勿改）。
-NUM_PARAMS = ["temperature", "top_p", "min_p", "repeat_penalty", "repeat_last_n",
-              "num_predict", "num_ctx"]
+NUM_PARAMS = [
+    "temperature",
+    "top_p",
+    "min_p",
+    "repeat_penalty",
+    "repeat_last_n",
+    "num_predict",
+    "num_ctx",
+]
 
 MF_RE_SYSTEM = re.compile(r'SYSTEM\s+"""(.*?)"""', re.DOTALL)
 MF_RE_TEMPLATE = re.compile(r'TEMPLATE\s+"""(.*?)"""', re.DOTALL)
@@ -42,8 +49,15 @@ MF_RE_PARAM = re.compile(r"^\s*PARAMETER\s+(\S+)\s+(.+?)\s*$")
 DEFAULT_STOPS = ['"<|im_end|>"', '"<|im_start|>"']
 
 
-def parse_modelfile_text(txt, *, re_from=None, re_template=None,
-                         re_system=None, re_param=None, default_stops=None):
+def parse_modelfile_text(
+    txt,
+    *,
+    re_from=None,
+    re_template=None,
+    re_system=None,
+    re_param=None,
+    default_stops=None,
+):
     """把整段 Modelfile 文本解析成面板契约字典。
 
     默认用模块内编译好的正则与 stop 列表；panel 会把自身命名空间里的同名对象
@@ -88,7 +102,12 @@ def coerce_param(k, v, num_params=None):
         if isinstance(v, bool):
             return int(v)
         f = float(v)
-        return int(f) if f == int(f) and k not in ("temperature", "top_p", "min_p", "repeat_penalty") else f
+        return (
+            int(f)
+            if f == int(f)
+            and k not in ("temperature", "top_p", "min_p", "repeat_penalty")
+            else f
+        )
     return v
 
 
@@ -109,8 +128,11 @@ def modelfile_path(model_dir, fallback, model_name):
         if os.path.isfile(p):
             return p
     if os.path.isdir(model_dir):
-        ds = [os.path.join(model_dir, f) for f in os.listdir(model_dir)
-              if f.startswith("Modelfile.") and os.path.isfile(os.path.join(model_dir, f))]
+        ds = [
+            os.path.join(model_dir, f)
+            for f in os.listdir(model_dir)
+            if f.startswith("Modelfile.") and os.path.isfile(os.path.join(model_dir, f))
+        ]
         if ds:
             return max(ds, key=os.path.getmtime)
     return fallback
@@ -151,8 +173,9 @@ def build_modelfile_text(system, params, current, keep_stops=True, num_params=No
     return "\n".join(lines).rstrip() + "\n"
 
 
-def write_modelfile(system, params, current, target, write,
-                    keep_stops=True, num_params=None):
+def write_modelfile(
+    system, params, current, target, write, keep_stops=True, num_params=None
+):
     """构建并原子写入 Modelfile，返回写入的整段文本。
 
     ``current`` / ``target`` 由调用方先算好（panel 在此注入自己的
@@ -160,6 +183,7 @@ def write_modelfile(system, params, current, target, write,
     是原子写回调，异常原样向上抛。
     """
     text = build_modelfile_text(
-        system, params, current, keep_stops=keep_stops, num_params=num_params)
+        system, params, current, keep_stops=keep_stops, num_params=num_params
+    )
     write(target, text)
     return text

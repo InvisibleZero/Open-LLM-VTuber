@@ -169,8 +169,9 @@ class BiliBiliLivePlatform(LivePlatformInterface):
         self._message_handlers.append(handler)
         logger.debug("Registered new message handler")
 
-    async def _handle_danmaku(self, danmaku_text: str,
-                             sender: dict[str, str] | None = None):
+    async def _handle_danmaku(
+        self, danmaku_text: str, sender: dict[str, str] | None = None
+    ):
         """
         Process received danmaku message and forward it to VTuber.
 
@@ -184,8 +185,9 @@ class BiliBiliLivePlatform(LivePlatformInterface):
         except Exception as e:
             logger.error(f"Error forwarding danmaku to proxy: {e}")
 
-    async def _send_to_proxy(self, text: str,
-                             sender: dict[str, str] | None = None) -> bool:
+    async def _send_to_proxy(
+        self, text: str, sender: dict[str, str] | None = None
+    ) -> bool:
         """
         Send danmaku text to the proxy.
 
@@ -292,8 +294,10 @@ class BiliBiliLivePlatform(LivePlatformInterface):
             asyncio.create_task(
                 self.platform._handle_danmaku(
                     message.msg,
-                    {"uid": str(getattr(message, "uid", "") or ""),
-                     "name": str(getattr(message, "uname", "") or "")},
+                    {
+                        "uid": str(getattr(message, "uid", "") or ""),
+                        "name": str(getattr(message, "uname", "") or ""),
+                    },
                 )
             )
 

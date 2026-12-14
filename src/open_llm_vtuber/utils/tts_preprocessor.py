@@ -96,9 +96,7 @@ def remove_special_characters(text: str) -> str:
 
     def is_valid_char(char: str) -> bool:
         category = unicodedata.category(char)
-        return (
-            category.startswith(("L", "N", "P")) or char.isspace()
-        )
+        return category.startswith(("L", "N", "P")) or char.isspace()
 
     filtered_text = "".join(char for char in normalized_text if is_valid_char(char))
     return filtered_text
@@ -131,7 +129,9 @@ def _filter_nested(text: str, left: str, right: str) -> str:
 
     if text.count(left) != text.count(right):
         # 不配平：只删符号，保住正文。吞掉半句话比留个旁白难查得多。
-        logger.warning(f"Unbalanced '{left}{right}' in TTS text, keeping the body: {text!r}")
+        logger.warning(
+            f"Unbalanced '{left}{right}' in TTS text, keeping the body: {text!r}"
+        )
         return re.sub(r"\s+", " ", text.replace(left, "").replace(right, "")).strip()
 
     result = []
@@ -170,7 +170,9 @@ def _strip_paired(text: str, left: str, right: str) -> str:
     if not text:
         return text
     # 完整配对：整块删（内容里不允许再出现同种括号，嵌套少见、代价可接受）
-    text = re.sub(f"{re.escape(left)}[^{re.escape(left + right)}]*{re.escape(right)}", "", text)
+    text = re.sub(
+        f"{re.escape(left)}[^{re.escape(left + right)}]*{re.escape(right)}", "", text
+    )
     # 剩下的孤立括号只删符号，不吞正文
     text = text.replace(left, "").replace(right, "")
     return re.sub(r"\s+", " ", text).strip()

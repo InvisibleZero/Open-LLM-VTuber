@@ -22,8 +22,10 @@ def refresh_voice_pool(*, reset_cache, list_voices):
     reset_cache()
     items = list_voices(force=True)
     n_pack = sum(1 for v in items if v["source"] == "pack")
-    return {"ok": True,
-            "msg": f"音色池已刷新：素材库 {n_pack} 个 + 本地 {len(items) - n_pack} 个"}
+    return {
+        "ok": True,
+        "msg": f"音色池已刷新：素材库 {n_pack} 个 + 本地 {len(items) - n_pack} 个",
+    }
 
 
 def rebuild_active_model(*, state_conf, rebuild_model):

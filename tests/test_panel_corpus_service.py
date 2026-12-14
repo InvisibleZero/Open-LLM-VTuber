@@ -37,6 +37,7 @@ def _fresh_corpus():
 
 # ---------------------------------------------------------------- panel corpus_status
 
+
 @pytest.fixture
 def corpus_env(monkeypatch, tmp_path):
     base = tmp_path / "corpus"
@@ -44,9 +45,13 @@ def corpus_env(monkeypatch, tmp_path):
     monkeypatch.setattr(panel, "CORPUS", _fresh_corpus())
     monkeypatch.setattr(panel, "CORPUS_DIR", str(base))
     monkeypatch.setattr(panel, "COLLECT_PY", str(base / "collect_corpus.py"))
-    monkeypatch.setattr(panel.time, "time", lambda: 1000.0)
-    monkeypatch.setattr(panel.time, "localtime", lambda t: t)
-    monkeypatch.setattr(panel.time, "strftime", lambda fmt, t: "01-02 03:04")
+    # Replace this adapter's clock only; panel-events runs on a background thread.
+    corpus_clock = types.SimpleNamespace(
+        time=lambda: 1000.0,
+        localtime=lambda timestamp: timestamp,
+        strftime=lambda *args: "01-02 03:04",
+    )
+    monkeypatch.setattr(panel, "time", corpus_clock)
     monkeypatch.setattr(panel.os.path, "getmtime", lambda p: 0)
     return base
 
@@ -54,24 +59,36 @@ def corpus_env(monkeypatch, tmp_path):
 def test_panel_corpus_status_empty_dir(corpus_env):
     out = panel.corpus_status()
     assert out == {
-        "dir": str(corpus_env), "exists": False, "count": 0, "chars": 0,
-        "at": "", "script": False}
+        "dir": str(corpus_env),
+        "exists": False,
+        "count": 0,
+        "chars": 0,
+        "at": "",
+        "script": False,
+    }
     assert panel.CORPUS["_at"] == 1000.0
     assert panel.CORPUS["_st"] is out
 
 
 def test_panel_corpus_status_counts_text_and_skips_blank_lines(corpus_env):
     (corpus_env / "daily.jsonl").write_text(
-        '{"text": "abc"}\n\n{"foo": 1}\n{"text": ""}\n', encoding="utf-8")
+        '{"text": "abc"}\n\n{"foo": 1}\n{"text": ""}\n', encoding="utf-8"
+    )
     out = panel.corpus_status()
     assert out == {
-        "dir": str(corpus_env), "exists": True, "count": 3, "chars": 3,
-        "at": "01-02 03:04", "script": False}
+        "dir": str(corpus_env),
+        "exists": True,
+        "count": 3,
+        "chars": 3,
+        "at": "01-02 03:04",
+        "script": False,
+    }
 
 
 def test_panel_corpus_status_bad_json_line_aborts_counting(corpus_env):
     (corpus_env / "daily.jsonl").write_text(
-        '{"text": "abc"}\nnot-json\n{"text": "de"}\n', encoding="utf-8")
+        '{"text": "abc"}\nnot-json\n{"text": "de"}\n', encoding="utf-8"
+    )
     out = panel.corpus_status()
     # 坏行先算进 count、解析时抛错，后续行不再计数；mtime 也停在空串。
     assert out["count"] == 2
@@ -104,6 +121,7 @@ def test_panel_corpus_status_force_bypasses_cache(corpus_env):
 
 # ---------------------------------------------------------------- panel corpus_collect
 
+
 @pytest.fixture
 def collect_env(monkeypatch, tmp_path):
     train = tmp_path / "LLM-Train"
@@ -117,8 +135,7 @@ def collect_env(monkeypatch, tmp_path):
         "logs": [],
         "status_calls": [],
         "merge_calls": [],
-        "run_result": types.SimpleNamespace(
-            returncode=0, stdout="", stderr=""),
+        "run_result": types.SimpleNamespace(returncode=0, stdout="", stderr=""),
         "status": {"dir": "D:/corpus", "count": 2, "chars": 6},
         "merge": {"ok": True, "msg": "并入 2 条"},
         "summary": {"corpus": {"questions": 2}},
@@ -158,8 +175,7 @@ def collect_env(monkeypatch, tmp_path):
 def test_panel_corpus_collect_missing_script(collect_env):
     os.remove(collect_env["script"])
     out = panel.corpus_collect()
-    assert out == {
-        "ok": False, "msg": f"找不到抽取脚本：{collect_env['script']}"}
+    assert out == {"ok": False, "msg": f"找不到抽取脚本：{collect_env['script']}"}
     assert collect_env["runs"] == []
     assert collect_env["status_calls"] == []
 
@@ -167,18 +183,27 @@ def test_panel_corpus_collect_missing_script(collect_env):
 def test_panel_corpus_collect_success(collect_env):
     out = panel.corpus_collect()
     assert out == {
-        "ok": True, "msg": "共 2 条 / 6 字；并入 2 条",
-        "sources": {"corpus": {"questions": 2}}}
+        "ok": True,
+        "msg": "共 2 条 / 6 字；并入 2 条",
+        "sources": {"corpus": {"questions": 2}},
+    }
     assert collect_env["status_calls"] == [True]
     assert collect_env["merge_calls"] == [True]
-    assert collect_env["logs"] == [
-        ("corpus", "语料已汇总：2 条 / 6 字 → D:/corpus")]
-    assert collect_env["runs"] == [(
-        [panel.sys.executable, collect_env["script"], "--quiet"], {
-            "cwd": collect_env["train"],
-            "capture_output": True, "text": True, "encoding": "utf-8",
-            "errors": "replace", "timeout": 180,
-            "creationflags": panel.CREATE_NO_WINDOW})]
+    assert collect_env["logs"] == [("corpus", "语料已汇总：2 条 / 6 字 → D:/corpus")]
+    assert collect_env["runs"] == [
+        (
+            [panel.sys.executable, collect_env["script"], "--quiet"],
+            {
+                "cwd": collect_env["train"],
+                "capture_output": True,
+                "text": True,
+                "encoding": "utf-8",
+                "errors": "replace",
+                "timeout": 180,
+                "creationflags": panel.CREATE_NO_WINDOW,
+            },
+        )
+    ]
 
 
 def test_panel_corpus_collect_without_merge_message(collect_env):
@@ -189,7 +214,8 @@ def test_panel_corpus_collect_without_merge_message(collect_env):
 
 def test_panel_corpus_collect_nonzero_exit_logs_stderr_head(collect_env):
     collect_env["run_result"] = types.SimpleNamespace(
-        returncode=2, stdout="only-out", stderr="E" * 450)
+        returncode=2, stdout="only-out", stderr="E" * 450
+    )
     out = panel.corpus_collect()
     assert out == {"ok": False, "msg": "脚本返回 2，看日志"}
     assert collect_env["logs"] == [("corpus", "E" * 400)]
@@ -199,7 +225,8 @@ def test_panel_corpus_collect_nonzero_exit_logs_stderr_head(collect_env):
 
 def test_panel_corpus_collect_nonzero_exit_falls_back_to_stdout(collect_env):
     collect_env["run_result"] = types.SimpleNamespace(
-        returncode=1, stdout="stdout-message", stderr="")
+        returncode=1, stdout="stdout-message", stderr=""
+    )
     out = panel.corpus_collect()
     assert out == {"ok": False, "msg": "脚本返回 1，看日志"}
     assert collect_env["logs"] == [("corpus", "stdout-message")]
@@ -223,6 +250,7 @@ if str(SRC) not in sys.path:
 def _service():
     """延迟导入服务，保证迁移前也能先跑 panel 基线用例。"""
     from open_llm_vtuber.console.services import corpus_service
+
     return corpus_service
 
 
@@ -236,8 +264,13 @@ def test_service_imports_without_panel_or_panel_events():
         "'service 反向导入了 panel_events'\n"
         "assert s.CACHE_TTL == 10\n"
     )
-    subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
-                   check=True, capture_output=True, text=True)
+    subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(ROOT),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
 
 
 def test_service_status_reads_bad_line_and_aborts(tmp_path):
@@ -245,17 +278,31 @@ def test_service_status_reads_bad_line_and_aborts(tmp_path):
     d = tmp_path / "corpus"
     d.mkdir()
     (d / "daily.jsonl").write_text(
-        '{"text": "abc"}\nnot-json\n{"text": "de"}\n', encoding="utf-8")
+        '{"text": "abc"}\nnot-json\n{"text": "de"}\n', encoding="utf-8"
+    )
     state = {"_at": 0, "_st": None}
     out = svc.corpus_status(
-        False, state=state, now=100.0, corpus_dir=str(d),
+        False,
+        state=state,
+        now=100.0,
+        corpus_dir=str(d),
         collect_py=str(d / "collect_corpus.py"),
-        isfile=os.path.isfile, open_file=open, loads=json.loads,
-        strftime=lambda fmt, t: "01-02 03:04", localtime=lambda t: t,
-        getmtime=lambda p: 0, join=os.path.join)
+        isfile=os.path.isfile,
+        open_file=open,
+        loads=json.loads,
+        strftime=lambda fmt, t: "01-02 03:04",
+        localtime=lambda t: t,
+        getmtime=lambda p: 0,
+        join=os.path.join,
+    )
     assert out == {
-        "dir": str(d), "exists": True, "count": 2, "chars": 3,
-        "at": "", "script": False}
+        "dir": str(d),
+        "exists": True,
+        "count": 2,
+        "chars": 3,
+        "at": "",
+        "script": False,
+    }
     assert state == {"_at": 100.0, "_st": out}
 
 
@@ -273,16 +320,29 @@ def test_service_status_cache_and_force(tmp_path):
 
     def status(now, force=False):
         return svc.corpus_status(
-            force, state=state, now=now, corpus_dir=str(d),
-            collect_py=str(d / "collect_corpus.py"), isfile=isfile,
-            open_file=open, loads=json.loads,
-            strftime=lambda fmt, t: "01-02 03:04", localtime=lambda t: t,
-            getmtime=lambda p: 0, join=os.path.join)
+            force,
+            state=state,
+            now=now,
+            corpus_dir=str(d),
+            collect_py=str(d / "collect_corpus.py"),
+            isfile=isfile,
+            open_file=open,
+            loads=json.loads,
+            strftime=lambda fmt, t: "01-02 03:04",
+            localtime=lambda t: t,
+            getmtime=lambda p: 0,
+            join=os.path.join,
+        )
 
     first = status(100)
     assert first == {
-        "dir": str(d), "exists": True, "count": 1, "chars": 4,
-        "at": "01-02 03:04", "script": False}
+        "dir": str(d),
+        "exists": True,
+        "count": 1,
+        "chars": 4,
+        "at": "01-02 03:04",
+        "script": False,
+    }
     assert calls["isfile"] == 3
     assert status(109) is first
     assert calls["isfile"] == 3
@@ -296,15 +356,18 @@ def test_service_collect_missing_script_short_circuits():
     svc = _service()
     runs = []
     out = svc.corpus_collect(
-        collect_py="C:/nope/collect_corpus.py", train_proj="C:/nope",
+        collect_py="C:/nope/collect_corpus.py",
+        train_proj="C:/nope",
         status=lambda force: pytest.fail("不该查状态"),
         merge_questions=lambda: pytest.fail("不该合并"),
         summary=lambda: pytest.fail("不该汇总"),
         log=lambda text, tag: pytest.fail("不该写日志"),
         run=lambda *a, **k: runs.append((a, k)),
-        python="py.exe", creationflags=7, isfile=lambda p: False)
-    assert out == {
-        "ok": False, "msg": "找不到抽取脚本：C:/nope/collect_corpus.py"}
+        python="py.exe",
+        creationflags=7,
+        isfile=lambda p: False,
+    )
+    assert out == {"ok": False, "msg": "找不到抽取脚本：C:/nope/collect_corpus.py"}
     assert runs == []
 
 
@@ -317,26 +380,41 @@ def test_service_collect_success_injects_callbacks():
         return types.SimpleNamespace(returncode=0, stdout="", stderr="")
 
     out = svc.corpus_collect(
-        collect_py="C:/p/collect_corpus.py", train_proj="C:/p",
-        status=lambda force: calls["status"].append(force) or {
-            "dir": "C:/corpus", "count": 3, "chars": 9},
-        merge_questions=lambda: calls.__setitem__(
-            "merge", calls["merge"] + 1) or {"msg": "并入 3 条"},
+        collect_py="C:/p/collect_corpus.py",
+        train_proj="C:/p",
+        status=lambda force: calls["status"].append(force)
+        or {"dir": "C:/corpus", "count": 3, "chars": 9},
+        merge_questions=lambda: calls.__setitem__("merge", calls["merge"] + 1)
+        or {"msg": "并入 3 条"},
         summary=lambda: {"corpus": {"questions": 3}},
         log=lambda text, tag: calls["logs"].append((tag, text)),
-        run=run, python="py.exe", creationflags=7, isfile=lambda p: True)
+        run=run,
+        python="py.exe",
+        creationflags=7,
+        isfile=lambda p: True,
+    )
     assert out == {
-        "ok": True, "msg": "共 3 条 / 9 字；并入 3 条",
-        "sources": {"corpus": {"questions": 3}}}
+        "ok": True,
+        "msg": "共 3 条 / 9 字；并入 3 条",
+        "sources": {"corpus": {"questions": 3}},
+    }
     assert calls["status"] == [True]
     assert calls["merge"] == 1
-    assert calls["logs"] == [
-        ("corpus", "语料已汇总：3 条 / 9 字 → C:/corpus")]
-    assert calls["runs"] == [(
-        ["py.exe", "C:/p/collect_corpus.py", "--quiet"], {
-            "cwd": "C:/p", "capture_output": True, "text": True,
-            "encoding": "utf-8", "errors": "replace", "timeout": 180,
-            "creationflags": 7})]
+    assert calls["logs"] == [("corpus", "语料已汇总：3 条 / 9 字 → C:/corpus")]
+    assert calls["runs"] == [
+        (
+            ["py.exe", "C:/p/collect_corpus.py", "--quiet"],
+            {
+                "cwd": "C:/p",
+                "capture_output": True,
+                "text": True,
+                "encoding": "utf-8",
+                "errors": "replace",
+                "timeout": 180,
+                "creationflags": 7,
+            },
+        )
+    ]
 
 
 def test_service_collect_run_error_and_nonzero_exit():
@@ -346,23 +424,33 @@ def test_service_collect_run_error_and_nonzero_exit():
         raise OSError("boom")
 
     out = svc.corpus_collect(
-        collect_py="C:/p/collect_corpus.py", train_proj="C:/p",
+        collect_py="C:/p/collect_corpus.py",
+        train_proj="C:/p",
         status=lambda force: pytest.fail("不该查状态"),
         merge_questions=lambda: pytest.fail("不该合并"),
         summary=lambda: pytest.fail("不该汇总"),
         log=lambda text, tag: pytest.fail("不该写日志"),
-        run=boom, python="py.exe", creationflags=7, isfile=lambda p: True)
+        run=boom,
+        python="py.exe",
+        creationflags=7,
+        isfile=lambda p: True,
+    )
     assert out == {"ok": False, "msg": "跑失败了：boom"}
 
     logs = []
     out = svc.corpus_collect(
-        collect_py="C:/p/collect_corpus.py", train_proj="C:/p",
+        collect_py="C:/p/collect_corpus.py",
+        train_proj="C:/p",
         status=lambda force: pytest.fail("不该查状态"),
         merge_questions=lambda: pytest.fail("不该合并"),
         summary=lambda: pytest.fail("不该汇总"),
         log=lambda text, tag: logs.append((tag, text)),
         run=lambda *a, **k: types.SimpleNamespace(
-            returncode=5, stdout="", stderr="F" * 410),
-        python="py.exe", creationflags=7, isfile=lambda p: True)
+            returncode=5, stdout="", stderr="F" * 410
+        ),
+        python="py.exe",
+        creationflags=7,
+        isfile=lambda p: True,
+    )
     assert out == {"ok": False, "msg": "脚本返回 5，看日志"}
     assert logs == [("corpus", "F" * 400)]

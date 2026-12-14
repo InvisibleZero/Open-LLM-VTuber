@@ -63,11 +63,23 @@ SCENE_CHAR_SELECT = "char_select"
 SCENE_CARD_REWARD = "card_reward"
 SCENE_OTHER = "other"
 
-SCENE_NAMES = frozenset((
-    SCENE_BATTLE, SCENE_MAP, SCENE_DECK, SCENE_REWARD, SCENE_TREASURE,
-    SCENE_BOSS_RELIC, SCENE_SHOP, SCENE_REST, SCENE_EVENT, SCENE_GAMEOVER,
-    SCENE_CHAR_SELECT, SCENE_CARD_REWARD, SCENE_OTHER,
-))
+SCENE_NAMES = frozenset(
+    (
+        SCENE_BATTLE,
+        SCENE_MAP,
+        SCENE_DECK,
+        SCENE_REWARD,
+        SCENE_TREASURE,
+        SCENE_BOSS_RELIC,
+        SCENE_SHOP,
+        SCENE_REST,
+        SCENE_EVENT,
+        SCENE_GAMEOVER,
+        SCENE_CHAR_SELECT,
+        SCENE_CARD_REWARD,
+        SCENE_OTHER,
+    )
+)
 
 # game 层内部的子层名定义在文件后面（SUB_* 常量）—— 这里是提示词管理层
 # 的层（LAYER_GAME），两边不要混：上层只有「游戏层」这一层，游戏层内部才有
@@ -84,7 +96,8 @@ def validate(prof):
     bad_scene = [s for s in scenes if s not in SCENE_NAMES]
     if bad_scene:
         raise ValueError(
-            f"配置里有未知界面 {bad_scene}；已知界面 = {sorted(SCENE_NAMES)}")
+            f"配置里有未知界面 {bad_scene}；已知界面 = {sorted(SCENE_NAMES)}"
+        )
     for sname, cfg in scenes.items():
         layers = (cfg or {}).get("layers")
         if layers is None:
@@ -93,13 +106,15 @@ def validate(prof):
         if bad_layer:
             raise ValueError(
                 f"scenes.{sname}.layers 里有未知子层 {bad_layer}；"
-                f"game 层内部已知子层 = {sorted(SUB_DYNAMIC_LAYERS)}")
+                f"game 层内部已知子层 = {sorted(SUB_DYNAMIC_LAYERS)}"
+            )
     missing = [s for s in (SCENE_BATTLE, SCENE_MAP) if s not in scenes]
     if missing:
         logger.warning(f"配置缺少这些界面的分层声明：{missing}（会用默认层）")
 
 
 # ---------------------------------------------------------------- 模型名
+
 
 def _vision(prof):
     return (prof.get("models") or {}).get("vision") or "qwen2.5vl:7b"
@@ -139,16 +154,18 @@ def _remember_pick(scene, option):
 def _desired_character(prof):
     """配置里这个游戏要的角色**显示名**（starter_decks.json 里的 label）。"""
     import game_kb as gk
+
     rs = prof.get("run_state") or {}
-    fn = os.path.join(gk.KB_DIR, str(rs.get("starter") or prof.get("kb") or ""),
-                      "starter_decks.json")
+    fn = os.path.join(
+        gk.KB_DIR, str(rs.get("starter") or prof.get("kb") or ""), "starter_decks.json"
+    )
     if not os.path.isfile(fn):
         return ""
     try:
         with open(fn, "r", encoding="utf-8") as f:
             entry = json.load(f).get(str(rs.get("character") or "")) or {}
         return str(entry.get("label") or "")
-    except Exception:                                     # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return ""
 
 
@@ -158,12 +175,13 @@ def _archive_once():
     if _ARCHIVED:
         return
     import run_state as rsm
+
     fn = rsm.run_state_archive()
     _ARCHIVED = True
     if fn:
         logger.info(f"一局结束，账本已归档：{fn}")
         try:
-            os.remove(rsm.CURRENT)      # 下一局从干净起点立账
+            os.remove(rsm.CURRENT)  # 下一局从干净起点立账
         except OSError:
             pass
     else:
@@ -179,6 +197,7 @@ def after_input(host, prof, action, state):
     只记**确定的事**：认不出的东西不猜，宁可漏记也不写错（账本的价值全在准）。
     """
     import run_state as rsm
+
     st = _ensure_state(prof)
     if not st:
         return
@@ -211,6 +230,7 @@ def _apply_pick(st, prof, scene, option):
     认不出就只记一条日志 —— 猜错比漏记贵得多（下一局选牌会照着错的账本选）。
     """
     import run_state as rsm
+
     label = str((option or {}).get("label") or "").strip()
     detail = str((option or {}).get("detail") or "")
     if not label:
@@ -236,6 +256,7 @@ def _apply_pick(st, prof, scene, option):
 
 # ---------------------------------------------------------------- 读屏
 
+
 def _read_hand(host, prof, im, kb=None, timeout=180):
     """裁剪手牌区放大读牌名**和能量**。返回 (hand列表, energy, ms, raw)。
 
@@ -254,16 +275,25 @@ def _read_hand(host, prof, im, kb=None, timeout=180):
     top = int(h * float(hc.get("top_ratio", 0.64)))
     scale = int(hc.get("scale", 3))
     crop = im.crop((0, top, w, h))
-    crop = crop.resize((crop.width * scale, crop.height * scale),
-                       Image.Resampling.LANCZOS)
+    crop = crop.resize(
+        (crop.width * scale, crop.height * scale), Image.Resampling.LANCZOS
+    )
     import io
+
     buf = io.BytesIO()
     crop.save(buf, format="JPEG", quality=92)
     import base64
+
     b64 = base64.b64encode(buf.getvalue()).decode()
 
-    raw, ms = host.chat(_vision(prof), hc["prompt"], "按上面的要求输出 JSON。",
-                        images=[b64], num_predict=500, timeout=timeout)
+    raw, ms = host.chat(
+        _vision(prof),
+        hc["prompt"],
+        "按上面的要求输出 JSON。",
+        images=[b64],
+        num_predict=500,
+        timeout=timeout,
+    )
     data = host.json_from(raw) or {}
     energy = data.get("energy")
     if energy is not None and not re.search(r"\d+\s*/\s*\d+", str(energy)):
@@ -299,8 +329,14 @@ def _read_hand(host, prof, im, kb=None, timeout=180):
 def observe(host, prof, im, b64, timeout=180):
     """读屏：图 → 结构化状态（含界面分类）。读不出来返回 (None, ms, raw)。"""
     oc = prof["observe"]
-    raw, ms = host.chat(_vision(prof), oc["prompt"], "按上面的要求输出 JSON。",
-                        images=[b64], num_predict=800, timeout=timeout)
+    raw, ms = host.chat(
+        _vision(prof),
+        oc["prompt"],
+        "按上面的要求输出 JSON。",
+        images=[b64],
+        num_predict=800,
+        timeout=timeout,
+    )
     state = host.json_from(raw)
     if not state:
         host.log.warning(f"读屏没吐出 JSON（{ms:.0f}ms）：{raw[:80]!r}")
@@ -308,7 +344,7 @@ def observe(host, prof, im, b64, timeout=180):
 
     scene = str(state.get("scene") or "").strip().lower()
     if not scene and state.get("battle") is True:
-        scene = "battle"                 # 模型有时吐 "battle": true 代替 scene
+        scene = "battle"  # 模型有时吐 "battle": true 代替 scene
     # 地图/奖励界面不可能有敌人血条 —— 读到了就说明在战斗里。
     # 实测敌人回合（手牌为 0）会被判成 map，然后「非战斗不动手」把战斗卡死。
     if scene != "battle" and (state.get("enemies") or []):
@@ -331,8 +367,12 @@ def observe(host, prof, im, b64, timeout=180):
         # **只在模型没认出来（other/空）且画面确实有战斗特征时才掰成 battle。**
         # 它判 card_reward 本来就是对的（战斗胜利后选牌），硬掰会把正确答案改错，
         # 接着又因为缺 enemies 整帧作废 —— 卡牌奖励界面就这样连废 11 轮（实测）。
-        if scene in ("", "other", "none") and (state.get("enemies") or state.get("energy")):
-            host.log.info(f"提示文字是选牌子界面（{pt0!r}），按 battle 处理（原判 {scene!r}）")
+        if scene in ("", "other", "none") and (
+            state.get("enemies") or state.get("energy")
+        ):
+            host.log.info(
+                f"提示文字是选牌子界面（{pt0!r}），按 battle 处理（原判 {scene!r}）"
+            )
             scene = "battle"
         if not (state.get("hand") or []) and im is not None and scene == SCENE_BATTLE:
             hand, energy, hms, hraw = _read_hand(host, prof, im, kb, timeout)
@@ -363,20 +403,25 @@ def observe(host, prof, im, b64, timeout=180):
     # 判据按可靠度排序：**按钮在不在**（结构性事实）> 文字关键词。
     # 模型抄文字会编（把「丢弃1张牌」当提示），但「右下角有没有那个按钮」很难编错。
     eb = state.get("end_turn_button")
-    _explicit = bool(re.search(r"选择\s*\d+\s*张", pt))     # 「选择N张牌」= 明确指令
+    _explicit = bool(re.search(r"选择\s*\d+\s*张", pt))  # 「选择N张牌」= 明确指令
     is_selection = (
         # 「选择N张牌」是明确的指令句：**即使右下角还留着「结束第X回合」按钮、
         # 即使中间有牌被放大（pending_card 有值）**，也照样是选牌子界面。
         # 这两个条件都各自吃掉过一次判定，于是流程掉进普通战斗分支卡住（2026-12-08 实测）。
         (eb is not True or _explicit)
-        and "选择" in pt and "牌" in pt
+        and "选择" in pt
+        and "牌" in pt
         and "结束" not in pt
         and (_explicit or not state.get("pending_card"))
-        and len(pt) <= 16                 # 提示行很短；牌的效果说明更长
+        and len(pt) <= 16  # 提示行很短；牌的效果说明更长
     )
     if is_selection:
-        for kw, code in (("丢弃", "discard"), ("升级", "upgrade"),
-                         ("消耗", "exhaust"), ("移除", "remove")):
+        for kw, code in (
+            ("丢弃", "discard"),
+            ("升级", "upgrade"),
+            ("消耗", "exhaust"),
+            ("移除", "remove"),
+        ):
             if kw in pt:
                 state["selection"] = code
                 state["selection_hint"] = pt
@@ -386,8 +431,12 @@ def observe(host, prof, im, b64, timeout=180):
     # 判成 battle 却没有敌人也没有能量 —— 这不是战斗，是战斗胜利后的「选择一张牌」。
     # 模型会被「选择一张牌」那行字带进 battle 分支，然后缺 enemies 整帧作废；
     # 卡牌奖励界面就这样连废 11 轮（2026-12-08 实测）。
-    if (scene == SCENE_BATTLE and not state.get("selection")
-            and not (state.get("enemies") or []) and not state.get("energy")):
+    if (
+        scene == SCENE_BATTLE
+        and not state.get("selection")
+        and not (state.get("enemies") or [])
+        and not state.get("energy")
+    ):
         host.log.info("判成 battle 但既没敌人也没能量 → 按 card_reward 处理")
         scene = SCENE_CARD_REWARD
 
@@ -400,10 +449,13 @@ def observe(host, prof, im, b64, timeout=180):
 
     missing = [k for k in oc.get("required", []) if state.get(k) in (None, "", [])]
     if scene == "battle" and not state.get("selection"):
-        missing += [k for k in oc.get("battle_required", [])
-                    if state.get(k) in (None, "", [])]
+        missing += [
+            k for k in oc.get("battle_required", []) if state.get(k) in (None, "", [])
+        ]
     if missing:
-        host.log.warning(f"读屏缺字段 {missing}（scene={scene!r}, {ms:.0f}ms），本帧作废")
+        host.log.warning(
+            f"读屏缺字段 {missing}（scene={scene!r}, {ms:.0f}ms），本帧作废"
+        )
         return None, ms, raw
     state["scene"] = scene
     return state, ms, raw
@@ -424,8 +476,9 @@ def _clean_state(state, kb=None, prof=None):
 
     kw_names = set()
     if kb:
-        kw_names = {k for k in ((kb.get("keywords") or {}).keys())
-                    if not str(k).startswith("_")}
+        kw_names = {
+            k for k in ((kb.get("keywords") or {}).keys()) if not str(k).startswith("_")
+        }
     card_names = set((kb.get("cards") or {}).keys()) if kb else set()
 
     enemies = state.get("enemies")
@@ -436,7 +489,7 @@ def _clean_state(state, kb=None, prof=None):
             m = re.search(r"(\d+)\s*/\s*(\d+)", s)
             if not m:
                 continue
-            name = s[:m.start()].strip()
+            name = s[: m.start()].strip()
             # 先去掉「敌人/名称」这类汉字，再去掉残留数字序号 ——
             # 「敌人2」先去掉数字是去不掉的（开头是汉字）
             name = re.sub(r"(敌人|intent|名称|怪物)", "", name)
@@ -444,13 +497,16 @@ def _clean_state(state, kb=None, prof=None):
             # 名字撞上手牌名 = 模型把牌名当敌人名了，宁可不要名字
             if card_names and name in card_names:
                 name = ""
-            cleaned.append(f"{name} {m.group(1)}/{m.group(2)}".strip()
-                           if name else f"{m.group(1)}/{m.group(2)}")
+            cleaned.append(
+                f"{name} {m.group(1)}/{m.group(2)}".strip()
+                if name
+                else f"{m.group(1)}/{m.group(2)}"
+            )
         state["enemies"] = cleaned
         # intents 必须与 enemies 等长，多了会张冠李戴
         ints = state.get("intents")
         if isinstance(ints, list) and len(ints) != len(cleaned):
-            state["intents"] = (ints + ["unknown"] * len(cleaned))[:len(cleaned)]
+            state["intents"] = (ints + ["unknown"] * len(cleaned))[: len(cleaned)]
 
     # 手牌：去掉词缀名和占位词。**不能去重** —— 同名牌是正常的
     # （初始牌组就有 5 张打击，去重会把 10 张压成 2 张）
@@ -493,7 +549,7 @@ def _clean_state(state, kb=None, prof=None):
     except (TypeError, ValueError):
         cur = None
     if cur is not None and not (1 <= cur <= max(1, len(state.get("options") or []))):
-        cur = None                    # 越界=读错，当没有
+        cur = None  # 越界=读错，当没有
     state["cursor"] = cur
 
     node = state.get("selected_node")
@@ -504,10 +560,15 @@ def _clean_state(state, kb=None, prof=None):
     # 图例是固定的那几项，代码能认出来 —— 凡是被 `legend` 覆盖的选项一律丢掉。
     # 这类「模型不听指令」的事用代码兜底，别指望 prompt。
     if str(state.get("scene") or "").lower() == "map":
-        legend = [str(x).strip() for x in
-                  ((state.get("legend") or [])
-                   + ((prof or {}).get("observe") or {}).get("map_legend") or [])
-                  if str(x).strip()]
+        legend = [
+            str(x).strip()
+            for x in (
+                (state.get("legend") or [])
+                + ((prof or {}).get("observe") or {}).get("map_legend")
+                or []
+            )
+            if str(x).strip()
+        ]
         if legend and state.get("options"):
             keep = [o for o in state["options"] if o["label"] not in legend]
             if len(keep) != len(state["options"]):
@@ -524,6 +585,7 @@ def sane(prof, state):
     注意：**敌人回合手牌为空是合法的**（回合结束会丢弃整手牌），
     一度把它当读错，反复重读白卡好几轮。
     """
+
     def pair(v):
         m = re.match(r"(\d+)\s*/\s*(\d+)", str(v or ""))
         return (int(m.group(1)), int(m.group(2))) if m else None
@@ -535,8 +597,11 @@ def sane(prof, state):
     if en and en[0] > en[1]:
         return False, f"能量 {en[0]} 超过上限 {en[1]}"
     if state.get("scene") == "battle":
-        if (not (state.get("hand") or []) and state.get("turn") is not False
-                and not state.get("pending_card")):
+        if (
+            not (state.get("hand") or [])
+            and state.get("turn") is not False
+            and not state.get("pending_card")
+        ):
             return False, "玩家回合但读成 0 张手牌"
         if not (state.get("enemies") or []):
             return False, "战斗界面读成没有敌人"
@@ -544,6 +609,7 @@ def sane(prof, state):
 
 
 # ---------------------------------------------------------------- 账本摘要
+
 
 def _ensure_state(prof):
     """确保有账本。没有就从 starter_decks.json 按初始配置建一份。
@@ -554,12 +620,14 @@ def _ensure_state(prof):
     import run_state as rsm
 
     import game_kb as gk
+
     rs = prof.get("run_state") or {}
     st = rsm.run_state_load()
     if st and st.get("game") == prof.get("id"):
         return st
-    starter_fn = os.path.join(gk.KB_DIR, str(rs.get("starter") or prof.get("kb") or ""),
-                              "starter_decks.json")
+    starter_fn = os.path.join(
+        gk.KB_DIR, str(rs.get("starter") or prof.get("kb") or ""), "starter_decks.json"
+    )
     entry = {}
     if os.path.isfile(starter_fn):
         with open(starter_fn, "r", encoding="utf-8") as f:
@@ -567,9 +635,13 @@ def _ensure_state(prof):
     if not entry:
         logger.warning(f"账本：找不到 {rs.get('character')!r} 的初始配置，跳过")
         return None
-    st = rsm.run_state_start(entry, rs, prof.get("id"),
-                             character_id=str(rs.get("character") or ""),
-                             ascension=rs.get("ascension"))
+    st = rsm.run_state_start(
+        entry,
+        rs,
+        prof.get("id"),
+        character_id=str(rs.get("character") or ""),
+        ascension=rs.get("ascension"),
+    )
     rsm.run_state_save(st)
     logger.info("账本就是新立的（按初始配置推算，未对账）")
     return st
@@ -582,6 +654,7 @@ def run_state_text(host, prof, kb=None):
     知识库类型 —— 所以这个函数在这边。
     """
     import run_state as rsm
+
     rs = prof.get("run_state") or {}
     if not rs.get("enabled"):
         return ""
@@ -600,6 +673,7 @@ def run_state_text(host, prof, kb=None):
 
 
 # ---------------------------------------------------------------- 决策
+
 
 def _normalize_action(text, prof):
     """从模型输出里抠出**一个**合法动作名。返回 (动作, 说明)。
@@ -621,9 +695,14 @@ def _normalize_action(text, prof):
     for m in re.finditer(r"(play_card|select_card)_(\d+)(?:\s*>\s*(enemy_\d+))?", s):
         kind, n, t = m.group(1), m.group(2), m.group(3)
         if f"{kind}_{n}" in actions:
-            return f"{kind}_{n}" + (f">{t}" if t and t in targets else ""), \
-                   "从多个候选里取第一个"
-    if re.search(r"end_turn", s, re.IGNORECASE) or "结束回合" in s or "结束这一回合" in s:
+            return f"{kind}_{n}" + (
+                f">{t}" if t and t in targets else ""
+            ), "从多个候选里取第一个"
+    if (
+        re.search(r"end_turn", s, re.IGNORECASE)
+        or "结束回合" in s
+        or "结束这一回合" in s
+    ):
         return "end_turn", "识别到结束回合"
     m = re.search(r"第\s*([1-9]|10)\s*张", s)
     if m and f"play_card_{m.group(1)}" in actions:
@@ -647,7 +726,7 @@ def _pick_target(prof, state, base):
     if name and prof.get("kb"):
         try:
             ctype = sts_kb.type_of(name, _kb(prof))
-        except Exception:                                 # noqa: BLE001
+        except Exception:  # noqa: BLE001
             ctype = ""
     if ctype and ctype != "攻击":
         return None, f"{name} 是{ctype}牌，目标是自己"
@@ -677,22 +756,28 @@ def _decide_selection(host, prof, state, sel, kb, timeout=120):
 
     tasks = {
         "discard": "游戏要你**丢弃**一张牌。选最该丢的：优先诅咒/状态牌"
-                   "（标了「打不出去」的），其次这张局面最用不上的。",
+        "（标了「打不出去」的），其次这张局面最用不上的。",
         "upgrade": "游戏要你**升级**一张牌。选你用得最多的（攻击/防御优先）。",
         "exhaust": "游戏要你**消耗**一张牌。选这场战斗里最没用的。",
         "remove": "游戏要你**永久移除**一张牌。选牌组里最差的（诅咒优先）。",
     }
     task = tasks.get(sel, "游戏要你再选一张牌。")
     hand_n = len(state.get("hand") or []) or len(state.get("options") or [])
-    choices = [f"select_card_{i}" for i in range(1, max(hand_n, 1) + 1)
-               if f"select_card_{i}" in prof["actions"]]
-    user = (f"当前状态：\n{json.dumps(state, ensure_ascii=False, indent=1)}\n\n"
-            + (f"{deck_text}\n\n" if deck_text else "")
-            + f"{hand_text}\n\n{task}\n"
-            f"从这些动作里选一个：{' / '.join(choices)}\n"
-            f"只输出一个动作名，不要解释、不要换行。")
-    raw, ms = host.chat(_decide_model(prof), "你在玩杀戮尖塔。", user,
-                        num_predict=24, timeout=timeout)
+    choices = [
+        f"select_card_{i}"
+        for i in range(1, max(hand_n, 1) + 1)
+        if f"select_card_{i}" in prof["actions"]
+    ]
+    user = (
+        f"当前状态：\n{json.dumps(state, ensure_ascii=False, indent=1)}\n\n"
+        + (f"{deck_text}\n\n" if deck_text else "")
+        + f"{hand_text}\n\n{task}\n"
+        f"从这些动作里选一个：{' / '.join(choices)}\n"
+        f"只输出一个动作名，不要解释、不要换行。"
+    )
+    raw, ms = host.chat(
+        _decide_model(prof), "你在玩杀戮尖塔。", user, num_predict=24, timeout=timeout
+    )
     act, note = _normalize_action(raw.strip().strip("「」\"'。，"), prof)
     if act not in prof["actions"]:
         host.log.warning(f"选牌决策没给出合法动作（{raw.strip()[:40]!r}），按规则兜底")
@@ -700,8 +785,7 @@ def _decide_selection(host, prof, state, sel, kb, timeout=120):
         if kb:
             for i, nm in enumerate(state.get("hand") or [], 1):
                 c = sts_kb.card(nm, kb) or {}
-                if any(kd["name"] in _NO_PLAY_KW
-                       for kd in c.get("keyword_defs") or []):
+                if any(kd["name"] in _NO_PLAY_KW for kd in c.get("keyword_defs") or []):
                     pick = i
                     break
         act = f"select_card_{pick}"
@@ -722,12 +806,18 @@ def decide(host, prof, state, timeout=120):
     # **选牌子子界面优先于场景**：涅奥「变化1张牌」这类界面模型会判成 card_reward，
     # 于是掉进「跳过」分支直接按 Esc 跳过，牌就白变了（2026-12-08 实测）。
     # 只要 observe 判出了 selection，就先按选牌处理，不管 scene 是什么。
-    if (state.get("selection")
-            and any(a.startswith("select_card_") for a in prof.get("actions", {}))):
-        return _break_stall(host, prof, SCENE_BATTLE, state,
-                            *_decide_selection(host, prof, state,
-                                               state["selection"], _kb(prof),
-                                               timeout=timeout))
+    if state.get("selection") and any(
+        a.startswith("select_card_") for a in prof.get("actions", {})
+    ):
+        return _break_stall(
+            host,
+            prof,
+            SCENE_BATTLE,
+            state,
+            *_decide_selection(
+                host, prof, state, state["selection"], _kb(prof), timeout=timeout
+            ),
+        )
 
     handler = _DECIDERS.get(scene)
     if handler is None:
@@ -742,10 +832,19 @@ def _state_sig(scene, state):
     # 只放**游戏真相**：血/能量/金币/手牌/敌人/界面。
     # 不能放 options/cursor/prompt_text —— 这些是模型读出来的，每次都在抖，
     # 拿它们算「有没有变」会永远显示「变了」，卡死检测直接失效。
-    return json.dumps([scene, state.get("hp"), state.get("energy"),
-                       state.get("gold"), state.get("hand"),
-                       state.get("enemies"), state.get("selected_node")],
-                      ensure_ascii=False, sort_keys=True)
+    return json.dumps(
+        [
+            scene,
+            state.get("hp"),
+            state.get("energy"),
+            state.get("gold"),
+            state.get("hand"),
+            state.get("enemies"),
+            state.get("selected_node"),
+        ],
+        ensure_ascii=False,
+        sort_keys=True,
+    )
 
 
 def _break_stall(host, prof, scene, state, act, ms, raw):
@@ -816,15 +915,25 @@ def _decide_battle(host, prof, state, timeout=120):
     #     而 space 在选牌界面是「使用」、对这个界面无效，
     #     于是整局卡死在「选择1张牌来丢弃」出不来（2026-12-08 实测）。
     _pt = str(state.get("prompt_text") or "")
-    if (not sel and "选择" in _pt and "牌" in _pt
-            and any(a.startswith("select_card_") for a in prof["actions"])):
+    if (
+        not sel
+        and "选择" in _pt
+        and "牌" in _pt
+        and any(a.startswith("select_card_") for a in prof["actions"])
+    ):
         _kind = "discard"
-        for _kw, _s in (("丢弃", "discard"), ("消耗", "exhaust"),
-                        ("升级", "upgrade"), ("移除", "remove")):
+        for _kw, _s in (
+            ("丢弃", "discard"),
+            ("消耗", "exhaust"),
+            ("升级", "upgrade"),
+            ("移除", "remove"),
+        ):
             if _kw in _pt:
                 _kind = _s
                 break
-        host.log.info(f"读屏没给 selection，但提示词是「{_pt[:20]}」→ 按 {_kind} 选牌处理")
+        host.log.info(
+            f"读屏没给 selection，但提示词是「{_pt[:20]}」→ 按 {_kind} 选牌处理"
+        )
         return _decide_selection(host, prof, state, _kind, kb, timeout=timeout)
 
     # ⓪5 **地图覆盖层**：它盖住战场并吃掉所有战斗按键（数字键、结束回合都失效）。
@@ -833,15 +942,20 @@ def _decide_battle(host, prof, state, timeout=120):
         return "close_map", 0, "(地图覆盖层盖住战场，先按 Tab 关掉)"
 
     # ⓪ 能量为 0 且手里没有 0 费牌 → 结束回合。走规则，不问模型。
-    if re.match(r"0\s*/\s*\d+", str(state.get("energy") or "")) \
-            and not _has_free_card(state, kb):
+    if re.match(r"0\s*/\s*\d+", str(state.get("energy") or "")) and not _has_free_card(
+        state, kb
+    ):
         # 有牌处于「已选中、箭头指向目标」时，单按 e **不生效**（实测 changed 时真时假），
         # 得先 Space 把选中态释放掉。判据只认 target_arrow —— pending_card 在普通回合
         # 也会因为焦点放大而出现，用它会把正常结束回合也带偏。
-        if (state.get("target_arrow") is True
-                and "release_and_end" in prof.get("actions", {})):
-            return ("release_and_end", 0,
-                    "(能量0且还有牌处于选中态：Space 释放 → e 结束回合)")
+        if state.get("target_arrow") is True and "release_and_end" in prof.get(
+            "actions", {}
+        ):
+            return (
+                "release_and_end",
+                0,
+                "(能量0且还有牌处于选中态：Space 释放 → e 结束回合)",
+            )
         return "end_turn", 0, "(能量为 0 且没有 0 费牌，结束回合)"
 
     # ① 「已选中一张牌、等着确认」：这时底部手牌区被放大牌挡住，读屏报 0 张，
@@ -852,20 +966,25 @@ def _decide_battle(host, prof, state, timeout=120):
     #    实测手牌读得出来也照样可能是选中态（放大牌只挡住一部分），
     #    而「按了数字键再按确认」在选中态下无效 —— 这是本局卡死的直接原因。
     arrow = state.get("target_arrow")
-    if (state.get("pending_card")
-            and "confirm_card" in prof.get("actions", {})
-            and (arrow is True or len(state.get("hand") or []) <= 1)):
-        return ("confirm_card", 0,
-                f"(已选中 {state['pending_card']}，有指向目标的箭头 → 按确认)")
+    if (
+        state.get("pending_card")
+        and "confirm_card" in prof.get("actions", {})
+        and (arrow is True or len(state.get("hand") or []) <= 1)
+    ):
+        return (
+            "confirm_card",
+            0,
+            f"(已选中 {state['pending_card']}，有指向目标的箭头 → 按确认)",
+        )
 
     # ② 手牌为空 = 没牌可出，直接结束回合。**不调模型**
     if not (state.get("hand") or []) and "end_turn" in prof["actions"]:
         return "end_turn", 0, "(手牌为空，直接结束回合)"
 
-
     system, user = _compose(host, prof, state, "battle", kb)
-    raw, ms = host.chat(_decide_model(prof), system, user,
-                        num_predict=24, timeout=timeout)
+    raw, ms = host.chat(
+        _decide_model(prof), system, user, num_predict=24, timeout=timeout
+    )
     act, note = _normalize_action(raw.strip().strip("「」\"'。，"), prof)
     if note:
         host.log.info(f"决策输出 {raw.strip()[:60]!r} → {act}（{note}）")
@@ -926,10 +1045,22 @@ def _hp_ratio(state):
 #   静态层（进 system）  机制规则 rules.prompt / 场景策略 scenes.<scene>.prompt
 #   动态层（进 user）    state / hp / hand / enemies / deck / options / actions / pick
 
+
 def _layer_state(prof, state, kb):
     """局面：只放当前局面读到的字段，滤掉别的界面的噪声。"""
-    keep = ("scene", "hp", "energy", "gold", "turn", "enemies", "intents",
-            "hand", "pending_card", "end_turn_button", "map_overlay")
+    keep = (
+        "scene",
+        "hp",
+        "energy",
+        "gold",
+        "turn",
+        "enemies",
+        "intents",
+        "hand",
+        "pending_card",
+        "end_turn_button",
+        "map_overlay",
+    )
     ctx = {k: state.get(k) for k in keep if state.get(k) not in (None, "", [], {})}
     return "当前状态：\n" + json.dumps(ctx, ensure_ascii=False, indent=1)
 
@@ -960,16 +1091,22 @@ def _layer_options(prof, state, kb):
     lines = []
     for i, o in enumerate(opts, 1):
         mark = " ← 当前高亮" if cur == i else ""
-        lines.append(f"{i}. {o['label']}"
-                     + (f" —— {o['detail']}" if o.get("detail") else "") + mark)
+        lines.append(
+            f"{i}. {o['label']}"
+            + (f" —— {o['detail']}" if o.get("detail") else "")
+            + mark
+        )
     return "可选（按画面顺序）：\n" + "\n".join(lines)
 
 
 def _layer_actions(prof, state, kb):
-    choices = (prof.get("rules") or {}).get("choices") or \
-        list(prof.get("actions", {}).keys())
-    return (f"只能从这些动作里选一个：{' / '.join(choices)}\n"
-            "只输出一个动作名：不要列多个选项、不要换行、不要解释。")
+    choices = (prof.get("rules") or {}).get("choices") or list(
+        prof.get("actions", {}).keys()
+    )
+    return (
+        f"只能从这些动作里选一个：{' / '.join(choices)}\n"
+        "只输出一个动作名：不要列多个选项、不要换行、不要解释。"
+    )
 
 
 def _layer_pick(prof, state, kb):
@@ -988,10 +1125,18 @@ SUB_PICK = "pick"
 SUB_MECHANICS = "mechanics"
 SUB_POLICY = "policy"
 
-SUB_DYNAMIC_LAYERS = frozenset((
-    SUB_STATE, SUB_HP, SUB_HAND, SUB_ENEMIES, SUB_DECK,
-    SUB_OPTIONS, SUB_ACTIONS, SUB_PICK,
-))
+SUB_DYNAMIC_LAYERS = frozenset(
+    (
+        SUB_STATE,
+        SUB_HP,
+        SUB_HAND,
+        SUB_ENEMIES,
+        SUB_DECK,
+        SUB_OPTIONS,
+        SUB_ACTIONS,
+        SUB_PICK,
+    )
+)
 
 SUB_LAYER_TEXT = {
     SUB_STATE: _layer_state,
@@ -1032,8 +1177,11 @@ def _game_layer(host, prof, state, scene, kb=None):
     def _static(name):
         if name == SUB_MECHANICS:
             # 机制只属于战斗：地图/商店给「能量 1/3 才能出牌」纯干扰
-            return (prof.get("rules") or {}).get("prompt", "") \
-                if scene == SCENE_BATTLE else ""
+            return (
+                (prof.get("rules") or {}).get("prompt", "")
+                if scene == SCENE_BATTLE
+                else ""
+            )
         if name == SUB_POLICY:
             return cfg.get("prompt") or ""
         return ""
@@ -1045,19 +1193,22 @@ def _game_layer(host, prof, state, scene, kb=None):
         if not fn:
             raise ValueError(
                 f"scenes.{scene}.layers 里有未实现的子层 {name!r}；"
-                f"已知 = {sorted(SUB_DYNAMIC_LAYERS)}")
+                f"已知 = {sorted(SUB_DYNAMIC_LAYERS)}"
+            )
         txt = fn(prof, state, kb)
         if txt:
             user_parts.append(txt)
     sys_text, user_text = "\n\n".join(sys_parts), "\n\n".join(user_parts)
     _LAST_PROMPT.clear()
-    _LAST_PROMPT.update({
-        "scene": scene,
-        "sub_layers": list(layers),
-        "static_layers": [x for x in (SUB_MECHANICS if sys_parts else None, ) if x],
-        "system_len": len(sys_text),
-        "user_len": len(user_text),
-    })
+    _LAST_PROMPT.update(
+        {
+            "scene": scene,
+            "sub_layers": list(layers),
+            "static_layers": [x for x in (SUB_MECHANICS if sys_parts else None,) if x],
+            "system_len": len(sys_text),
+            "user_len": len(user_text),
+        }
+    )
     if not sys_parts and layers:
         logger.debug(f"game 层（{scene}）：没有静态层，只有 {layers}")
     return sys_text, user_text
@@ -1074,8 +1225,9 @@ register_layer(LAYER_GAME, _game_layer)
 
 def _compose(host, prof, state, scene, kb=None):
     """组装提示词：**只通过提示词管理的枚举入口**，不自己拼上层。"""
-    return program_prompt_build(ProgramKind.GAME, host=host, prof=prof,
-                                state=state, scene=scene, kb=kb)
+    return program_prompt_build(
+        ProgramKind.GAME, host=host, prof=prof, state=state, scene=scene, kb=kb
+    )
 
 
 def _decide_options(host, prof, state, timeout=120):
@@ -1112,8 +1264,9 @@ def _decide_options(host, prof, state, timeout=120):
 
     # 层清单来自 profile：选牌/买东西要「账本 + 选项」，事件要「选项」就够。
     system, user = _compose(host, prof, state, scene, _kb(prof))
-    raw, ms = host.chat(_decide_model(prof), system, user,
-                        num_predict=80, timeout=timeout)
+    raw, ms = host.chat(
+        _decide_model(prof), system, user, num_predict=80, timeout=timeout
+    )
     data = host.json_from(raw) or {}
     pick = data.get("pick")
     try:
@@ -1122,11 +1275,15 @@ def _decide_options(host, prof, state, timeout=120):
         pick = None
     why = str(data.get("why") or "").strip()
     if not pick or not (1 <= pick <= len(opts)):
-        host.log.warning(f"{scene} 决策没给出合法序号（{raw.strip()[:40]!r}），取第 1 项")
+        host.log.warning(
+            f"{scene} 决策没给出合法序号（{raw.strip()[:40]!r}），取第 1 项"
+        )
         pick = 1
     act = _pick_action(pick, state.get("cursor"))
-    host.log.info(f"{scene} 选第 {pick} 项（{opts[pick - 1]['label']}）"
-                  + (f"：{why}" if why else ""))
+    host.log.info(
+        f"{scene} 选第 {pick} 项（{opts[pick - 1]['label']}）"
+        + (f"：{why}" if why else "")
+    )
     _remember_pick(scene, opts[pick - 1])
     return act, ms, raw
 
@@ -1150,8 +1307,11 @@ def _decide_map(host, prof, state, timeout=120):
             # **左右键才是在可达节点之间切换；上下键只是滚动整张地图，选不中节点**
             # （用户实测 2026-12-08）。原来按 up 只是把地图滚到底，节点一直没选中，
             # 于是在地图上原地转了 20 多轮。
-            return (("map_right" if n % 2 == 0 else "map_left"), 0,
-                    "(地图没有选中节点：左右键切换可达节点)")
+            return (
+                ("map_right" if n % 2 == 0 else "map_left"),
+                0,
+                "(地图没有选中节点：左右键切换可达节点)",
+            )
         _MAP_STATE["up"] = 0
         # 然后按 Enter 确认，**不要按 Esc**：真地图上「按上键」其实已经把节点选中了
         # （底部会冒出「前进」），只是读屏读不到括号。实测按 up → Enter 就能进节点；
@@ -1162,7 +1322,12 @@ def _decide_map(host, prof, state, timeout=120):
     node = str(state.get("selected_node") or "")
     ratio = _hp_ratio(state)
     cur = _MAP_STATE.get("dir", 0)
-    if "精英" in node and ratio is not None and ratio < 0.6 and _MAP_STATE.get("tries", 0) < 2:
+    if (
+        "精英" in node
+        and ratio is not None
+        and ratio < 0.6
+        and _MAP_STATE.get("tries", 0) < 2
+    ):
         # 残血遇精英：试一次换个方向（左右交替），连试两次还不行就走
         _MAP_STATE["tries"] = _MAP_STATE.get("tries", 0) + 1
         direction = "map_left" if cur == 0 else "map_right"
@@ -1255,6 +1420,7 @@ _DECIDERS = {
 
 # ---------------------------------------------------------------- 执行
 
+
 def action_keys(prof, action):
     """动作名 → 按键序列。返回 (keys, 说明) 或 (None, 原因)。
 
@@ -1275,12 +1441,16 @@ def action_keys(prof, action):
     if m:
         n = max(1, int(m.group(1)))
         cur = int(m.group(2) or 0)
-        cur = max(cur, 1)          # 没读到高亮 → 当成从第 1 项开始
+        cur = max(cur, 1)  # 没读到高亮 → 当成从第 1 项开始
         delta = n - cur
-        nav = ([prof["actions"]["down"]["key"]] * delta if delta > 0
-               else [prof["actions"]["up"]["key"]] * (-delta))
-        return nav + [prof["actions"]["confirm"]["key"]], \
-            f"从第 {cur} 项移到第 {n} 项 → 确认"
+        nav = (
+            [prof["actions"]["down"]["key"]] * delta
+            if delta > 0
+            else [prof["actions"]["up"]["key"]] * (-delta)
+        )
+        return nav + [
+            prof["actions"]["confirm"]["key"]
+        ], f"从第 {cur} 项移到第 {n} 项 → 确认"
 
     # 选牌子子界面：**数字键无效**，是方向键移高亮 + 确认。
     # 实测进入时第一张已是绿色高亮，按数字键毫无反应，卡了 6 轮。
@@ -1302,7 +1472,7 @@ def action_keys(prof, action):
     spec = prof["actions"].get(name)
     if not spec:
         return None, f"动作 {name!r} 不在配置里"
-    if "keys" in spec:                      # 复合动作：一次发一串键
+    if "keys" in spec:  # 复合动作：一次发一串键
         return list(spec["keys"]), "多键"
     if "key" in spec:
         return [spec["key"]], "单键"
@@ -1310,8 +1480,18 @@ def action_keys(prof, action):
     card = spec.get("card")
     if card is None:
         return None, f"动作 {name!r} 既没有 key 也没有 card"
-    digits = {1: "1", 2: "2", 3: "3", 4: "4", 5: "5",
-              6: "6", 7: "7", 8: "8", 9: "9", 10: "0"}
+    digits = {
+        1: "1",
+        2: "2",
+        3: "3",
+        4: "4",
+        5: "5",
+        6: "6",
+        7: "7",
+        8: "8",
+        9: "9",
+        10: "0",
+    }
     keys = [digits.get(int(card), str(card))]
     if target:
         tkey = (prof.get("target_keys") or {}).get(target)
@@ -1319,8 +1499,7 @@ def action_keys(prof, action):
             return None, f"目标 {target!r} 没有配置方向键"
         keys.append(tkey)
     if spec.get("confirm", True):
-        keys.append(spec.get("confirm_key")
-                    or prof["actions"]["confirm"]["key"])
+        keys.append(spec.get("confirm_key") or prof["actions"]["confirm"]["key"])
     return keys, f"选第 {card} 张" + (f" → {target}" if target else " → 自己")
 
 

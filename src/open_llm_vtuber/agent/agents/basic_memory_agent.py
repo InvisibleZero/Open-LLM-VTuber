@@ -38,10 +38,20 @@ class BasicMemoryAgent(AgentInterface):
 
     # 语料索引位置：项目在 <_AI>/Projects/VTuber/Open-LLM-VTuber，往上三层才到 <_AI>
     _PROJECT_ROOT = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
-    RAG_DB = os.path.normpath(os.path.join(
-        _PROJECT_ROOT, "..", "..", "..", "Workspaces", "World",
-        "shenqinghan", "world.db"))
+        os.path.join(os.path.dirname(__file__), "..", "..", "..", "..")
+    )
+    RAG_DB = os.path.normpath(
+        os.path.join(
+            _PROJECT_ROOT,
+            "..",
+            "..",
+            "..",
+            "Workspaces",
+            "World",
+            "shenqinghan",
+            "world.db",
+        )
+    )
 
     _system: str = "You are a helpful assistant."
 
@@ -56,7 +66,8 @@ class BasicMemoryAgent(AgentInterface):
     RAG_UID_DEFAULT: str = "live:main"
     # 被打断的提示：跟人设一样属于「一层」，但它是英文——历史遗留，先留着不动
     _INTERRUPT_TAIL: str = (
-        "\n\nIf you received `[interrupted by user]` signal, you were interrupted.")
+        "\n\nIf you received `[interrupted by user]` signal, you were interrupted."
+    )
 
     def __init__(
         self,
@@ -170,8 +181,11 @@ class BasicMemoryAgent(AgentInterface):
 
         任何异常都退回基座：观众听不到回复比答得不准更糟。
         """
-        texts = [t.content for t in (getattr(input_data, "texts", None) or [])
-                 if getattr(t, "content", None)]
+        texts = [
+            t.content
+            for t in (getattr(input_data, "texts", None) or [])
+            if getattr(t, "content", None)
+        ]
         utterance = "\n".join(texts).strip()
         meta = getattr(input_data, "metadata", None) or {}
         uid = str(meta.get("sender_ref") or "")
@@ -180,18 +194,21 @@ class BasicMemoryAgent(AgentInterface):
             # 只提示一次——每轮刷屏反而没人看，但一次都不提示就成了静默串号。
             if not self._rag_no_sender_warned:
                 logger.warning(
-                    "本轮起没有 sender_ref，记忆层为空："
-                    "检查弹幕桥有没有带 sender")
+                    "本轮起没有 sender_ref，记忆层为空：检查弹幕桥有没有带 sender"
+                )
                 self._rag_no_sender_warned = True
         try:
             from prompt_stack.prompt_turn import prompt_turn_build
-            built = prompt_turn_build(sender={"ref": uid, "name": str(meta.get("sender_name") or "")},
-                                      utterance=utterance,
-                                      task_hint=str(meta.get("task_hint") or ""),
-                                      # 2026-12-07：主动发言时 topic 层要给「下一步聊什么」，
-                                      # 回弹幕时只给「当前在聊什么」（见 _layer_content_topic）
-                                      proactive=bool(meta.get("proactive_speak")))
-        except Exception as e:                      # noqa: BLE001
+
+            built = prompt_turn_build(
+                sender={"ref": uid, "name": str(meta.get("sender_name") or "")},
+                utterance=utterance,
+                task_hint=str(meta.get("task_hint") or ""),
+                # 2026-12-07：主动发言时 topic 层要给「下一步聊什么」，
+                # 回弹幕时只给「当前在聊什么」（见 _layer_content_topic）
+                proactive=bool(meta.get("proactive_speak")),
+            )
+        except Exception as e:  # noqa: BLE001
             self._rag_down = f"{type(e).__name__}: {e}"[:200]
             logger.warning(f"提示词拼装失败，退回基座 system：{self._rag_down}")
             return self._system_base, None
@@ -201,10 +218,13 @@ class BasicMemoryAgent(AgentInterface):
             f"{sum(1 for x in built['manifest'] if x['present'])} 层"
             f" / 企划 {built['program']['id']} / 丢弃 {built['drops']}"
             f" / 包 {(built.get('bundle') or {}).get('bundle_id') or '（读原件）'}"
-            f" / {built.get('build_ms')}ms")
+            f" / {built.get('build_ms')}ms"
+        )
         # 包坏了会静默退回读原件：这是事故，必须吼一声，不能混在 info 里
         if built.get("bundle_error"):
-            logger.error(f"生效的提示词包加载失败，本轮退回读原件：{built['bundle_error']}")
+            logger.error(
+                f"生效的提示词包加载失败，本轮退回读原件：{built['bundle_error']}"
+            )
         system = built["system"]
         if self.interrupt_method == "user":
             system = system + self._INTERRUPT_TAIL
@@ -221,13 +241,16 @@ class BasicMemoryAgent(AgentInterface):
         def _run():
             try:
                 from rag.rag_memory import rag_memory_write
+
                 meta = getattr(input_data, "metadata", None) or {}
                 uid = str(meta.get("sender_ref") or "")
                 if not uid:
                     return
                 text = "\n".join(
-                    t.content for t in (getattr(input_data, "texts", None) or [])
-                    if getattr(t, "content", None)).strip()
+                    t.content
+                    for t in (getattr(input_data, "texts", None) or [])
+                    if getattr(t, "content", None)
+                ).strip()
                 if not text:
                     return
                 r = rag_memory_write(uid, text, db_path=self.RAG_DB)
@@ -716,6 +739,7 @@ class BasicMemoryAgent(AgentInterface):
             # S2：上下文（人设/历史/记忆/检索）组装完毕。含检索耗时，所以它比 S1 明显大。
             try:
                 from ...utils.turn_timing import turn_timing_mark
+
                 turn_timing_mark("after_prompt")
             except Exception:
                 pass
@@ -738,7 +762,8 @@ class BasicMemoryAgent(AgentInterface):
                 gate_deny_reason = None
                 gate_verdict = None
                 utterance = "\n".join(
-                    t.content for t in (getattr(input_data, "texts", None) or [])
+                    t.content
+                    for t in (getattr(input_data, "texts", None) or [])
                     if getattr(t, "content", None)
                 ).strip()
                 _md = getattr(input_data, "metadata", None) or {}
@@ -749,6 +774,7 @@ class BasicMemoryAgent(AgentInterface):
                 if self._use_tool_gate:
                     try:
                         from ...mcpp.tool_gate import tool_gate_decide
+
                         # 把桥抽到的专名一起传进去：句子里没有「游戏/番」这类类别词
                         # 时（「星露谷物语好玩吗」），专名本身就是领域证据。
                         verdict = tool_gate_decide(
@@ -771,7 +797,7 @@ class BasicMemoryAgent(AgentInterface):
                         # 闸1 埋点：意图闸判定本身是「选错率」的原始数据（该调没调 /
                         # 不该调乱调），黑盒要能查「闸门这一跳拦了什么、为什么拦」。
                         self._emit_tool_gate_event(verdict)
-                    except Exception as e:            # noqa: BLE001
+                    except Exception as e:  # noqa: BLE001
                         # 闸自身出错不能影响对话：放行（宁可多调一次，不可答不了）
                         logger.warning(f"意图闸异常，本轮放行：{e}")
 
@@ -781,7 +807,8 @@ class BasicMemoryAgent(AgentInterface):
                     # 当没查过，不影响后面正常生成。
                     if self._use_tool_prefetch and utterance:
                         await self._prefetch_tool_context(
-                            utterance, gate_verdict,
+                            utterance,
+                            gate_verdict,
                             lookup_entity=_md.get("lookup_entity"),
                             lookup_text=_md.get("lookup_text"),
                         )
@@ -790,9 +817,7 @@ class BasicMemoryAgent(AgentInterface):
                     # 拿不到就传 None，get_formatted_tools 会回全量：宁可多给，不可全哑。
                     program_id = None
                     if self._prompt_built:
-                        program_id = (
-                            (self._prompt_built.get("program") or {}).get("id")
-                        )
+                        program_id = (self._prompt_built.get("program") or {}).get("id")
                     if isinstance(self._llm, ClaudeAsyncLLM):
                         tool_mode = "Claude"
                         tools = self._tool_manager.get_formatted_tools(
@@ -862,6 +887,7 @@ class BasicMemoryAgent(AgentInterface):
         """
         try:
             import panel_events as _pe
+
             event = {
                 "type": "tool_gate",
                 "allow": bool(verdict.get("allow")),
@@ -871,7 +897,7 @@ class BasicMemoryAgent(AgentInterface):
                 "signals": verdict.get("signals"),
             }
             _pe.panel_events_write(event)
-        except Exception:                                 # noqa: BLE001
+        except Exception:  # noqa: BLE001
             pass
 
     async def _record_activity(self, utterance, md):
@@ -887,6 +913,7 @@ class BasicMemoryAgent(AgentInterface):
             为什么没往下走 → 两种跳过各有原因（没抽到词 / 不配当搜索词）
         """
         import time as _time
+
         t0 = _time.time()
         try:
             entity = str((md or {}).get("lookup_entity") or "").strip()
@@ -895,6 +922,7 @@ class BasicMemoryAgent(AgentInterface):
                 logger.debug("活动记录跳过：桥没带回实体")
                 return
             from ...mcpp.tool_entity import tool_entity_is_usable
+
             if not tool_entity_is_usable(entity):
                 logger.debug(f"活动记录跳过：{entity!r} 是类别词/虚词，不记")
                 return
@@ -920,12 +948,13 @@ class BasicMemoryAgent(AgentInterface):
                 f"活动记录：{entity}（{ms} ms，小类 {cur.get('id') or '-'}，"
                 f"来源 {src or '-'}，current={is_cur}）"
             )
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             # 写失败必须可见：debug 会被默认级别过滤，等于这一跳没有埋点
             logger.warning(f"活动记录写入失败（不影响对话）：{type(e).__name__}: {e}")
 
-    async def _prefetch_tool_context(self, utterance, verdict=None,
-                                     lookup_entity=None, lookup_text=None):
+    async def _prefetch_tool_context(
+        self, utterance, verdict=None, lookup_entity=None, lookup_text=None
+    ):
         """闸2~6：闸门放行后，把工具结果拼进 system。
 
         取数优先级（越靠前越省时间）：
@@ -951,20 +980,24 @@ class BasicMemoryAgent(AgentInterface):
 
             if not verdict:
                 from ...mcpp.tool_gate import tool_gate_decide
+
                 # 同上：桥抽到的专名也算领域证据（「星露谷物语好玩吗」没有类别词）
-                verdict = tool_gate_decide(utterance,
-                                           lookup_entity=lookup_entity)
+                verdict = tool_gate_decide(utterance, lookup_entity=lookup_entity)
             if not verdict.get("allow"):
-                logger.debug(
-                    f"预取跳过：闸门不放行（{verdict.get('reason')}）"
-                )
+                logger.debug(f"预取跳过：闸门不放行（{verdict.get('reason')}）")
                 return
 
             domain = verdict.get("domain")
             # 时间资料容易被带进别的话题：实测上一轮答过「17点46分」之后，
             # 下一轮问塞尔达她也塞了句「17点46分就搞定」。加一句划清使用范围。
-            _time_hint = ("\n这一条只是回答时间；别的话题里不要主动提具体几点，"
-                          "也不要重复之前说过的时间。") if domain == "time" else ""
+            _time_hint = (
+                (
+                    "\n这一条只是回答时间；别的话题里不要主动提具体几点，"
+                    "也不要重复之前说过的时间。"
+                )
+                if domain == "time"
+                else ""
+            )
 
             # 0) 桥已经查好了（连口语都压完了）→ 直接拼，本轮零等待。
             #    这才是「主 AI 与 0.5B 并行」：各算各的，谁也不等谁。
@@ -972,21 +1005,20 @@ class BasicMemoryAgent(AgentInterface):
                 block = tool_prefetch_block(utterance, lookup_text)
                 if block:
                     self._system = (self._system or "") + block + _time_hint
-                    logger.info(
-                        f"用桥预查的内容（{len(lookup_text)} 字），本轮零等待"
-                    )
+                    logger.info(f"用桥预查的内容（{len(lookup_text)} 字），本轮零等待")
                 self._emit_tool_prefetch_event(
-                    {"tool": "bridge", "ms": 0, "text": lookup_text,
-                     "via": "bridge"},
+                    {"tool": "bridge", "ms": 0, "text": lookup_text, "via": "bridge"},
                     {"tool": "bridge"},
                 )
                 return
             plan = None
             # 1) 桥已经抽好了（弹幕队列旁路抽的）→ 直接用，不重复抽
             if lookup_entity and domain == "wiki":
-                plan = {"tool": "moegirl_search",
-                        "args": {"query": str(lookup_entity)},
-                        "next": "moegirl_page"}
+                plan = {
+                    "tool": "moegirl_search",
+                    "args": {"query": str(lookup_entity)},
+                    "next": "moegirl_page",
+                }
                 logger.info(f"用桥预抽的词「{lookup_entity}」，不再自己抽")
             else:
                 # 2) 规则抽参（结构化提问，0 ms）
@@ -1000,14 +1032,20 @@ class BasicMemoryAgent(AgentInterface):
                 import asyncio
 
                 from ...mcpp.tool_small_llm import tool_small_llm_extract
+
                 ent = await asyncio.to_thread(tool_small_llm_extract, utterance)
                 if ent:
                     if domain == "time":
-                        plan = {"tool": "get_current_time",
-                                "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE}}
+                        plan = {
+                            "tool": "get_current_time",
+                            "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE},
+                        }
                     else:
-                        plan = {"tool": "moegirl_search",
-                                "args": {"query": ent}, "next": "moegirl_page"}
+                        plan = {
+                            "tool": "moegirl_search",
+                            "args": {"query": ent},
+                            "next": "moegirl_page",
+                        }
                     logger.info(f"规则抽不出，0.5B 抽出「{ent}」，按 {plan['tool']} 查")
             if not plan:
                 # 该查但抽不出参数（「这部番叫什么」）→ 明确告诉她别编。
@@ -1017,9 +1055,7 @@ class BasicMemoryAgent(AgentInterface):
                 )
                 logger.info(f"预取未覆盖（抽不出参数，已提示别编）：domain={domain}")
                 return
-            got = await tool_prefetch_run(
-                self._tool_executor, plan, question=utterance
-            )
+            got = await tool_prefetch_run(self._tool_executor, plan, question=utterance)
             if not got:
                 self._system = (self._system or "") + tool_prefetch_miss_block(
                     utterance, "查了但没查到"
@@ -1034,7 +1070,7 @@ class BasicMemoryAgent(AgentInterface):
                     f"{len(got['text'])} 字进上下文（摘要方式 {got.get('via')}）"
                 )
             self._emit_tool_prefetch_event(got, plan)
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             # 预取是增强，不是必需：出错就当没查过，绝不拖挂这一轮
             logger.warning(f"预取异常，本轮按未查处理：{e}")
 
@@ -1042,16 +1078,19 @@ class BasicMemoryAgent(AgentInterface):
         """预取埋点：一次预取一条。工具段耗时只有这里有数。"""
         try:
             import panel_events as _pe
-            _pe.panel_events_write({
-                "type": "tool_prefetch",
-                "tool": got.get("tool"),
-                "planned": plan.get("tool"),
-                "ms": got.get("ms"),
-                "chars": len(got.get("text") or ""),
-                "via": got.get("via"),
-                "ok": True,
-            })
-        except Exception:                                 # noqa: BLE001
+
+            _pe.panel_events_write(
+                {
+                    "type": "tool_prefetch",
+                    "tool": got.get("tool"),
+                    "planned": plan.get("tool"),
+                    "ms": got.get("ms"),
+                    "chars": len(got.get("text") or ""),
+                    "via": got.get("via"),
+                    "ok": True,
+                }
+            )
+        except Exception:  # noqa: BLE001
             pass
 
     async def chat(
@@ -1086,8 +1125,7 @@ class BasicMemoryAgent(AgentInterface):
             async for output in chat_func_decorated(input_data):
                 if not first_sentence_seen and isinstance(output, SentenceOutput):
                     first_sentence_seen = True
-                    turn_timing_mark("sentence1",
-                                     chars=len(output.tts_text or ""))
+                    turn_timing_mark("sentence1", chars=len(output.tts_text or ""))
                 yield self._guard_output(output)
         finally:
             turn_timing_end()
@@ -1101,6 +1139,7 @@ class BasicMemoryAgent(AgentInterface):
         if last.get("role") != "user":
             return
         from prompt_stack.prompt_compose import prompt_marker_wrap
+
         last["content"] = prompt_marker_wrap(last.get("content") or "", marker)
 
     def _pick_filler_output(self, input_data) -> AudioOutput | None:
@@ -1122,7 +1161,8 @@ class BasicMemoryAgent(AgentInterface):
         if md.get("lookup_text"):
             return None
         utterance = "\n".join(
-            t.content for t in (getattr(input_data, "texts", None) or [])
+            t.content
+            for t in (getattr(input_data, "texts", None) or [])
             if getattr(t, "content", None)
         ).strip()
         if not utterance:
@@ -1133,14 +1173,13 @@ class BasicMemoryAgent(AgentInterface):
 
             # 垫话只在「这轮真的要去查、要等」时才播，所以判据必须和预取一致：
             # 桥抽到的专名也算领域证据，否则「星露谷物语好玩吗」这条会查却不垫。
-            verdict = tool_gate_decide(utterance,
-                                       lookup_entity=md.get("lookup_entity"))
+            verdict = tool_gate_decide(utterance, lookup_entity=md.get("lookup_entity"))
             if not verdict.get("allow"):
                 return None
             if verdict.get("domain") not in ("wiki", "time"):
                 return None
             picked = tool_filler_pick()
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.debug(f"垫话不可用，本轮不垫：{e}")
             return None
         if not picked:
@@ -1149,7 +1188,7 @@ class BasicMemoryAgent(AgentInterface):
         return AudioOutput(
             audio_path=picked["path"],
             display_text=DisplayText(text=picked["text"], name="AI"),
-            transcript="",          # 不进 full_response / 历史
+            transcript="",  # 不进 full_response / 历史
             actions=Actions(),
         )
 
@@ -1160,14 +1199,18 @@ class BasicMemoryAgent(AgentInterface):
             return output
         output = self._strip_markers(output)
         from prompt_stack.prompt_turn import prompt_turn_answer_gate
+
         gate = prompt_turn_answer_gate(output.display_text.text, built)
         if not gate["blocked"]:
             return output
         logger.warning(f"输出闸拦下了一句（{gate['block_reasons']}），已换兜底话术")
         fallback = gate["text"]
         return SentenceOutput(
-            display_text=DisplayText(text=fallback, name=output.display_text.name,
-                                     avatar=output.display_text.avatar),
+            display_text=DisplayText(
+                text=fallback,
+                name=output.display_text.name,
+                avatar=output.display_text.avatar,
+            ),
             tts_text=fallback,
             actions=output.actions,
         )
@@ -1191,8 +1234,9 @@ class BasicMemoryAgent(AgentInterface):
             return output
         d = output.display_text
         return SentenceOutput(
-            display_text=DisplayText(text=new_shown or new_spoken,
-                                     name=d.name, avatar=d.avatar),
+            display_text=DisplayText(
+                text=new_shown or new_spoken, name=d.name, avatar=d.avatar
+            ),
             tts_text=new_spoken or new_shown,
             actions=output.actions,
         )

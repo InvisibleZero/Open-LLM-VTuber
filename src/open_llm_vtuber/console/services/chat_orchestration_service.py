@@ -35,8 +35,16 @@ WARMUP_URL = "http://127.0.0.1:11434/api/generate"
 WARMUP_TIMEOUT = 300
 
 
-def llm_warmup(*, load_conf, get_path, conf_fields, log, clock,
-               json_module=json, urllib_request=urllib.request):
+def llm_warmup(
+    *,
+    load_conf,
+    get_path,
+    conf_fields,
+    log,
+    clock,
+    json_module=json,
+    urllib_request=urllib.request,
+):
     """预热生成模型：发空 prompt + num_predict=0，只让 ollama 读权重。
 
     14b 权重 9G，首次调用要 5~10 秒；控制台点「对话测试」会干等。
@@ -49,25 +57,50 @@ def llm_warmup(*, load_conf, get_path, conf_fields, log, clock,
         if not name:
             return
         body = json_module.dumps(
-            {"model": name, "prompt": "", "keep_alive": "30m",
-             "options": {"num_predict": 0}}).encode()
+            {
+                "model": name,
+                "prompt": "",
+                "keep_alive": "30m",
+                "options": {"num_predict": 0},
+            }
+        ).encode()
         req = urllib_request.Request(
-            WARMUP_URL, data=body,
-            headers={"Content-Type": "application/json"})
-        urllib_request.build_opener(
-            urllib_request.ProxyHandler({})).open(
-                req, timeout=WARMUP_TIMEOUT).read()
+            WARMUP_URL, data=body, headers={"Content-Type": "application/json"}
+        )
+        urllib_request.build_opener(urllib_request.ProxyHandler({})).open(
+            req, timeout=WARMUP_TIMEOUT
+        ).read()
         log(f"LLM 预热完成 {name} {int((clock() - t0) * 1000)}ms", "model")
     except Exception as e:  # noqa: BLE001
         log(f"LLM 预热失败（首条会等模型加载）：{e}", "model")
 
 
-def chat_say(body, *, load_conf, get_path, conf_fields,
-             chat_log_read, chat_log_write, chat_log_max, ctx_turns,
-             sender_parse, rag_for_turn, memory_note, chat_test, chat_combo,
-             index_synth, tts_text, parse_emo_vector,
-             events_turn, events_current_trace, events_trace_id,
-             md5_hex, clock, time_module, load_bundle_conf=None):
+def chat_say(
+    body,
+    *,
+    load_conf,
+    get_path,
+    conf_fields,
+    chat_log_read,
+    chat_log_write,
+    chat_log_max,
+    ctx_turns,
+    sender_parse,
+    rag_for_turn,
+    memory_note,
+    chat_test,
+    chat_combo,
+    index_synth,
+    tts_text,
+    parse_emo_vector,
+    events_turn,
+    events_current_trace,
+    events_trace_id,
+    md5_hex,
+    clock,
+    time_module,
+    load_bundle_conf=None,
+):
     """聊一句。TTS 挂了也把文字返回，不要让整个请求失败。
 
     这一轮同时写一份**完整快照**（含「没合成」时的原因）——「回了但不对」
@@ -76,8 +109,7 @@ def chat_say(body, *, load_conf, get_path, conf_fields,
     prompt = (body.get("prompt") or "").strip()
     if not prompt:
         raise RuntimeError("先说点什么")
-    sender = sender_parse(body.get("sender"),
-                          bench=bool(body.get("bench")))
+    sender = sender_parse(body.get("sender"), bench=bool(body.get("bench")))
     bundle_id = str((body.get("bundle_id") or "").strip()) or None
 
     t_start = clock()
@@ -85,9 +117,14 @@ def chat_say(body, *, load_conf, get_path, conf_fields,
     # 带上下文会让第 20 条比第 1 条慢，20 条之间就不可比了。
     bench = bool(body.get("bench"))
     items = chat_log_read()
-    history = [] if bench else [
-        {"role": x["role"], "content": x.get("content") or ""}
-        for x in items[-ctx_turns * 2:]]
+    history = (
+        []
+        if bench
+        else [
+            {"role": x["role"], "content": x.get("content") or ""}
+            for x in items[-ctx_turns * 2 :]
+        ]
+    )
 
     # 检索在这里发生，而且**失败不能让对话挂掉**：索引没建、模型没下、显存不够
     # 都只会让这一轮少一段设定，不该让观众听不到回复。
@@ -99,100 +136,149 @@ def chat_say(body, *, load_conf, get_path, conf_fields,
     t_gen0 = clock()
     # record=False：快照由下面统一写（带音频），否则一轮会被记两次
     try:
-        j = chat_test(prompt, None, history, record=False, sender=sender,
-                      prefetched_rag={"memory": rag["memory"],
-                                      "world": rag["world"],
-                                      "latency": rag["latency"]},
-                      bundle_id=bundle_id)
+        j = chat_test(
+            prompt,
+            None,
+            history,
+            record=False,
+            sender=sender,
+            prefetched_rag={
+                "memory": rag["memory"],
+                "world": rag["world"],
+                "latency": rag["latency"],
+            },
+            bundle_id=bundle_id,
+        )
     except Exception as e:
         # 「问了但模型没答」正是最该复盘的一轮，不能因为抛异常就什么都不留。
         # 拼装结果在异常上带着（chat_test 挂的），否则这一轮看不出当时注入了什么。
         built = getattr(e, "prompt_built", None) or {}
-        events_turn({
-            "trace_id": events_current_trace() or events_trace_id(),
-            "channel": "probe" if bench else "chat_test",
-            "sender": sender,
-            "input": {"raw": prompt, "hash": md5_hex(prompt)},
-            "prompt": {"system": built.get("system"),
-                       "layers": built.get("manifest"),
-                       "tokens": built.get("tokens"),
-                       "system_hash": built.get("system_hash"),
-                       "program": built.get("program")} if built else None,
-            "params": built.get("params"), "output": None, "audio": None,
-            "durations": {"gen_ms": int((clock() - t_start) * 1000)},
-            "status": "fail", "error": f"{type(e).__name__}: {e}"[:400],
-        })
+        events_turn(
+            {
+                "trace_id": events_current_trace() or events_trace_id(),
+                "channel": "probe" if bench else "chat_test",
+                "sender": sender,
+                "input": {"raw": prompt, "hash": md5_hex(prompt)},
+                "prompt": {
+                    "system": built.get("system"),
+                    "layers": built.get("manifest"),
+                    "tokens": built.get("tokens"),
+                    "system_hash": built.get("system_hash"),
+                    "program": built.get("program"),
+                }
+                if built
+                else None,
+                "params": built.get("params"),
+                "output": None,
+                "audio": None,
+                "durations": {"gen_ms": int((clock() - t_start) * 1000)},
+                "status": "fail",
+                "error": f"{type(e).__name__}: {e}"[:400],
+            }
+        )
         raise
     t_gen = clock()
 
     now = time_module.time()
     if not bench:
         items.append({"role": "user", "content": prompt, "ts": now})
-        items.append({"role": "assistant", "content": j["reply"], "ts": now,
-                      "model": j["model"], "elapsed": j["elapsed"]})
+        items.append(
+            {
+                "role": "assistant",
+                "content": j["reply"],
+                "ts": now,
+                "model": j["model"],
+                "elapsed": j["elapsed"],
+            }
+        )
         items = items[-chat_log_max:]
         chat_log_write(items)
 
-    out = {"ok": True, "reply": j["reply"], "model": j["model"],
-           "elapsed": j["elapsed"], "audio": None, "tts_error": None,
-           "items": items, "combo": chat_combo(), "trace_id": j["trace_id"]}
+    out = {
+        "ok": True,
+        "reply": j["reply"],
+        "model": j["model"],
+        "elapsed": j["elapsed"],
+        "audio": None,
+        "tts_error": None,
+        "items": items,
+        "combo": chat_combo(),
+        "trace_id": j["trace_id"],
+    }
 
     def write_turn(clean=None, audio=None, synth_s=None, tts_error=None):
         """三个出口都要写：没要朗读 / 没可读文字 / 正常合成完。
 
         只记成功轮等于丢掉最该看的。
         """
-        events_turn({
-            "trace_id": j["trace_id"],
-            "channel": "probe" if bench else "chat_test",
-            "sender": sender,
-            "input": {"raw": prompt, "hash": md5_hex(prompt)},
-            "prompt": {"system": j.get("system", ""),
-                       "history_turns": len(history),
-                       "messages": j.get("messages", []),
-                       # 分层清单：哪几层在场、各多少 token、放在哪、内容指纹。
-                       # 没有它，「这次改动到底动没动那一层」只能靠猜。
-                       "layers": j.get("layers"),
-                       "tokens": j.get("prompt_tokens"),
-                       "system_hash": j.get("system_hash"),
-                       "program": j.get("program"),
-                       "audit": j.get("audit"),
-                       # 包与耗时：复盘时「这句话是哪个产物说的、拼装花了多久」
-                       "bundle": j.get("bundle"),
-                       "bundle_error": j.get("bundle_error") or "",
-                       "build_ms": j.get("build_ms"),
-                       # 输出闸结论：有没有被拦、因为什么。没有它，
-                       # 「观众看到的是原话还是兜底话术」在复盘里分不出来。
-                       "gate": {"blocked": (j.get("gate") or {}).get("blocked"),
-                                "reasons": (j.get("gate") or {}).get("reasons")}},
-            "params": {"model": j["model"],
-                       "temperature": j.get("temperature"),
-                       "num_predict": j.get("num_predict"),
-                       "requested_tts": bool(body.get("tts"))},
-            # 检索这一跳：不注入也要留痕，否则「为什么这条回答没用到设定」查不出来
-            "recall": {"status": rag["status"],
-                       "inject_tokens": rag["inject_tokens"],
-                       "items": rag["items"], "dropped": rag["dropped"],
-                       "sources": rag.get("sources"),
-                       "gate": rag.get("gate"),
-                       "latency": rag["latency"], "error": rag["error"]},
-            "output": {"text": j["reply"], "chars": len(j["reply"]),
-                       "tts_text": clean,
-                       # 被闸换掉时把原话留下来，否则「拦得对不对」没法复核
-                       "raw_text": ((j.get("gate") or {}).get("original")
-                                    if (j.get("gate") or {}).get("blocked")
-                                    else None)},
-            "audio": audio,
-            "durations": {
-                # gen_ms 只算模型那一段：检索耗时单独记，否则跑测的「模型耗时」被检索污染
-                "gen_ms": int((t_gen - t_gen0) * 1000),
-                "retrieval_ms": int((t_gen0 - t_start) * 1000),
-                "synth_ms": int(synth_s * 1000) if synth_s else None,
-                "total_ms": int((clock() - t_start) * 1000),
-            },
-            "status": "degraded" if tts_error else "ok",
-            "error": (tts_error or None),
-        })
+        events_turn(
+            {
+                "trace_id": j["trace_id"],
+                "channel": "probe" if bench else "chat_test",
+                "sender": sender,
+                "input": {"raw": prompt, "hash": md5_hex(prompt)},
+                "prompt": {
+                    "system": j.get("system", ""),
+                    "history_turns": len(history),
+                    "messages": j.get("messages", []),
+                    # 分层清单：哪几层在场、各多少 token、放在哪、内容指纹。
+                    # 没有它，「这次改动到底动没动那一层」只能靠猜。
+                    "layers": j.get("layers"),
+                    "tokens": j.get("prompt_tokens"),
+                    "system_hash": j.get("system_hash"),
+                    "program": j.get("program"),
+                    "audit": j.get("audit"),
+                    # 包与耗时：复盘时「这句话是哪个产物说的、拼装花了多久」
+                    "bundle": j.get("bundle"),
+                    "bundle_error": j.get("bundle_error") or "",
+                    "build_ms": j.get("build_ms"),
+                    # 输出闸结论：有没有被拦、因为什么。没有它，
+                    # 「观众看到的是原话还是兜底话术」在复盘里分不出来。
+                    "gate": {
+                        "blocked": (j.get("gate") or {}).get("blocked"),
+                        "reasons": (j.get("gate") or {}).get("reasons"),
+                    },
+                },
+                "params": {
+                    "model": j["model"],
+                    "temperature": j.get("temperature"),
+                    "num_predict": j.get("num_predict"),
+                    "requested_tts": bool(body.get("tts")),
+                },
+                # 检索这一跳：不注入也要留痕，否则「为什么这条回答没用到设定」查不出来
+                "recall": {
+                    "status": rag["status"],
+                    "inject_tokens": rag["inject_tokens"],
+                    "items": rag["items"],
+                    "dropped": rag["dropped"],
+                    "sources": rag.get("sources"),
+                    "gate": rag.get("gate"),
+                    "latency": rag["latency"],
+                    "error": rag["error"],
+                },
+                "output": {
+                    "text": j["reply"],
+                    "chars": len(j["reply"]),
+                    "tts_text": clean,
+                    # 被闸换掉时把原话留下来，否则「拦得对不对」没法复核
+                    "raw_text": (
+                        (j.get("gate") or {}).get("original")
+                        if (j.get("gate") or {}).get("blocked")
+                        else None
+                    ),
+                },
+                "audio": audio,
+                "durations": {
+                    # gen_ms 只算模型那一段：检索耗时单独记，否则跑测的「模型耗时」被检索污染
+                    "gen_ms": int((t_gen - t_gen0) * 1000),
+                    "retrieval_ms": int((t_gen0 - t_start) * 1000),
+                    "synth_ms": int(synth_s * 1000) if synth_s else None,
+                    "total_ms": int((clock() - t_start) * 1000),
+                },
+                "status": "degraded" if tts_error else "ok",
+                "error": (tts_error or None),
+            }
+        )
 
     if not body.get("tts"):
         write_turn()
@@ -210,25 +296,41 @@ def chat_say(body, *, load_conf, get_path, conf_fields,
         synth = {}
         if bundle_id:
             synth = load_bundle_conf(bundle_id)
+
         def _cfg(key, dflt=None):
-            return (synth[key] if key in synth
-                    else get_path(conf, conf_fields[key], dflt))
-        r = index_synth({
-            "text": clean,
-            "speaker": str(_cfg("index.speaker", "") or ""),
-            "emo_vector": parse_emo_vector(_cfg("index.emo_vector", "")),
-            "emo_alpha": _cfg("index.emo_alpha", 1.0) or 1.0,
-            "interval_silence": _cfg("index.interval_silence", 200) or 200,
-            "max_tokens": _cfg("index.max_tokens", 120) or 120,
-            "timeout": _cfg("index.timeout", 300) or 300,
-        })
-        out.update({"audio": r["audio"], "duration": r["duration"],
-                    "voice": r["voice"], "tts_elapsed": r["elapsed"],
-                    "tts_text": clean})
-        write_turn(clean=clean,
-                   audio={"ref": r["audio"], "duration_s": r.get("duration"),
-                          "missing": False},
-                   synth_s=r.get("elapsed"))
+            return (
+                synth[key] if key in synth else get_path(conf, conf_fields[key], dflt)
+            )
+
+        r = index_synth(
+            {
+                "text": clean,
+                "speaker": str(_cfg("index.speaker", "") or ""),
+                "emo_vector": parse_emo_vector(_cfg("index.emo_vector", "")),
+                "emo_alpha": _cfg("index.emo_alpha", 1.0) or 1.0,
+                "interval_silence": _cfg("index.interval_silence", 200) or 200,
+                "max_tokens": _cfg("index.max_tokens", 120) or 120,
+                "timeout": _cfg("index.timeout", 300) or 300,
+            }
+        )
+        out.update(
+            {
+                "audio": r["audio"],
+                "duration": r["duration"],
+                "voice": r["voice"],
+                "tts_elapsed": r["elapsed"],
+                "tts_text": clean,
+            }
+        )
+        write_turn(
+            clean=clean,
+            audio={
+                "ref": r["audio"],
+                "duration_s": r.get("duration"),
+                "missing": False,
+            },
+            synth_s=r.get("elapsed"),
+        )
     except Exception as e:  # noqa: BLE001
         out["tts_error"] = str(e)
         write_turn(clean=clean, tts_error=str(e))
@@ -236,6 +338,7 @@ def chat_say(body, *, load_conf, get_path, conf_fields,
 
 
 # 文本清理要对齐直播链路的 preproc 配置，否则「（笑）」这种动作描写会被念出来。
+
 
 def tts_text(text, conf=None, *, load_conf, get_path, conf_fields):
     """按 preproc 开关清理待合成文本；只剩标点也算空。"""

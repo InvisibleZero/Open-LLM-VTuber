@@ -11,26 +11,27 @@ run_server.py 会把 HF_HOME 指到项目内的 models/，那是别的用途；�
 """
 
 import os
+import threading
+
+import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # 模型不进程序目录；缓存位置可被 RAG_MODEL_HOME 覆盖
 # 目录层级：<_AI>/Projects/VTuber/Open-LLM-VTuber → 往上三层才到 <_AI>
 _HF_HOME = os.environ.get("RAG_MODEL_HOME") or os.path.normpath(
-    os.path.join(ROOT, "..", "..", "..", "Models", "Embedding"))
+    os.path.join(ROOT, "..", "..", "..", "Models", "Embedding")
+)
 os.environ["HF_HOME"] = _HF_HOME
 os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 # 本地已有权重就**强制**离线：启动时连 HF 会被代理挡成 502，一次加载要多等 33 秒。
 # 这里必须覆盖而不是 setdefault —— 只要进程里别处先 import 过 huggingface_hub，
 # 它的 constants 就把 OFFLINE 定死了，之后 setdefault 静默失效（实测踩过）。
 _LOCAL_WEIGHTS = os.path.isdir(
-    os.path.join(_HF_HOME, "hub", "models--BAAI--bge-small-zh-v1.5"))
+    os.path.join(_HF_HOME, "hub", "models--BAAI--bge-small-zh-v1.5")
+)
 if _LOCAL_WEIGHTS:
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
-
-import threading
-
-import numpy as np
 
 MODEL_NAME = "BAAI/bge-small-zh-v1.5"
 MODEL_DIM = 512
@@ -56,10 +57,12 @@ def _rag_encode_model():
         except NameError:
             pass
         from sentence_transformers import SentenceTransformer
+
         if _LOCAL_WEIGHTS:
             # 常量在调用时才读，import 顺序不影响这里
             try:
                 import huggingface_hub.constants as hf_const
+
                 hf_const.HF_HUB_OFFLINE = True
             except Exception:
                 pass
@@ -77,6 +80,7 @@ def rag_embed_texts(texts, encoder=None):
         vecs = encoder(texts)
         return np.asarray(vecs, dtype=np.float32)
     model = _rag_encode_model()
-    vecs = model.encode(texts, normalize_embeddings=True,
-                        batch_size=32, show_progress_bar=False)
+    vecs = model.encode(
+        texts, normalize_embeddings=True, batch_size=32, show_progress_bar=False
+    )
     return np.asarray(vecs, dtype=np.float32)

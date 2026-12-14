@@ -26,5 +26,8 @@ def busy(state, *, poll=None):
 def status(state, *, busy_fn=None, poll=None):
     """给 /api/state 的任务摘要。busy_fn 用于保留调用方的同名替换点。"""
     running = busy_fn() if busy_fn is not None else busy(state, poll=poll)
-    return {"running": running, "name": state["name"] if running else None,
-            "step": state.get("step") or ""}
+    return {
+        "running": running,
+        "name": state["name"] if running else None,
+        "step": state.get("step") or "",
+    }

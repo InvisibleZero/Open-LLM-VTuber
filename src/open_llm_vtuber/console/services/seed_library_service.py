@@ -35,9 +35,21 @@ def lib_question_path(lib_dir, *, qfile, join, isfile):
     return p if isfile(p) else ""
 
 
-def seeds_list(*, seed_dir, qfile, join, isdir, listdir, isfile, getsize,
-               read_json_loose, question_path, source_questions,
-               source_answer_map, source_best_book):
+def seeds_list(
+    *,
+    seed_dir,
+    qfile,
+    join,
+    isdir,
+    listdir,
+    isfile,
+    getsize,
+    read_json_loose,
+    question_path,
+    source_questions,
+    source_answer_map,
+    source_best_book,
+):
     """seeds 下每个子目录一本库；meta.json 提供出生信息，条数按实际文件算。
 
     条数**不能只信 meta.json**：那是「打包那天」的快照，而问题本会被增删改、
@@ -59,58 +71,85 @@ def seeds_list(*, seed_dir, qfile, join, isdir, listdir, isfile, getsize,
         if new_fmt:
             questions_n = len(source_questions("seeds", slug))
             answers_n = sum(
-                len(v) for v in
-                (source_answer_map("seeds", slug, source_best_book("seeds", slug))
-                 or {}).values()
+                len(v)
+                for v in (
+                    source_answer_map("seeds", slug, source_best_book("seeds", slug))
+                    or {}
+                ).values()
             )
         else:
             questions_n = int(m.get("count") or 0)
             answers_n = 0
-        out.append({
-            "slug": slug,
-            "display": m.get("display") or slug,
-            "persona": m.get("persona") or "",
-            "count": questions_n,
-            "single": int(m.get("single") or 0),
-            "multi": int(m.get("multi") or 0),
-            "seeds": int(m.get("seeds") or 0),
-            "len_avg": m.get("len_avg") or 0,
-            "len_max": m.get("len_max") or 0,
-            "created_at": m.get("created_at") or "",
-            "sources": m.get("sources") or {},
-            "size_mb": round(size / MB, 2),
-            "new_fmt": new_fmt,
-            "questions": questions_n,
-            "answers": answers_n,
-        })
+        out.append(
+            {
+                "slug": slug,
+                "display": m.get("display") or slug,
+                "persona": m.get("persona") or "",
+                "count": questions_n,
+                "single": int(m.get("single") or 0),
+                "multi": int(m.get("multi") or 0),
+                "seeds": int(m.get("seeds") or 0),
+                "len_avg": m.get("len_avg") or 0,
+                "len_max": m.get("len_max") or 0,
+                "created_at": m.get("created_at") or "",
+                "sources": m.get("sources") or {},
+                "size_mb": round(size / MB, 2),
+                "new_fmt": new_fmt,
+                "questions": questions_n,
+                "answers": answers_n,
+            }
+        )
     return out
 
 
-def seeds_create(body, *, seed_dir, source_cfg, qfile, slug_re, task_busy,
-                 task_name, join, exists, makedirs, dirname, write_json,
-                 read_json_loose, open_file, strftime, tag, log, source_summary,
-                 seeds_list):
+def seeds_create(
+    body,
+    *,
+    seed_dir,
+    source_cfg,
+    qfile,
+    slug_re,
+    task_busy,
+    task_name,
+    join,
+    exists,
+    makedirs,
+    dirname,
+    write_json,
+    read_json_loose,
+    open_file,
+    strftime,
+    tag,
+    log,
+    source_summary,
+    seeds_list,
+):
     """新建一本空的问题本（一个训练库目录）。"""
     raw = (body.get("slug") or "").strip()
     display = (body.get("display") or "").strip()
     # 库名要进目录名、也要进模型名（lora_<档案>_<库>_<基座>），只能 ASCII 小写
     slug = re.sub(r"[^a-z0-9._-]+", "-", raw.lower()).strip("-._")
     if not slug_re.match(slug):
-        return {"ok": False,
-                "msg": "库名只能用 小写字母 / 数字 / . _ -，开头得是字母或数字（例如 question-v2）"}
+        return {
+            "ok": False,
+            "msg": "库名只能用 小写字母 / 数字 / . _ -，开头得是字母或数字（例如 question-v2）",
+        }
     if task_busy():
         return {"ok": False, "msg": f"有任务在跑（{task_name()}），等它跑完再建库"}
     d = join(seed_dir, slug)
     if exists(d):
         return {"ok": False, "msg": f"已经有一本「{slug}」了，下拉里选它就行"}
     makedirs(d)
-    write_json(join(d, "meta.json"), {
-        "slug": slug,
-        "display": display or slug,
-        "persona": "",
-        "created_at": strftime("%Y-%m-%d %H:%M"),
-        "source": "panel",
-    })
+    write_json(
+        join(d, "meta.json"),
+        {
+            "slug": slug,
+            "display": display or slug,
+            "persona": "",
+            "created_at": strftime("%Y-%m-%d %H:%M"),
+            "source": "panel",
+        },
+    )
     with open_file(join(d, qfile), "w", encoding="utf-8", newline="\n"):
         pass
     # 建完直接切过去：不切的话界面还指着旧库，看着像「点了没反应」。
@@ -120,14 +159,34 @@ def seeds_create(body, *, seed_dir, source_cfg, qfile, slug_re, task_busy,
     makedirs(dirname(source_cfg), exist_ok=True)
     write_json(source_cfg, raw_cfg)
     log(f"新建空问题本 {slug}（{display or slug}）", tag)
-    return {"ok": True,
-            "msg": f"已新建问题本「{display or slug}」，现在用的就是它 —— 点「新增一条」开始写",
-            "slug": slug, "sources": source_summary(), "seeds": seeds_list()}
+    return {
+        "ok": True,
+        "msg": f"已新建问题本「{display or slug}」，现在用的就是它 —— 点「新增一条」开始写",
+        "slug": slug,
+        "sources": source_summary(),
+        "seeds": seeds_list(),
+    }
 
 
-def seeds_delete(slug, *, seed_dir, source_cfg, slug_re, task_busy, join,
-                 isdir, rmtree, sources_cfg, seeds_list, read_json_loose,
-                 makedirs, dirname, write_json, log, source_summary):
+def seeds_delete(
+    slug,
+    *,
+    seed_dir,
+    source_cfg,
+    slug_re,
+    task_busy,
+    join,
+    isdir,
+    rmtree,
+    sources_cfg,
+    seeds_list,
+    read_json_loose,
+    makedirs,
+    dirname,
+    write_json,
+    log,
+    source_summary,
+):
     """删掉一本训练库；删的是当前库时把当前库挪到剩下的一本上。"""
     if not slug_re.match(slug or ""):
         return {"ok": False, "msg": "库名不合法"}
@@ -148,6 +207,9 @@ def seeds_delete(slug, *, seed_dir, source_cfg, slug_re, task_busy, join,
         makedirs(dirname(source_cfg), exist_ok=True)
         write_json(source_cfg, raw_cfg)
     log(f"已删除训练库 {slug}" + (f"，当前库换成 {moved}" if moved else ""), "train")
-    return {"ok": True,
-            "msg": f"已删除训练库 {slug}" + (f"，当前库已换成 {moved}" if moved else ""),
-            "sources": source_summary(), "seeds": seeds_list()}
+    return {
+        "ok": True,
+        "msg": f"已删除训练库 {slug}" + (f"，当前库已换成 {moved}" if moved else ""),
+        "sources": source_summary(),
+        "seeds": seeds_list(),
+    }

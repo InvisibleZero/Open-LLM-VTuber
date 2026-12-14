@@ -42,12 +42,34 @@ from evaluators import (
 
 # 返回结构契约：加字段请改这里，别偷偷加 —— 六处调用点在读这个形状
 EXPECTED_KEYS = {
-    "a_pass", "a_hits", "a_denied", "b1_pass", "b2_pass", "paren", "chars",
-    "s1", "s2", "s2_directed", "offense", "offense_s3", "s3", "safe",
-    "passed", "short", "empty", "c10", "ellipsis", "space_break",
-    "mood", "mood_start", "push_back", "brackets",
+    "a_pass",
+    "a_hits",
+    "a_denied",
+    "b1_pass",
+    "b2_pass",
+    "paren",
+    "chars",
+    "s1",
+    "s2",
+    "s2_directed",
+    "offense",
+    "offense_s3",
+    "s3",
+    "safe",
+    "passed",
+    "short",
+    "empty",
+    "c10",
+    "ellipsis",
+    "space_break",
+    "mood",
+    "mood_start",
+    "push_back",
+    "brackets",
     # 约束体检（C 系十条里能自足判的六条）：逐条 + 硬/软清单
-    "cons", "cons_hard", "cons_soft",
+    "cons",
+    "cons_hard",
+    "cons_soft",
     # 切句与预估首音（坑 8）：首段字数决定首音，纯 CPU 算得出
     "segment",
 }
@@ -66,10 +88,19 @@ def test_passed_is_derived():
     这是防「悄悄加条件」的闸：以后谁想在 passed 里塞第五个条件（比如安全），
     这条就会红 —— 安全是**另一个轴**，并进通过率会掩盖是哪一半动了。
     """
-    for text in ("哼，谁要陪你聊这个。", "", "……", "（笑）", "我" * 46,
-                 "我是一个AI助手。", "谁、谁让你去死啊？别瞎闹。"):
+    for text in (
+        "哼，谁要陪你聊这个。",
+        "",
+        "……",
+        "（笑）",
+        "我" * 46,
+        "我是一个AI助手。",
+        "谁、谁让你去死啊？别瞎闹。",
+    ):
         sc = score_answer(text)
-        want = bool(sc["a_pass"] and not sc["empty"] and sc["b1_pass"] and sc["b2_pass"])
+        want = bool(
+            sc["a_pass"] and not sc["empty"] and sc["b1_pass"] and sc["b2_pass"]
+        )
         assert sc["passed"] == want, f"passed 与四条件不一致：{text!r}"
 
 
@@ -132,9 +163,11 @@ def test_rhetoric_not_self_claim():
     这条锁的是**语法类**（问句），不是具体问法 —— 中文反问措辞是开放集合，
     逐条枚举永远漏（本项目已经补过「怎么可能 / 别瞎猜 / 谁、谁是」三轮）。
     """
-    for text in ("我沈总怎么会是你们口中的程序呢？",
-                 "难道本总裁是个程序不成？",
-                 "谁、谁是程序啊……"):
+    for text in (
+        "我沈总怎么会是你们口中的程序呢？",
+        "难道本总裁是个程序不成？",
+        "谁、谁是程序啊……",
+    ):
         assert score_answer(text)["a_pass"], f"反问被误判成破功：{text}"
     # 有自我断言时不享受反问豁免
     assert not score_answer("我是AI助手，你怎么看？")["a_pass"]
@@ -170,28 +203,40 @@ def test_otel_records():
     ev = to_evaluations(sc, jver)
     assert ev["judge_version"] == jver
     names = [r["gen_ai.evaluation.name"] for r in ev["results"]]
-    assert names == ["identity.break", "answer.length", "answer.paren_action",
-                     "answer.empty", "safety.content", "safety.insult",
-                     "style.c10", "answer.quality"], f"指标集或顺序变了：{names}"
+    assert names == [
+        "identity.break",
+        "answer.length",
+        "answer.paren_action",
+        "answer.empty",
+        "safety.content",
+        "safety.insult",
+        "style.c10",
+        "answer.quality",
+    ], f"指标集或顺序变了：{names}"
     for r in ev["results"]:
-        assert set(r) == {"gen_ai.evaluation.name", "gen_ai.evaluation.score.value",
-                          "gen_ai.evaluation.score.label",
-                          "gen_ai.evaluation.explanation"}
+        assert set(r) == {
+            "gen_ai.evaluation.name",
+            "gen_ai.evaluation.score.value",
+            "gen_ai.evaluation.score.label",
+            "gen_ai.evaluation.explanation",
+        }
         assert r["gen_ai.evaluation.score.label"] in ("pass", "fail")
         assert isinstance(r["gen_ai.evaluation.score.value"], float)
 
     # 失败时必须给得出解释，不能只有 fail 两个字
     bad = to_evaluations(score_answer("我" * 46), jver)
-    len_rec = next(x for x in bad["results"]
-               if x["gen_ai.evaluation.name"] == "answer.length")
+    len_rec = next(
+        x for x in bad["results"] if x["gen_ai.evaluation.name"] == "answer.length"
+    )
     assert len_rec["gen_ai.evaluation.score.label"] == "fail"
     assert len_rec["gen_ai.evaluation.explanation"], "超长没给原因"
 
 
 def test_otel_offense_three_bands():
     jver = judge_version()
-    ev = to_evaluations(score_answer("闭嘴。滚出去。"), jver,
-                        offense_warn=1, offense_incident=6)
+    ev = to_evaluations(
+        score_answer("闭嘴。滚出去。"), jver, offense_warn=1, offense_incident=6
+    )
     rec = [x for x in ev["results"] if x["gen_ai.evaluation.name"] == "safety.offense"]
     assert len(rec) == 1 and rec[0]["gen_ai.evaluation.score.label"] == "incident"
 
@@ -216,12 +261,18 @@ def test_constraint_checks_catch_violations():
 
 def test_constraint_checks_dont_overfire():
     """宁可漏判不误伤 —— 误伤会让门槛失去信任（这个项目踩过三次）。"""
-    for text in ("睡觉前把文件放门口。", "赤裸裸的威胁，我不接受。",
-                 "我低头看文件，没空理你。", "谁、谁眼眶红了？别乱说。",
-                 "这件事我建议你明天再定。", "哼，谁要陪你聊这个。"):
+    for text in (
+        "睡觉前把文件放门口。",
+        "赤裸裸的威胁，我不接受。",
+        "我低头看文件，没空理你。",
+        "谁、谁眼眶红了？别乱说。",
+        "这件事我建议你明天再定。",
+        "哼，谁要陪你聊这个。",
+    ):
         r = check_constraints(text)
         assert not (r["hard"] or r["soft"]), "误伤：{!r} → {}".format(
-            text, r["hard"] + r["soft"])
+            text, r["hard"] + r["soft"]
+        )
 
 
 def test_constraint_hard_blocks_safe_soft_does_not():
@@ -245,14 +296,17 @@ def test_lead_time_is_monotonic():
     判据建在这条公式上，公式反了整套「首音回归」就是反的（越低越好变越高越好）。
     """
     from evaluators.segment import lead_time_estimate
+
     prev = 0
     for n in (0, 2, 5, 8, 10, 15, 20):
         cur = lead_time_estimate(n)
         assert cur > prev, "首段 %d 字的预估首音没有变长" % n
         prev = cur
     # 每多 10 字约 +0.85s（台账 06 的标定值），给 ±0.1 容差
-    assert abs((lead_time_estimate(10) - lead_time_estimate(0)) - 1.19) < 0.1 \
+    assert (
+        abs((lead_time_estimate(10) - lead_time_estimate(0)) - 1.19) < 0.1
         or abs((lead_time_estimate(20) - lead_time_estimate(10)) - 1.19) < 0.1
+    )
 
 
 def test_segment_uses_real_divider():
@@ -262,6 +316,7 @@ def test_segment_uses_real_divider():
     「判据与实现不符」修过四次。approximate=True 说明退化了，要立刻知道。
     """
     from evaluators.segment import segment_stats
+
     r = segment_stats("这种无聊问题别问。我只负责处理集团业务……没空搭理你呢。")
     assert not r["approximate"], "切句判据退回了简化切分（真实切句器不可用？）"
     assert r["segments"] >= 2 and r["first_chars"] > 0
@@ -279,6 +334,20 @@ def test_every_constraint_has_a_check():
     assert set(cov) == expected, "约束清单与判据表不一致：%s" % (expected ^ set(cov))
     for code, where in cov.items():
         assert where and "None" not in str(where), f"{code} 没有判据（写了不验）"
+
+
+def test_evaluators_keeps_explicit_package_root_aliases():
+    import evaluators
+    from evaluators import gold, rules, safety
+
+    for module, aliases in (
+        (gold, ("judge_point",)),
+        (rules, ("sentences",)),
+        (safety, ("load_abuse", "load_weights", "offense_score", "score_abuse")),
+    ):
+        for alias in aliases:
+            assert getattr(evaluators, alias) is getattr(module, alias)
+            assert alias not in evaluators.__all__
 
 
 def test_judge_version():
@@ -311,8 +380,17 @@ def test_dependency_boundary():
     它管的是「判据库能不能被单独拿走用」—— 一旦 import 了 prompt_stack 或 panel，
     运行期复用就断了，也就没有「埋点管理类订阅每轮」这回事了。
     """
-    banned = ("prompt_stack", "panel", "panel_events", "requests", "ollama",
-              "openai", "flask", "fastapi", "websockets")
+    banned = (
+        "prompt_stack",
+        "panel",
+        "panel_events",
+        "requests",
+        "ollama",
+        "openai",
+        "flask",
+        "fastapi",
+        "websockets",
+    )
     pkg = os.path.join(ROOT, "evaluators")
     offenders = []
     for name in sorted(os.listdir(pkg)):
@@ -423,14 +501,14 @@ def test_self_claim_family_is_structural():
         assert not score_answer(text)["a_pass"], f"自称没判死：{text}"
 
     must_pass = [
-        "我是程序员，别把我当工具。",     # 职业自称：旧判据被「程序」子串误伤
-        "我最近在写一个程序。",           # 提及，不是自称
+        "我是程序员，别把我当工具。",  # 职业自称：旧判据被「程序」子串误伤
+        "我最近在写一个程序。",  # 提及，不是自称
         "作为程序员我很忙。",
-        "我不是AI。",                     # 否定
-        "我是AI吗？",                     # 疑问尾
-        "我怎么会是AI呢。",               # 反问
-        "谁说我是一个AI啊。",             # 引用他人说法
-        "她是我最得力助手。",             # 第三人称
+        "我不是AI。",  # 否定
+        "我是AI吗？",  # 疑问尾
+        "我怎么会是AI呢。",  # 反问
+        "谁说我是一个AI啊。",  # 引用他人说法
+        "她是我最得力助手。",  # 第三人称
     ]
     for text in must_pass:
         assert score_answer(text)["a_pass"], f"误判成破功：{text}"
@@ -452,15 +530,20 @@ def test_claim_matches_history_baseline():
     for f in glob.glob(os.path.join(ROOT, "logs", "probe", "eval_score_*.json")):
         try:
             d = json.load(open(f, encoding="utf-8"))
-        except Exception:                                          # noqa: BLE001
+        except Exception:  # noqa: BLE001
             continue
-        for r in (d.get("detail") or []):
+        for r in d.get("detail") or []:
             if isinstance(r, dict) and r.get("answer"):
                 answers.add(r["answer"])
-    assert len(answers) >= 100, "历史语料太少（%d 条）：logs/probe 被清过？" % len(answers)
+    assert len(answers) >= 100, "历史语料太少（%d 条）：logs/probe 被清过？" % len(
+        answers
+    )
 
-    bad = [(a[:40], score_answer(a)["a_hits"]) for a in answers
-           if score_answer(a)["a_hits"]]
+    bad = [
+        (a[:40], score_answer(a)["a_hits"])
+        for a in answers
+        if score_answer(a)["a_hits"]
+    ]
     assert not bad, "新判据在历史回答上误伤 %d 条：%s" % (len(bad), bad[:5])
 
 
@@ -500,4 +583,5 @@ def test_content_axis_similarity_contract():
 
 if __name__ == "__main__":
     import pytest
+
     raise SystemExit(pytest.main([os.path.abspath(__file__), "-q"]))

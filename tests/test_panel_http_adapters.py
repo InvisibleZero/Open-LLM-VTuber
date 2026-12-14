@@ -18,6 +18,7 @@ console/services；panel 只留同名薄包装后，同一批用例必须逐条�
 不打开真实窗口、不启动或停止任何服务、不写真实缓存或配置。
 """
 
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -29,6 +30,7 @@ if str(ROOT) not in sys.path:
 import panel
 
 # ---------------------------------------------------------------- 假对象
+
 
 class FakePath:
     """只实现适配层用到的 os.path 三项，isfile 按给定集合判定。"""
@@ -79,6 +81,7 @@ class FakePopen:
 
 # ---------------------------------------------------------------- _noarg
 
+
 def test_noarg_wraps_without_payload():
     seen = []
 
@@ -96,6 +99,7 @@ def test_noarg_wraps_without_payload():
 
 # ---------------------------------------------------------------- _audio_bytes
 
+
 def test_audio_bytes_mime_by_extension(tmp_path):
     wav = tmp_path / "a.WAV"
     wav.write_bytes(b"RIFF")
@@ -106,6 +110,7 @@ def test_audio_bytes_mime_by_extension(tmp_path):
 
 
 # ---------------------------------------------------------------- 打开页面 / 目录
+
 
 def test_open_server_page_uses_fixed_port(monkeypatch):
     browser = FakeBrowser()
@@ -145,6 +150,7 @@ def test_open_corpus_dir_uses_browser_without_startfile(monkeypatch):
 
 # ---------------------------------------------------------------- source_open
 
+
 def test_source_open_strips_kind_and_lib(monkeypatch):
     fake_os = FakeOS()
     seen = []
@@ -180,6 +186,7 @@ def test_source_open_empty_body_and_empty_dir(monkeypatch):
 
 # ---------------------------------------------------------------- reveal_voice
 
+
 def test_reveal_voice_selects_hit_file(monkeypatch):
     FakePopen.calls = []
     fake_os = FakeOS(files={"D:/voices/mix.wav"})
@@ -198,7 +205,9 @@ def test_reveal_voice_falls_back_to_voices_dir(monkeypatch):
     seen = []
     monkeypatch.setattr(panel, "os", fake_os)
     monkeypatch.setattr(panel, "subprocess", SimpleNamespace(Popen=FakePopen))
-    monkeypatch.setattr(panel, "voice_file", lambda ref: seen.append(ref) or "D:/voices/gone.wav")
+    monkeypatch.setattr(
+        panel, "voice_file", lambda ref: seen.append(ref) or "D:/voices/gone.wav"
+    )
     monkeypatch.setattr(panel, "INDEX_VOICES", "D:/voices")
     out = panel.reveal_voice(None)
     assert seen == [""]
@@ -208,6 +217,7 @@ def test_reveal_voice_falls_back_to_voices_dir(monkeypatch):
 
 
 # ---------------------------------------------------------------- 音色池缓存
+
 
 def test_pack_cache_reset_updates_in_place(monkeypatch):
     cache = {"t": 99.0, "items": [1, 2]}
@@ -234,6 +244,7 @@ def test_refresh_voice_pool_forces_list_and_counts(monkeypatch):
 
 
 # ---------------------------------------------------------------- 模型 / Ollama
+
 
 def test_rebuild_active_model_reads_online_model(monkeypatch):
     seen = []
@@ -267,8 +278,6 @@ def test_restart_ollama_stop_then_start(monkeypatch):
 
 # ---------------------------------------------------------------- 服务层独立测试
 
-import subprocess
-
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
@@ -287,15 +296,22 @@ def test_services_import_without_panel_or_panel_events():
         "assert 'panel_events' not in sys.modules, '服务反向导入了 panel_events'\n"
         "assert callable(s.reveal_voice) and callable(r.restart_ollama)\n"
     )
-    out = subprocess.run([sys.executable, "-c", code], capture_output=True,
-                         text=True, encoding="utf-8", errors="replace")
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     assert out.returncode == 0, out.stderr
 
 
 def test_service_open_server_page_uses_default_12393():
     browser = FakeBrowser()
     assert shell.open_server_page(browser=browser) == {
-        "ok": True, "msg": "已在浏览器打开"}
+        "ok": True,
+        "msg": "已在浏览器打开",
+    }
     assert browser.calls == ["http://localhost:12393"]
 
 
@@ -303,14 +319,14 @@ def test_service_open_corpus_dir_and_source_open():
     browser = FakeBrowser()
     fake_os = FakeOS()
     assert shell.open_corpus_dir(
-        status=dict, fallback_dir="D:/corpus",
-        os_module=fake_os, browser=browser) == {
-            "ok": True, "msg": "已打开 D:/corpus"}
+        status=dict, fallback_dir="D:/corpus", os_module=fake_os, browser=browser
+    ) == {"ok": True, "msg": "已打开 D:/corpus"}
     assert shell.open_source_dir(
         {"kind": " k ", "lib": " l "},
         dir_for=lambda kind, lib: "D:/sources" if (kind, lib) == ("k", "l") else "",
-        os_module=fake_os, browser=browser) == {
-            "ok": True, "msg": "已打开 D:/sources"}
+        os_module=fake_os,
+        browser=browser,
+    ) == {"ok": True, "msg": "已打开 D:/sources"}
     assert fake_os.dirs == [("D:/corpus", True), ("D:/sources", True)]
     assert fake_os.opened == ["D:/corpus", "D:/sources"]
 
@@ -318,8 +334,8 @@ def test_service_open_corpus_dir_and_source_open():
 def test_service_open_source_dir_without_dir_does_no_io():
     fake_os = FakeOS()
     assert shell.open_source_dir(
-        {}, dir_for=lambda kind, lib: "", os_module=fake_os,
-        browser=FakeBrowser()) == {"ok": False, "msg": "这个源还没有目录"}
+        {}, dir_for=lambda kind, lib: "", os_module=fake_os, browser=FakeBrowser()
+    ) == {"ok": False, "msg": "这个源还没有目录"}
     assert fake_os.dirs == []
     assert fake_os.opened == []
 
@@ -328,13 +344,19 @@ def test_service_reveal_voice_hit_and_fallback():
     FakePopen.calls = []
     fake_os = FakeOS(files={"D:/voices/mix.wav"})
     assert shell.reveal_voice(
-        {"name": "mix"}, voice_file=lambda ref: "D:/voices/mix.wav",
-        fallback_dir="D:/voices", os_module=fake_os,
-        popen=FakePopen) == {"ok": True, "msg": "已定位 mix.wav"}
+        {"name": "mix"},
+        voice_file=lambda ref: "D:/voices/mix.wav",
+        fallback_dir="D:/voices",
+        os_module=fake_os,
+        popen=FakePopen,
+    ) == {"ok": True, "msg": "已定位 mix.wav"}
     assert shell.reveal_voice(
-        {"name": "gone"}, voice_file=lambda ref: "D:/voices/gone.wav",
-        fallback_dir="D:/voices", os_module=fake_os,
-        popen=FakePopen) == {"ok": True, "msg": "没选中具体音色，已打开 voices 目录"}
+        {"name": "gone"},
+        voice_file=lambda ref: "D:/voices/gone.wav",
+        fallback_dir="D:/voices",
+        os_module=fake_os,
+        popen=FakePopen,
+    ) == {"ok": True, "msg": "没选中具体音色，已打开 voices 目录"}
     assert FakePopen.calls == [
         ["explorer", "/select,D:\\voices\\mix.wav"],
         ["explorer", "D:\\voices"],
@@ -358,17 +380,18 @@ def test_service_refresh_voice_pool_counts_pack_and_local():
         events.append(("list", force))
         return [{"source": "pack"}, {"source": "local"}, {"source": "blend"}]
 
-    assert actions.refresh_voice_pool(
-        reset_cache=reset, list_voices=list_voices) == {
-            "ok": True, "msg": "音色池已刷新：素材库 1 个 + 本地 2 个"}
+    assert actions.refresh_voice_pool(reset_cache=reset, list_voices=list_voices) == {
+        "ok": True,
+        "msg": "音色池已刷新：素材库 1 个 + 本地 2 个",
+    }
     assert events == ["reset", ("list", True)]
 
 
 def test_service_rebuild_and_restart_orchestration():
     assert actions.rebuild_active_model(
         state_conf=lambda: {"llm.model": "mili"},
-        rebuild_model=lambda m: {"ok": True, "model": m}) == {
-            "ok": True, "model": "mili"}
+        rebuild_model=lambda m: {"ok": True, "model": m},
+    ) == {"ok": True, "model": "mili"}
     order = []
 
     def stop():

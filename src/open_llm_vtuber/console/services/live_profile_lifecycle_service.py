@@ -26,9 +26,19 @@ import shutil
 import time
 
 
-def live_profile_build(pid, label, note, persona, model, voice, *,
-                       persona_snapshot, voice_snapshot, model_snapshot,
-                       bundle_snapshot):
+def live_profile_build(
+    pid,
+    label,
+    note,
+    persona,
+    model,
+    voice,
+    *,
+    persona_snapshot,
+    voice_snapshot,
+    model_snapshot,
+    bundle_snapshot,
+):
     """按四个选择生成一份快照记录。这里是唯一会拼记录的地方。"""
     return {
         "id": pid,
@@ -52,14 +62,23 @@ def live_profile_create(body, *, lib_fn, check_id, build, write_lib, log):
     if err:
         return {"ok": False, "msg": err}
     try:
-        rec = build(pid, body.get("label"), body.get("note"),
-                    body.get("persona"), body.get("model"), body.get("voice"))
+        rec = build(
+            pid,
+            body.get("label"),
+            body.get("note"),
+            body.get("persona"),
+            body.get("model"),
+            body.get("voice"),
+        )
     except ValueError as e:
         return {"ok": False, "msg": str(e)}
     lib["items"].append(rec)
     write_lib(lib)
-    log(f"新建直播档案 {pid}：{rec['label']}（人设 {rec['persona']['from']} / "
-        f"模型 {rec['model']['name']} / 音色 {rec['voice']['name']}）", "live")
+    log(
+        f"新建直播档案 {pid}：{rec['label']}（人设 {rec['persona']['from']} / "
+        f"模型 {rec['model']['name']} / 音色 {rec['voice']['name']}）",
+        "live",
+    )
     return {"ok": True, "msg": f"已建档案「{rec['label']}」", "id": pid}
 
 
@@ -84,21 +103,27 @@ def live_profile_fork(body, *, lib_fn, check_id, build, write_lib, log):
     model = body.get("model") or (src.get("model") or {}).get("name")
     voice = body.get("voice") or (src.get("voice") or {}).get("speaker")
     try:
-        rec = build(pid, body.get("label"), body.get("note"),
-                    persona, model, voice)
+        rec = build(pid, body.get("label"), body.get("note"), persona, model, voice)
     except ValueError as e:
         return {"ok": False, "msg": str(e)}
     rec["forked_from"] = src_id
     lib["items"].append(rec)
     write_lib(lib)
-    log(f"复制直播档案 {src_id} → {pid}（人设 {rec['persona']['from']} / "
-        f"模型 {rec['model']['name']} / 音色 {rec['voice']['name']}）", "live")
-    return {"ok": True, "msg": f"已从「{src.get('label') or src_id}」复制出「{rec['label']}」",
-            "id": pid}
+    log(
+        f"复制直播档案 {src_id} → {pid}（人设 {rec['persona']['from']} / "
+        f"模型 {rec['model']['name']} / 音色 {rec['voice']['name']}）",
+        "live",
+    )
+    return {
+        "ok": True,
+        "msg": f"已从「{src.get('label') or src_id}」复制出「{rec['label']}」",
+        "id": pid,
+    }
 
 
-def live_profile_delete(body, *, lib_fn, onair, write_lib, write_json,
-                        archive_dir, chat_history, log):
+def live_profile_delete(
+    body, *, lib_fn, onair, write_lib, write_json, archive_dir, chat_history, log
+):
     """删除 = 归档。档案记录 + 它的聊天历史一起搬进归档目录，界面上消失、硬盘上还在。
 
     真删不提供入口：要彻底清掉自己去归档目录手删。这条是有意的 —— 档案里装着
@@ -121,8 +146,10 @@ def live_profile_delete(body, *, lib_fn, onair, write_lib, write_json,
     moved = False
     try:
         os.makedirs(dest, exist_ok=True)
-        write_json(os.path.join(dest, "snapshot.json"),
-                   dict(it, deleted_at=time.strftime("%Y-%m-%d %H:%M")))
+        write_json(
+            os.path.join(dest, "snapshot.json"),
+            dict(it, deleted_at=time.strftime("%Y-%m-%d %H:%M")),
+        )
         if os.path.isdir(hist):
             shutil.move(hist, os.path.join(dest, "chat_history"))
             moved = True
@@ -130,12 +157,17 @@ def live_profile_delete(body, *, lib_fn, onair, write_lib, write_json,
         return {"ok": False, "msg": f"归档失败（{e}），档案没删"}
     lib["items"] = [x for x in lib["items"] if (x.get("id") or "") != pid]
     write_lib(lib)
-    log(f"删除直播档案 {pid}：已归档到 {os.path.basename(dest)}"
-        f"（聊天历史{'一起归档' if moved else '不存在，没搬'}）", "live")
-    return {"ok": True,
-            "msg": f"已归档「{it.get('label') or pid}」"
-                   + ("，聊天历史一起封存" if moved else "")
-                   + "。要彻底删除得自己去归档目录"}
+    log(
+        f"删除直播档案 {pid}：已归档到 {os.path.basename(dest)}"
+        f"（聊天历史{'一起归档' if moved else '不存在，没搬'}）",
+        "live",
+    )
+    return {
+        "ok": True,
+        "msg": f"已归档「{it.get('label') or pid}」"
+        + ("，聊天历史一起封存" if moved else "")
+        + "。要彻底删除得自己去归档目录",
+    }
 
 
 def live_profile_payload(it, bundle, *, layer_digests, index_blend, emo_conf):
@@ -151,9 +183,15 @@ def live_profile_payload(it, bundle, *, layer_digests, index_blend, emo_conf):
     if not layers.get("weight"):
         raise ValueError(f"「{name}」的模型清单已经不在了（被删或改了名），上不了播")
     if layers["weight"] != (model.get("weight") or ""):
-        raise ValueError("这份档案要的权重已经被替换过（同名模型重训过或重新打包过），"
-                         "上不了播。想用新权重，就复制一份档案重新锁定")
-    if model.get("params") and layers.get("params") and layers["params"] != model.get("params"):
+        raise ValueError(
+            "这份档案要的权重已经被替换过（同名模型重训过或重新打包过），"
+            "上不了播。想用新权重，就复制一份档案重新锁定"
+        )
+    if (
+        model.get("params")
+        and layers.get("params")
+        and layers["params"] != model.get("params")
+    ):
         warnings.append("建档案之后这个模型的参数包被改过（手感变了，权重没动）")
 
     voice = it.get("voice") or {}
@@ -170,8 +208,9 @@ def live_profile_payload(it, bundle, *, layer_digests, index_blend, emo_conf):
     if not prompt.strip():
         raise ValueError("包里的身份层是空的 —— 这个包不能上播")
     if (bundle.get("static") or {}).get("persona_from"):
-        warnings.append(f"线上身份来自包（{bundle['static']['persona_from']}），"
-                        f"不是档案里的那份")
+        warnings.append(
+            f"线上身份来自包（{bundle['static']['persona_from']}），不是档案里的那份"
+        )
 
     payload = {
         # 会话标识一起换：chat_history 按它分目录，换了档案就是换了一个记忆域
@@ -180,9 +219,11 @@ def live_profile_payload(it, bundle, *, layer_digests, index_blend, emo_conf):
         "llm.model": name,
         "index.speaker": os.path.abspath(sp),
     }
-    for src, key in (("character_name", "character.character_name"),
-                     ("human_name", "character.human_name"),
-                     ("live2d", "character.live2d_model_name")):
+    for src, key in (
+        ("character_name", "character.character_name"),
+        ("human_name", "character.human_name"),
+        ("live2d", "character.live2d_model_name"),
+    ):
         if persona.get(src):
             payload[key] = persona[src]
     t = (persona.get("params") or {}).get("temperature")
@@ -199,13 +240,16 @@ def live_profile_go_on_air(body):
     上播现在只认「线上 Pack」：`pack_go_on_air()`。留着这条路等于又开一个
     写 conf 的入口，Pack 就封不住人。这里只回一句话指路，不做任何写操作。
     """
-    return {"ok": False,
-            "msg": "直播档案已退役：上播请去「直播间 → 线上 Pack」，选一个通过门槛的 Pack 点「上播」。"
-                   "（这份入口不再写 conf，留着为了给旧页面一句能看懂的提示）"}
+    return {
+        "ok": False,
+        "msg": "直播档案已退役：上播请去「直播间 → 线上 Pack」，选一个通过门槛的 Pack 点「上播」。"
+        "（这份入口不再写 conf，留着为了给旧页面一句能看懂的提示）",
+    }
 
 
-def live_profile_off_air(_body, *, onair, port_open, stop_server,
-                         read_state, set_state, log):
+def live_profile_off_air(
+    _body, *, onair, port_open, stop_server, read_state, set_state, log
+):
     """下线：只停主服务，**不动 conf**。
 
     不动配置是有意的：下次启动还是这套，不会因为「下线了」而变成半截状态。
@@ -218,10 +262,16 @@ def live_profile_off_air(_body, *, onair, port_open, stop_server,
     if was_running:
         stop_server()
     set_state("", [x for x in read_state()["ever"]])
-    log(f"下线 {pid}：主服务{'已停止' if was_running else '本来没在跑'}，conf 未改", "live")
-    return {"ok": True,
-            "msg": f"「{pid}」已下线" + ("，主服务已停止" if was_running else "（主服务本来没在跑）")
-                   + "；配置没动，重新上播同一份或换一份都可以"}
+    log(
+        f"下线 {pid}：主服务{'已停止' if was_running else '本来没在跑'}，conf 未改",
+        "live",
+    )
+    return {
+        "ok": True,
+        "msg": f"「{pid}」已下线"
+        + ("，主服务已停止" if was_running else "（主服务本来没在跑）")
+        + "；配置没动，重新上播同一份或换一份都可以",
+    }
 
 
 def live_profile_models(*, manifest_dirs):
@@ -262,24 +312,42 @@ def live_profile_bind_bundle(body, *, lib_fn, bundle_snapshot, write_lib, log):
         return {"ok": False, "msg": "现在没有验过的提示词包 —— 先出包并跑门槛，再来绑"}
     model = ((it.get("model") or {}).get("name") or "").strip()
     if snap.get("model") and model and snap["model"] != model:
-        return {"ok": False,
-                "msg": f"包是用「{snap['model']}」验的，这份档案用「{model}」，绑了也上不了播。"
-                       f"要么换模型，要么用这个模型重出包"}
+        return {
+            "ok": False,
+            "msg": f"包是用「{snap['model']}」验的，这份档案用「{model}」，绑了也上不了播。"
+            f"要么换模型，要么用这个模型重出包",
+        }
     it["prompt_bundle"] = snap
     write_lib(lib)
-    log(f"档案 {pid} 绑提示词包 {snap['bundle_id']}（指纹 {snap['fingerprint']}）", "live")
-    return {"ok": True,
-            "msg": f"已绑 {snap['bundle_id']}（身份层指纹 {snap['persona_hash']}）"}
+    log(
+        f"档案 {pid} 绑提示词包 {snap['bundle_id']}（指纹 {snap['fingerprint']}）",
+        "live",
+    )
+    return {
+        "ok": True,
+        "msg": f"已绑 {snap['bundle_id']}（身份层指纹 {snap['persona_hash']}）",
+    }
 
 
-def live_profile_view(_body, *, list_fn, onair_fn, models_fn, archive_dir,
-                      chat_dir, bundle_list, bundle_state):
-    return {"ok": True,
-            "items": list_fn(),
-            "on_air": onair_fn(),
-            "models": models_fn(),
-            "archive_dir": archive_dir,
-            "chat_dir": chat_dir,
-            # 界面上要说清：这几张包是「可绑的候选」，不是「当前一定在用」
-            "bundles": bundle_list(),
-            "active_bundle": bundle_state().get("active") or ""}
+def live_profile_view(
+    _body,
+    *,
+    list_fn,
+    onair_fn,
+    models_fn,
+    archive_dir,
+    chat_dir,
+    bundle_list,
+    bundle_state,
+):
+    return {
+        "ok": True,
+        "items": list_fn(),
+        "on_air": onair_fn(),
+        "models": models_fn(),
+        "archive_dir": archive_dir,
+        "chat_dir": chat_dir,
+        # 界面上要说清：这几张包是「可绑的候选」，不是「当前一定在用」
+        "bundles": bundle_list(),
+        "active_bundle": bundle_state().get("active") or "",
+    }

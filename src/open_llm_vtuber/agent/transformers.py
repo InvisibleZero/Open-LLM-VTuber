@@ -26,9 +26,7 @@ def sentence_divider(
     """
 
     def decorator(
-        func: Callable[
-            ..., AsyncIterator[str | dict[str, Any]]
-        ],  # Expects str or dict
+        func: Callable[..., AsyncIterator[str | dict[str, Any]]],  # Expects str or dict
     ) -> Callable[
         ..., AsyncIterator[SentenceWithTags | dict[str, Any]]
     ]:  # Yields SentenceWithTags or dict
@@ -113,9 +111,7 @@ def display_processor():
         ],  # Input type hint
     ) -> Callable[
         ...,
-        AsyncIterator[
-            tuple[SentenceWithTags, DisplayText, Actions] | dict[str, Any]
-        ],
+        AsyncIterator[tuple[SentenceWithTags, DisplayText, Actions] | dict[str, Any]],
     ]:  # Output type hint
         @wraps(func)
         async def wrapper(

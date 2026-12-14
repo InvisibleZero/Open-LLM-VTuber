@@ -34,14 +34,25 @@ from rag.rag_sqlite import rag_db_connect, rag_db_write
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(_HERE)
 # 和 prompt_stack/prompt_layers.py 的 WORLD_DIR 指向同一个库（角色名同为 shenqinghan）
-_DEFAULT_DB = os.path.normpath(os.path.join(
-    _PROJECT_ROOT, "..", "..", "..", "Workspaces", "World", "shenqinghan",
-    "world.db"))
+_DEFAULT_DB = os.path.normpath(
+    os.path.join(
+        _PROJECT_ROOT,
+        "..",
+        "..",
+        "..",
+        "Workspaces",
+        "World",
+        "shenqinghan",
+        "world.db",
+    )
+)
 
 RAG_ACTIVITY_MIN_SCORE = 0.40
 
-_COLS = ("item_id,program_id,keyword,keyword_kind,context,is_current_program,"
-         "mention_count,status,created_at,last_seen,source_programs,scope")
+_COLS = (
+    "item_id,program_id,keyword,keyword_kind,context,is_current_program,"
+    "mention_count,status,created_at,last_seen,source_programs,scope"
+)
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS activity_item (
@@ -97,7 +108,8 @@ def _ensure_schema(con):
         # 默认值给 live_session：现有记录都是直播里产生的，归为临时，
         # 下次 close_session 时按 mention_count 决定晋升还是归档。
         con.execute(
-            "ALTER TABLE activity_item ADD COLUMN scope TEXT DEFAULT 'live_session'")
+            "ALTER TABLE activity_item ADD COLUMN scope TEXT DEFAULT 'live_session'"
+        )
         con.commit()
     # 回填：老记录只有 program_id，补成 `,program_id,`，否则按小类过滤会漏。
     # **必须 commit**：DML 会隐式开事务，不提交的话调用方随后的
@@ -105,13 +117,21 @@ def _ensure_schema(con):
     con.execute(
         "UPDATE activity_item SET source_programs=',' || program_id || ',' "
         "WHERE (source_programs IS NULL OR source_programs='') "
-        "AND program_id IS NOT NULL AND program_id<>''")
+        "AND program_id IS NOT NULL AND program_id<>''"
+    )
     con.commit()
 
 
-def rag_activity_write(keyword, keyword_kind="", context="", program_id="",
-                       is_current_program=False, db_path=None, encoder=None,
-                       origin=None):
+def rag_activity_write(
+    keyword,
+    keyword_kind="",
+    context="",
+    program_id="",
+    is_current_program=False,
+    db_path=None,
+    encoder=None,
+    origin=None,
+):
     """写一条「作品提及」。**按 keyword 唯一**（active 下），重复提及只累加次数。
 
     `source_programs` 记「在哪些小类出现过」：同一个作品既玩过也看过时，
@@ -124,8 +144,13 @@ def rag_activity_write(keyword, keyword_kind="", context="", program_id="",
     now = _now()
     vec = rag_embed_texts([f"{keyword_kind}｜{kw}｜{context}"], encoder=encoder)[0]
     db = _db_path(db_path)
-    out = {"ok": True, "item_id": None, "created": False, "archived": [],
-           "source_programs": ""}
+    out = {
+        "ok": True,
+        "item_id": None,
+        "created": False,
+        "archived": [],
+        "source_programs": "",
+    }
 
     def _tx(con):
         # 重试会整段重来：先把输出清掉，免得重复计数
@@ -139,7 +164,8 @@ def rag_activity_write(keyword, keyword_kind="", context="", program_id="",
         row = cur.execute(
             "SELECT item_id,source_programs FROM activity_item "
             "WHERE keyword=? AND status='active' ORDER BY last_seen DESC",
-            (kw,)).fetchone()
+            (kw,),
+        ).fetchone()
         if row:
             # 已在别的局里记过：合并来源，不新增第二条
             src = _src_split(row[1])
@@ -149,32 +175,57 @@ def rag_activity_write(keyword, keyword_kind="", context="", program_id="",
                 "UPDATE activity_item SET mention_count=mention_count+1, "
                 "last_seen=?, is_current_program=?, program_id=?, "
                 "source_programs=? WHERE item_id=?",
-                (now, 1 if is_current_program else 0, program_id or "",
-                 _src_join(src), row[0]))
+                (
+                    now,
+                    1 if is_current_program else 0,
+                    program_id or "",
+                    _src_join(src),
+                    row[0],
+                ),
+            )
             out["item_id"] = row[0]
             out["source_programs"] = _src_join(src)
         else:
             if is_current_program:
-                old = [r[0] for r in cur.execute(
-                    "SELECT item_id FROM activity_item "
-                    "WHERE status='active' AND is_current_program=1").fetchall()]
+                old = [
+                    r[0]
+                    for r in cur.execute(
+                        "SELECT item_id FROM activity_item "
+                        "WHERE status='active' AND is_current_program=1"
+                    ).fetchall()
+                ]
                 if old:
                     cur.executemany(
                         "UPDATE activity_item SET status='archived', "
                         "is_current_program=0, effective_until=? WHERE item_id=?",
-                        [(now, x) for x in old])
+                        [(now, x) for x in old],
+                    )
                     out["archived"] = old
-            iid = "a-" + hashlib.md5(
-                f"{kw}|{now}".encode()).hexdigest()[:12]
+            iid = "a-" + hashlib.md5(f"{kw}|{now}".encode()).hexdigest()[:12]
             src = _src_join([program_id])
             cur.execute(
                 "INSERT INTO activity_item (item_id,program_id,keyword,"
                 "keyword_kind,context,is_current_program,mention_count,status,"
                 "created_at,last_seen,effective_from,origin_trace,dim,embedding,"
                 "source_programs) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (iid, program_id, kw, keyword_kind, context,
-                 1 if is_current_program else 0, 1, "active",
-                 now, now, now, origin, int(vec.shape[0]), vec.tobytes(), src))
+                (
+                    iid,
+                    program_id,
+                    kw,
+                    keyword_kind,
+                    context,
+                    1 if is_current_program else 0,
+                    1,
+                    "active",
+                    now,
+                    now,
+                    now,
+                    origin,
+                    int(vec.shape[0]),
+                    vec.tobytes(),
+                    src,
+                ),
+            )
             out["item_id"] = iid
             out["created"] = True
             out["source_programs"] = src
@@ -244,7 +295,8 @@ def rag_activity_current(db_path=None):
         r = con.execute(
             f"SELECT {_COLS} FROM activity_item "
             "WHERE status='active' AND is_current_program=1 "
-            "ORDER BY last_seen DESC LIMIT 1").fetchone()
+            "ORDER BY last_seen DESC LIMIT 1"
+        ).fetchone()
     except sqlite3.OperationalError:
         return None
     finally:
@@ -257,8 +309,14 @@ def rag_activity_current(db_path=None):
     return d
 
 
-def rag_activity_recall(query, db_path=None, top_k=5, encoder=None,
-                        min_score=RAG_ACTIVITY_MIN_SCORE, status="active"):
+def rag_activity_recall(
+    query,
+    db_path=None,
+    top_k=5,
+    encoder=None,
+    min_score=RAG_ACTIVITY_MIN_SCORE,
+    status="active",
+):
     """按语义召回历史活动（「上次那个恐怖游戏」）。返回 top_k 条，带 score。"""
     db = _db_path(db_path)
     if not os.path.exists(db) or not (query or "").strip():
@@ -268,7 +326,9 @@ def rag_activity_recall(query, db_path=None, top_k=5, encoder=None,
         rows = con.execute(
             "SELECT item_id,keyword,keyword_kind,context,is_current_program,"
             "mention_count,dim,embedding FROM activity_item "
-            "WHERE status=? AND embedding IS NOT NULL", (status,)).fetchall()
+            "WHERE status=? AND embedding IS NOT NULL",
+            (status,),
+        ).fetchall()
     except sqlite3.OperationalError:
         return []
     finally:
@@ -277,15 +337,23 @@ def rag_activity_recall(query, db_path=None, top_k=5, encoder=None,
         return []
     qv = rag_embed_texts([query], encoder=encoder)[0]
     mat = np.vstack([np.frombuffer(r[7], dtype=np.float32) for r in rows])
-    sims = mat @ qv                       # 向量已 normalize，点积即余弦
+    sims = mat @ qv  # 向量已 normalize，点积即余弦
     out = []
     for i in np.argsort(-sims):
         if float(sims[i]) < min_score:
             continue
         r = rows[i]
-        out.append({"item_id": r[0], "keyword": r[1], "keyword_kind": r[2],
-                    "context": r[3], "is_current_program": bool(r[4]),
-                    "mention_count": r[5], "score": round(float(sims[i]), 4)})
+        out.append(
+            {
+                "item_id": r[0],
+                "keyword": r[1],
+                "keyword_kind": r[2],
+                "context": r[3],
+                "is_current_program": bool(r[4]),
+                "mention_count": r[5],
+                "score": round(float(sims[i]), 4),
+            }
+        )
         if len(out) >= top_k:
             break
     return out
@@ -316,7 +384,9 @@ def rag_activity_remove_source(keyword, program_id, db_path=None):
         cur = con.cursor()
         rows = cur.execute(
             "SELECT item_id,source_programs FROM activity_item "
-            "WHERE keyword=? AND status='active'", (kw,)).fetchall()
+            "WHERE keyword=? AND status='active'",
+            (kw,),
+        ).fetchall()
         for iid, raw in rows:
             src = _src_split(raw)
             if sid and sid not in src:
@@ -328,12 +398,15 @@ def rag_activity_remove_source(keyword, program_id, db_path=None):
                 # 还有别的来源：只更新来源，记录继续活着
                 cur.execute(
                     "UPDATE activity_item SET source_programs=? WHERE item_id=?",
-                    (_src_join(rest), iid))
+                    (_src_join(rest), iid),
+                )
             else:
                 cur.execute(
                     "UPDATE activity_item SET status='archived', "
                     "is_current_program=0, effective_until=?, source_programs='' "
-                    "WHERE item_id=?", (now, iid))
+                    "WHERE item_id=?",
+                    (now, iid),
+                )
                 out["archived"] = True
         con.commit()
 
@@ -361,8 +434,8 @@ def rag_activity_archive_program(program_id, db_path=None):
         con.execute("BEGIN IMMEDIATE")
         cur = con.cursor()
         rows = cur.execute(
-            "SELECT item_id,source_programs FROM activity_item "
-            "WHERE status='active'").fetchall()
+            "SELECT item_id,source_programs FROM activity_item WHERE status='active'"
+        ).fetchall()
         for iid, raw in rows:
             src = _src_split(raw)
             if sid not in src:
@@ -372,12 +445,15 @@ def rag_activity_archive_program(program_id, db_path=None):
             if rest:
                 cur.execute(
                     "UPDATE activity_item SET source_programs=? WHERE item_id=?",
-                    (_src_join(rest), iid))
+                    (_src_join(rest), iid),
+                )
             else:
                 cur.execute(
                     "UPDATE activity_item SET status='archived', "
                     "is_current_program=0, effective_until=?, source_programs='' "
-                    "WHERE item_id=?", (now, iid))
+                    "WHERE item_id=?",
+                    (now, iid),
+                )
                 n["v"] += 1
         con.commit()
 
@@ -407,9 +483,11 @@ def rag_activity_close_session(db_path=None, promote_min_mentions=None):
       kept      已经是 long_term 的，不动
     """
     db = _db_path(db_path)
-    min_n = int(promote_min_mentions
-                if promote_min_mentions is not None
-                else ACTIVITY_PROMOTE_MIN_MENTIONS)
+    min_n = int(
+        promote_min_mentions
+        if promote_min_mentions is not None
+        else ACTIVITY_PROMOTE_MIN_MENTIONS
+    )
     now = _now()
     n = {"promoted": 0, "archived": 0, "kept": 0}
 
@@ -432,11 +510,14 @@ def rag_activity_close_session(db_path=None, promote_min_mentions=None):
         rows = cur.execute(
             "SELECT item_id FROM activity_item "
             "WHERE scope='live_session' AND mention_count>=?",
-            (min_n,)).fetchall()
+            (min_n,),
+        ).fetchall()
         for (iid,) in rows:
             cur.execute(
                 "UPDATE activity_item SET scope='long_term', status='active' "
-                "WHERE item_id=?", (iid,))
+                "WHERE item_id=?",
+                (iid,),
+            )
         n["promoted"] = len(rows)
 
         # 其余的：归档（保留数据，复盘能查）。**幂等** —— 加 status 条件，
@@ -446,7 +527,8 @@ def rag_activity_close_session(db_path=None, promote_min_mentions=None):
             "effective_until=? "
             "WHERE scope='live_session' AND mention_count<? "
             "AND status<>'archived'",
-            (now, min_n))
+            (now, min_n),
+        )
         n["archived"] = cur.rowcount
         con.commit()
 
@@ -462,8 +544,9 @@ def rag_activity_session_stats(db_path=None):
     try:
         _ensure_schema(con)
         for row in con.execute(
-                "SELECT scope, COUNT(*) FROM activity_item "
-                "WHERE status='active' GROUP BY scope"):
+            "SELECT scope, COUNT(*) FROM activity_item "
+            "WHERE status='active' GROUP BY scope"
+        ):
             out[row[0] or "live_session"] = row[1]
         out["archived"] = con.execute(
             "SELECT COUNT(*) FROM activity_item WHERE status='archived'"

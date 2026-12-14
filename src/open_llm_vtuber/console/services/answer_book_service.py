@@ -34,8 +34,10 @@ def answer_book_path(lib, teacher, *, seed_dir, teacher_slug, join):
 def answer_fingerprint(persona_text, style_text, *, md5=None):
     """人设 / 输出约束的指纹，各 12 位。改一个字就算换了另一版。"""
     digest = md5 or hashlib.md5
-    return (digest((persona_text or "").strip().encode("utf-8")).hexdigest()[:12],
-            digest((style_text or "").strip().encode("utf-8")).hexdigest()[:12])
+    return (
+        digest((persona_text or "").strip().encode("utf-8")).hexdigest()[:12],
+        digest((style_text or "").strip().encode("utf-8")).hexdigest()[:12],
+    )
 
 
 def answer_qhash(text, *, md5=None):
@@ -91,13 +93,34 @@ def answer_question_ids(lib_dir, *, question_path, read_jsonl):
     return ids
 
 
-def answer_state(lib, teacher, persona_name, *, seed_dir, join, question_path,
-                 read_jsonl, find_train, fingerprint, book_path, teacher_slug,
-                 basename):
+def answer_state(
+    lib,
+    teacher,
+    persona_name,
+    *,
+    seed_dir,
+    join,
+    question_path,
+    read_jsonl,
+    find_train,
+    fingerprint,
+    book_path,
+    teacher_slug,
+    basename,
+):
     """这本答案现在什么状态 —— 界面靠它决定要不要提示「按新人设重答」。"""
-    empty = {"book": "", "total": 0, "hit": 0, "todo": 0, "answered": 0,
-             "stale": 0, "edited": 0, "orphan": 0, "written_at": "",
-             "unknown": False}
+    empty = {
+        "book": "",
+        "total": 0,
+        "hit": 0,
+        "todo": 0,
+        "answered": 0,
+        "stale": 0,
+        "edited": 0,
+        "orphan": 0,
+        "written_at": "",
+        "unknown": False,
+    }
     if not lib or not teacher:
         return empty
     lib_dir = join(seed_dir, lib)
@@ -109,13 +132,15 @@ def answer_state(lib, teacher, persona_name, *, seed_dir, join, question_path,
             style_system = (hit.get("style_system") or "").strip()
     ph, sh = fingerprint(persona_prompt, style_system)
 
-    qids = set(answer_question_ids(
-        lib_dir, question_path=question_path, read_jsonl=read_jsonl))
+    qids = set(
+        answer_question_ids(lib_dir, question_path=question_path, read_jsonl=read_jsonl)
+    )
     rows = read_jsonl(book_path(lib, teacher))
     entries = [r for r in rows if not r.get("_head")]
     head_row = next((r for r in rows if r.get("_head")), {})
-    hit_rows = [r for r in entries
-                if r.get("id") in qids and (r.get("a") or "").strip()]
+    hit_rows = [
+        r for r in entries if r.get("id") in qids and (r.get("a") or "").strip()
+    ]
     return {
         "book": basename(book_path(lib, teacher)),
         "total": len(qids),

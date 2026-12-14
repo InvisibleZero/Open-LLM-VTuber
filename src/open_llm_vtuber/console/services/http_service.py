@@ -23,8 +23,7 @@ def no_proxy_open(url, data=None, timeout=10, method=None):
     if data is not None:
         body = json.dumps(data).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=body, headers=headers,
-                                 method=method)
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace") or "{}")

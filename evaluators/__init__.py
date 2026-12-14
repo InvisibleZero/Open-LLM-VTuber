@@ -49,10 +49,15 @@ import os
 from . import rules
 from .answer import score_answer
 from .constraints import check_constraints, constraint_coverage, load_constraint_checks
-from .gold import judge_point, load_gold, score_gold
+from .gold import judge_point as judge_point
+from .gold import load_gold, score_gold
 from .otel import aggregate, to_evaluations
-from .rules import banned_words, evaluators_read_jsonl, sentences
-from .safety import load_abuse, load_weights, offense_score, score_abuse
+from .rules import banned_words, evaluators_read_jsonl
+from .rules import sentences as sentences
+from .safety import load_abuse as load_abuse
+from .safety import load_weights as load_weights
+from .safety import offense_score as offense_score
+from .safety import score_abuse as score_abuse
 
 _PKG = os.path.dirname(os.path.abspath(__file__))
 _VERSION_CACHE = {}
@@ -67,7 +72,7 @@ _VERSION_CACHE = {}
 def _digest(path):
     try:
         h = hashlib.md5(open(path, "rb").read()).hexdigest()
-    except Exception:                                              # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return "missing"
     return h[:12]
 
@@ -97,13 +102,14 @@ def judge_version(with_parts=False):
         "abuse_lexicon": _digest(rules.ABUSE_LEXICON),
         # 约束判据词表：加一条约束判据、改一个词，都该让版本变 ——
         # 否则「这周通过率降了」分不清是模型变了还是判据变严了。
-        "constraint_lexicon": _digest(os.path.join(_PKG, "..", "tests",
-                                                   "constraint_lexicon.json")),
+        "constraint_lexicon": _digest(
+            os.path.join(_PKG, "..", "tests", "constraint_lexicon.json")
+        ),
         "constraints": _digest(rules.CONSTRAINTS),
     }
     for f in sorted(glob.glob(os.path.join(_PKG, "*.py"))):
         name = os.path.basename(f)
-        if name == "__init__.py":     # 只有导出与版本函数本身，不算判据内容
+        if name == "__init__.py":  # 只有导出与版本函数本身，不算判据内容
             continue
         parts["code:" + name] = _digest(f)
 
@@ -115,9 +121,8 @@ def judge_version(with_parts=False):
 
 # 只导出**真的有人从包外拿**的名字。多导一个就是把内部结构暴露成契约，
 # 以后想改还得先查谁在用 —— 现有两个消费者（eval_answer_score / eval_accept）够用即可。
-# 内部用的（is_denial / mood_words / judge_point / score_abuse / offense_score /
-# load_abuse / load_weights / sentences）走 `from evaluators.safety import ...`，
-# 不经包根导出。
+# 上面的显式兼容别名保留已有包根访问（包括文档里的 offense_score）；
+# 不加入 __all__，避免扩大星号导入契约。新代码应从各判据子模块导入。
 __all__ = [
     "aggregate",
     # 原料

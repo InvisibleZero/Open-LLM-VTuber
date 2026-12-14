@@ -19,7 +19,8 @@ STYLE_BEGIN = "### >>> ONLINE-STYLE >>>"
 STYLE_END = "### <<< ONLINE-STYLE <<<"
 STYLE_RE = re.compile(
     r"\n*^### (?:>>>|<<<)[ \t]*(?:ONLINE|MILI)-STYLE[ \t]*(?:>>>|<<<)[ \t]*\n(.*?)^### (?:>>>|<<<)[ \t]*(?:ONLINE|MILI)-STYLE[ \t]*(?:>>>|<<<)[ \t]*\n?",
-    re.DOTALL | re.MULTILINE)
+    re.DOTALL | re.MULTILINE,
+)
 
 
 def split_persona(text):
@@ -28,13 +29,13 @@ def split_persona(text):
     m = STYLE_RE.search(t)
     if not m:
         return t.strip("\n"), None
-    persona = (t[:m.start()] + t[m.end():]).strip("\n")
+    persona = (t[: m.start()] + t[m.end() :]).strip("\n")
     return persona, m.group(1).strip("\n")
 
 
 def join_persona(persona, style):
     """把线上输出约束拼回人设末尾。幂等：约束为空就返回原样的人设。"""
-    p = split_persona(persona)[0]     # 万一传进来的已经带块，先剥掉再拼，避免嵌套
+    p = split_persona(persona)[0]  # 万一传进来的已经带块，先剥掉再拼，避免嵌套
     s = (style or "").strip("\n")
     if not s:
         return p
@@ -104,8 +105,11 @@ def _v6_upgrade(data, *, persona_path, read_train, write_train, log=None):
         write_train(tdata)
     data["version"] = 6
     _save_lib(persona_path, data)
-    _log(log, f"存档升到 v6：输出约束和采样参数归角色存档（{len(data['items'])} 条）",
-         "persona")
+    _log(
+        log,
+        f"存档升到 v6：输出约束和采样参数归角色存档（{len(data['items'])} 条）",
+        "persona",
+    )
     return data
 
 
@@ -124,8 +128,11 @@ def _persona_v7(data, *, persona_path, log=None):
     data["version"] = 7
     _save_lib(persona_path, data)
     if dropped:
-        _log(log, f"角色存档升到 v7：去掉 {dropped} 条里的「模型」字段（模型归线上组合，不归存档）",
-             "persona")
+        _log(
+            log,
+            f"角色存档升到 v7：去掉 {dropped} 条里的「模型」字段（模型归线上组合，不归存档）",
+            "persona",
+        )
     return data
 
 
@@ -147,12 +154,15 @@ def _persona_v8(data, *, persona_path, log=None):
     data["version"] = 8
     _save_lib(persona_path, data)
     if merged:
-        _log(log, f"角色存档升到 v8：{merged} 条的「输出约束」并进「提示词」", "persona")
+        _log(
+            log, f"角色存档升到 v8：{merged} 条的「输出约束」并进「提示词」", "persona"
+        )
     return data
 
 
-def _persona_migrate(data, *, persona_path, snapshot,
-                     read_train, write_train, log=None):
+def _persona_migrate(
+    data, *, persona_path, snapshot, read_train, write_train, log=None
+):
     """v1 只存提示词和名字/称呼；v2 补 Live2D、输出约束、采样参数；v3 曾补 LLM 模型；
     v4 拆成 system/train 两份；v5 把训练层整个搬去 train_lib.json；
     v6 把输出约束和采样参数搬回角色存档（训练档案只留人设 + teacher输出约束）；
@@ -169,13 +179,23 @@ def _persona_migrate(data, *, persona_path, snapshot,
     if ver >= 7:
         return _persona_v8(data, persona_path=persona_path, log=log)
     if ver >= 6:
-        return _persona_v8(_persona_v7(data, persona_path=persona_path, log=log),
-                           persona_path=persona_path, log=log)
+        return _persona_v8(
+            _persona_v7(data, persona_path=persona_path, log=log),
+            persona_path=persona_path,
+            log=log,
+        )
     if ver == 5:
         return _persona_v7(
-            _v6_upgrade(data, persona_path=persona_path,
-                        read_train=read_train, write_train=write_train, log=log),
-            persona_path=persona_path, log=log)
+            _v6_upgrade(
+                data,
+                persona_path=persona_path,
+                read_train=read_train,
+                write_train=write_train,
+                log=log,
+            ),
+            persona_path=persona_path,
+            log=log,
+        )
     if snapshot is None:
         raise ValueError("旧版角色库迁移需要 conf 快照（snapshot）")
     snap = snapshot()
@@ -185,15 +205,17 @@ def _persona_migrate(data, *, persona_path, snapshot,
             it.setdefault("live2d", snap["live2d"])
         p = it.get("prompt") or it.get("system_prompt") or ""
         it.setdefault("system_prompt", p)
-        movers.append({
-            "name": it.get("name") or "",
-            "train_prompt": it.pop("train_prompt", None) or p,
-            "style_system": it.pop("style_system", None) or "",
-            "params": it.pop("params", None) or {},
-            "saved_at": it.get("saved_at") or "",
-            "ts": it.get("ts") or 0,
-        })
-        it.pop("prompt", None)          # v4 的兼容别名，v5 起彻底不要了
+        movers.append(
+            {
+                "name": it.get("name") or "",
+                "train_prompt": it.pop("train_prompt", None) or p,
+                "style_system": it.pop("style_system", None) or "",
+                "params": it.pop("params", None) or {},
+                "saved_at": it.get("saved_at") or "",
+                "ts": it.get("ts") or 0,
+            }
+        )
+        it.pop("prompt", None)  # v4 的兼容别名，v5 起彻底不要了
     data["version"] = 5
     _save_lib(persona_path, data)
 
@@ -206,31 +228,47 @@ def _persona_migrate(data, *, persona_path, snapshot,
             continue
         if lib_name_key(m["name"]) in have:
             continue
-        tdata["items"].append({
-            "name": m["name"],
-            "train_prompt": m["train_prompt"],
-            "style_system": m["style_system"],
-            "params": m["params"],
-            "saved_at": m["saved_at"] or time.strftime("%Y-%m-%d %H:%M"),
-            "ts": m["ts"] or round(time.time(), 3),
-            "note": f"从人设库 v{ver} 拆出来的训练层",
-        })
+        tdata["items"].append(
+            {
+                "name": m["name"],
+                "train_prompt": m["train_prompt"],
+                "style_system": m["style_system"],
+                "params": m["params"],
+                "saved_at": m["saved_at"] or time.strftime("%Y-%m-%d %H:%M"),
+                "ts": m["ts"] or round(time.time(), 3),
+                "note": f"从人设库 v{ver} 拆出来的训练层",
+            }
+        )
         have.add(lib_name_key(m["name"]))
         added += 1
     if added:
         write_train(tdata)
-    _log(log, f"存档拆成两套：角色 {len(data['items'])} 条（persona_lib.json）、"
-              f"训练 {added} 条搬进 train_lib.json", "persona")
+    _log(
+        log,
+        f"存档拆成两套：角色 {len(data['items'])} 条（persona_lib.json）、"
+        f"训练 {added} 条搬进 train_lib.json",
+        "persona",
+    )
     return _persona_v8(
         _persona_v7(
-            _v6_upgrade(data, persona_path=persona_path,
-                        read_train=read_train, write_train=write_train, log=log),
-            persona_path=persona_path, log=log),
-        persona_path=persona_path, log=log)
+            _v6_upgrade(
+                data,
+                persona_path=persona_path,
+                read_train=read_train,
+                write_train=write_train,
+                log=log,
+            ),
+            persona_path=persona_path,
+            log=log,
+        ),
+        persona_path=persona_path,
+        log=log,
+    )
 
 
-def persona_lib(path, *, train_path, snapshot=None, log=None,
-                read_train=None, write_train=None):
+def persona_lib(
+    path, *, train_path, snapshot=None, log=None, read_train=None, write_train=None
+):
     """读角色存档并按版本迁移。
 
     path / train_path 是两套库的位置；snapshot 只在 v1~v4 的拆分迁移里用到，
@@ -238,15 +276,23 @@ def persona_lib(path, *, train_path, snapshot=None, log=None,
     默认实现直接按 train_path 读写训练库。
     """
     if read_train is None:
+
         def read_train():
             return train_lib(train_path, log=log)
+
     if write_train is None:
+
         def write_train(data):
             train_write(train_path, data)
+
     return _persona_migrate(
         _load_lib(path, {"version": 7, "items": []}, log=log),
-        persona_path=path, snapshot=snapshot,
-        read_train=read_train, write_train=write_train, log=log)
+        persona_path=path,
+        snapshot=snapshot,
+        read_train=read_train,
+        write_train=write_train,
+        log=log,
+    )
 
 
 def persona_write(path, data):

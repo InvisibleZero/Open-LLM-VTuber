@@ -44,11 +44,11 @@ _DEFAULT_BUDGET = 2.0
 
 # 工具名 → 缓存秒数。会变的才缓存，且按变化速度分档；0 表示不缓存。
 _TOOL_CACHE_TTL = {
-    "get_weather": 15 * 60,       # 天气 15 分钟
-    "search_movie": 6 * 3600,     # 影视 6 小时
-    "search_game": 6 * 3600,      # 游戏 6 小时
-    "search_anime": 6 * 3600,     # 番剧 6 小时
-    "web_search": 5 * 60,         # 开放域 5 分钟，时效强
+    "get_weather": 15 * 60,  # 天气 15 分钟
+    "search_movie": 6 * 3600,  # 影视 6 小时
+    "search_game": 6 * 3600,  # 游戏 6 小时
+    "search_anime": 6 * 3600,  # 番剧 6 小时
+    "web_search": 5 * 60,  # 开放域 5 分钟，时效强
 }
 _DEFAULT_CACHE_TTL = 0
 
@@ -91,14 +91,16 @@ def tool_guard_validate_args(tool_name, args, schema, default_city=None):
     schema = schema or {}
     props = schema.get("properties") or {}
     required = schema.get("required") or []
-    base = {"ok": False, "args": {}, "reason": "ok:pass", "detail": "",
-            "stripped": []}
+    base = {"ok": False, "args": {}, "reason": "ok:pass", "detail": "", "stripped": []}
 
     if args is None:
         args = {}
     if not isinstance(args, dict):
-        return dict(base, reason="reject:not_object",
-                    detail=f"参数应为对象，实际 {type(args).__name__}")
+        return dict(
+            base,
+            reason="reject:not_object",
+            detail=f"参数应为对象，实际 {type(args).__name__}",
+        )
 
     clean = {}
     stripped = []
@@ -117,42 +119,64 @@ def tool_guard_validate_args(tool_name, args, schema, default_city=None):
             if key in ("city", "location") and default_city:
                 clean[key] = default_city
             else:
-                return dict(base, reason="reject:missing_required",
-                            detail=f"缺少必填参数 {key}", stripped=stripped)
+                return dict(
+                    base,
+                    reason="reject:missing_required",
+                    detail=f"缺少必填参数 {key}",
+                    stripped=stripped,
+                )
 
     # 3) 类型 + 枚举：对给了值的字段逐项验
     for key, value in list(clean.items()):
         spec = props.get(key) or {}
         want = spec.get("type")
         if want and want in _TYPE_OK and not _TYPE_OK[want](value):
-            return dict(base, reason="reject:bad_type",
-                        detail=f"{key} 应为 {want}，实际 {type(value).__name__}",
-                        stripped=stripped)
+            return dict(
+                base,
+                reason="reject:bad_type",
+                detail=f"{key} 应为 {want}，实际 {type(value).__name__}",
+                stripped=stripped,
+            )
         enum = spec.get("enum")
         if enum is not None and value not in enum:
-            return dict(base, reason="reject:bad_enum",
-                        detail=f"{key}={value!r} 不在允许值 {enum}",
-                        stripped=stripped)
+            return dict(
+                base,
+                reason="reject:bad_enum",
+                detail=f"{key}={value!r} 不在允许值 {enum}",
+                stripped=stripped,
+            )
 
-    reason = "ok:default_city" if any(
-        clean.get(k) == default_city and (args.get(k) in (None, ""))
-        for k in ("city", "location") if k in clean) else "ok:pass"
-    return {"ok": True, "args": clean, "reason": reason, "detail": "",
-            "stripped": stripped}
+    reason = (
+        "ok:default_city"
+        if any(
+            clean.get(k) == default_city and (args.get(k) in (None, ""))
+            for k in ("city", "location")
+            if k in clean
+        )
+        else "ok:pass"
+    )
+    return {
+        "ok": True,
+        "args": clean,
+        "reason": reason,
+        "detail": "",
+        "stripped": stripped,
+    }
 
 
 # ---------------------------------------------------------------- 闸4 缓存
 
 _CACHE_LOCK = threading.Lock()
-_CACHE = {}                      # key -> (expire_at, value)
-_CACHE_MAX = 512                 # 上限，防直播久了无限涨
+_CACHE = {}  # key -> (expire_at, value)
+_CACHE_MAX = 512  # 上限，防直播久了无限涨
 
 
 def tool_guard_cache_key(tool_name, args):
     """缓存键 = 工具名 + 规范化参数（键排序、紧凑 JSON），同一问法必命中同一条。"""
     try:
-        body = json.dumps(args or {}, ensure_ascii=False, sort_keys=True,
-                          separators=(",", ":"))
+        body = json.dumps(
+            args or {}, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        )
     except (TypeError, ValueError):
         body = str(args)
     return f"{tool_name}|{body}"
@@ -227,22 +251,27 @@ def _strip_brackets(s: str) -> str:
         if depth == 0:
             out.append(ch)
     return "".join(out)
+
+
 _EMOJI_RE = re.compile(
-    "[" 
-    "\U0001F000-\U0001FAFF"   # 表情、符号、交通、补充符号
-    "\U00002600-\U000027BF"   # 杂项符号、装饰符号
-    "\U00002190-\U000021FF"   # 箭头
-    "\U0000FE00-\U0000FE0F"   # 变体选择符
-    "\U0001F1E6-\U0001F1FF"   # 区域指示符（国旗）
+    "["
+    "\U0001f000-\U0001faff"  # 表情、符号、交通、补充符号
+    "\U00002600-\U000027bf"  # 杂项符号、装饰符号
+    "\U00002190-\U000021ff"  # 箭头
+    "\U0000fe00-\U0000fe0f"  # 变体选择符
+    "\U0001f1e6-\U0001f1ff"  # 区域指示符（国旗）
     "]+"
 )
 _WS_RE = re.compile(r"\s+")
 # 可念性：把不适合直接念的写法换成人话。只做确定无歧义的几条，
 # 不做「英文缩写全表」——那需要词典，宁可少换，不可换错。
 _SPEAK_MAP = (
-    ("°C", "度"), ("℃", "度"),
-    ("km/h", "公里每小时"), ("m/s", "米每秒"),
-    ("AQI", "空气质量指数"), ("PM2.5", "细颗粒物"),
+    ("°C", "度"),
+    ("℃", "度"),
+    ("km/h", "公里每小时"),
+    ("m/s", "米每秒"),
+    ("AQI", "空气质量指数"),
+    ("PM2.5", "细颗粒物"),
     ("%", "％"),
 )
 _SENT_END = "。！？.!?；;"

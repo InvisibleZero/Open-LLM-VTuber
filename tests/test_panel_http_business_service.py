@@ -7,6 +7,7 @@
 """
 
 import sys
+import subprocess
 import threading
 from pathlib import Path
 
@@ -20,6 +21,7 @@ import panel
 import panel_events
 
 # ---------------------------------------------------------------- 业务域
+
 
 def test_save_conf_requires_kind():
     with pytest.raises(ValueError, match="缺少 __kind"):
@@ -76,16 +78,18 @@ def test_save_chara_forwards_only_runtime_fields(monkeypatch):
         return {"ok": True, "name": "Mili"}
 
     monkeypatch.setattr(panel, "persona_save", fake_save)
-    out = panel.save_chara({
-        "persona": "Mili",
-        "system_prompt": "hi",
-        "style_system": "style",
-        "params": [1, 2],
-        "character_name": "M",
-        "human_name": "H",
-        "live2d": "L",
-        "model": "应被忽略",
-    })
+    out = panel.save_chara(
+        {
+            "persona": "Mili",
+            "system_prompt": "hi",
+            "style_system": "style",
+            "params": [1, 2],
+            "character_name": "M",
+            "human_name": "H",
+            "live2d": "L",
+            "model": "应被忽略",
+        }
+    )
     assert captured == {
         "name": "Mili",
         "overwrite": True,
@@ -104,7 +108,9 @@ def test_save_chara_forwards_only_runtime_fields(monkeypatch):
 
 
 def test_save_chara_passes_failure_through(monkeypatch):
-    monkeypatch.setattr(panel, "persona_save", lambda p: {"ok": False, "msg": "名字重复"})
+    monkeypatch.setattr(
+        panel, "persona_save", lambda p: {"ok": False, "msg": "名字重复"}
+    )
     assert panel.save_chara({"persona": "Mili"}) == {"ok": False, "msg": "名字重复"}
 
 
@@ -117,7 +123,10 @@ def test_train_overwrite_uses_legacy_system_key_and_sync(monkeypatch):
 
     monkeypatch.setattr(panel, "train_sync", sync)
     out = panel.train_overwrite({"persona": " Mili ", "system": "旧页面键"})
-    assert captured["args"] == ("Mili", {"train_prompt": "", "style_system": "旧页面键"})
+    assert captured["args"] == (
+        "Mili",
+        {"train_prompt": "", "style_system": "旧页面键"},
+    )
     assert out["ok"] is True
     assert out["sync"] is True
     assert out["msg"].startswith("训练档案已存")
@@ -125,16 +134,24 @@ def test_train_overwrite_uses_legacy_system_key_and_sync(monkeypatch):
 
 def test_train_overwrite_fails_when_nothing_written(monkeypatch):
     monkeypatch.setattr(panel, "train_sync", lambda n, b: {"sync": False})
-    out = panel.train_overwrite({"persona": "", "train_prompt": "x", "style_system": "y"})
+    out = panel.train_overwrite(
+        {"persona": "", "train_prompt": "x", "style_system": "y"}
+    )
     assert out["ok"] is False
     assert "没落库" in out["msg"]
 
 
 def test_train_overwrite_prefers_sync_message(monkeypatch):
     monkeypatch.setattr(
-        panel, "train_sync", lambda n, b: {"sync": False, "sync_msg": "没有这份档案"})
+        panel, "train_sync", lambda n, b: {"sync": False, "sync_msg": "没有这份档案"}
+    )
     out = panel.train_overwrite({"persona": "Mili"})
-    assert out == {"ok": False, "sync": False, "sync_msg": "没有这份档案", "msg": "没有这份档案"}
+    assert out == {
+        "ok": False,
+        "sync": False,
+        "sync_msg": "没有这份档案",
+        "msg": "没有这份档案",
+    }
 
 
 def test_save_bridge_conf_flags_dirty_when_bridge_running(monkeypatch):
@@ -149,7 +166,10 @@ def test_save_bridge_conf_flags_dirty_when_bridge_running(monkeypatch):
     out = panel.save_bridge_conf({"values": {"room": 1}, "sensitive": {"sess": "x"}})
     assert called["args"] == ({"room": 1}, {"sess": "x"})
     assert panel.Ctl.bridge_dirty is True
-    assert out == {"ok": True, "msg": "已保存。线上那条桥还在用旧值，点「重启弹幕桥」才生效"}
+    assert out == {
+        "ok": True,
+        "msg": "已保存。线上那条桥还在用旧值，点「重启弹幕桥」才生效",
+    }
 
 
 def test_save_bridge_conf_clears_dirty_when_bridge_stopped(monkeypatch):
@@ -183,8 +203,10 @@ class _Proc:
 def test_task_route_stop_kills_live_process(monkeypatch):
     killed = []
     monkeypatch.setattr(
-        panel, "TASK",
-        {"name": "train", "proc": _Proc(123, True), "running": True, "step": "x"})
+        panel,
+        "TASK",
+        {"name": "train", "proc": _Proc(123, True), "running": True, "step": "x"},
+    )
     monkeypatch.setattr(panel, "task_busy", lambda: True)
     monkeypatch.setattr(panel, "kill_tree", lambda pid: killed.append(pid))
     out = panel.task_route({"name": "stop"})
@@ -196,8 +218,10 @@ def test_task_route_stop_kills_live_process(monkeypatch):
 def test_task_route_stop_without_live_process_just_marks_idle(monkeypatch):
     killed = []
     monkeypatch.setattr(
-        panel, "TASK",
-        {"name": "train", "proc": _Proc(123, False), "running": True, "step": ""})
+        panel,
+        "TASK",
+        {"name": "train", "proc": _Proc(123, False), "running": True, "step": ""},
+    )
     monkeypatch.setattr(panel, "task_busy", lambda: True)
     monkeypatch.setattr(panel, "kill_tree", lambda pid: killed.append(pid))
     assert panel.task_route({"name": "stop"})["ok"] is True
@@ -206,7 +230,9 @@ def test_task_route_stop_without_live_process_just_marks_idle(monkeypatch):
 
 
 def test_task_route_idle_and_unknown(monkeypatch):
-    monkeypatch.setattr(panel, "TASK", {"name": None, "proc": None, "running": False, "step": ""})
+    monkeypatch.setattr(
+        panel, "TASK", {"name": None, "proc": None, "running": False, "step": ""}
+    )
     monkeypatch.setattr(panel, "task_busy", lambda: False)
     assert panel.task_route({"name": "stop"}) == {"ok": False, "msg": "没有在跑的任务"}
     assert panel.task_route({"name": "nope"}) == {"ok": False, "msg": "未知任务 nope"}
@@ -278,8 +304,14 @@ def test_state_all_assembles_contract(tmp_path, monkeypatch):
     assert out["models"] == ["a"]
     assert out["protos"] == ["a"]
     assert out["train_base"] == {
-        "path": str(hf), "name": "hf", "tag": "tag", "ready": True,
-        "reason": "", "size_gb": 0.0, "default": True}
+        "path": str(hf),
+        "name": "hf",
+        "tag": "tag",
+        "ready": True,
+        "reason": "",
+        "size_gb": 0.0,
+        "default": True,
+    }
     assert out["train_bases"] == []
     assert out["quants"] is panel.QUANT_TAGS
     assert out["status"] == {
@@ -294,7 +326,8 @@ def test_state_all_assembles_contract(tmp_path, monkeypatch):
     assert out["sources"] == [{"kind": "k"}]
     assert out["source_kinds"] == [
         {"kind": k, "label": panel.SOURCE_LABEL[k], "hint": panel.SOURCE_HINT[k]}
-        for k in panel.SOURCE_KINDS]
+        for k in panel.SOURCE_KINDS
+    ]
     assert out["emo_names"] is panel.EMO_NAMES
     assert out["files"] == {
         "modelfile": True,
@@ -314,10 +347,14 @@ def test_state_all_assembles_contract(tmp_path, monkeypatch):
 
 
 def test_state_all_uses_first_default_base(tmp_path, monkeypatch):
-    monkeypatch.setattr(panel, "train_base_list", lambda: [
-        {"path": "a", "default": False},
-        {"path": "b", "default": True},
-    ])
+    monkeypatch.setattr(
+        panel,
+        "train_base_list",
+        lambda: [
+            {"path": "a", "default": False},
+            {"path": "b", "default": True},
+        ],
+    )
     monkeypatch.setattr(panel, "state_conf", dict)
     monkeypatch.setattr(panel, "parse_modelfile", dict)
     monkeypatch.setattr(panel, "live_bridge_parse", dict)
@@ -368,13 +405,15 @@ def test_selftest_all_reports_ok_and_failures(monkeypatch):
 
 # ---------------------------------------------------------------- 查询域
 
+
 def test_logs_since_filters_and_reports_last(monkeypatch):
     monkeypatch.setattr(panel, "LOG", [{"i": 1}, {"i": 3}, {"i": 5}])
     monkeypatch.setattr(panel, "LOG_LOCK", threading.Lock())
     assert panel.logs_since({"after": ["2"]}) == {
-        "items": [{"i": 3}, {"i": 5}], "last": 5}
-    assert panel.logs_since({}) == {
-        "items": [{"i": 1}, {"i": 3}, {"i": 5}], "last": 5}
+        "items": [{"i": 3}, {"i": 5}],
+        "last": 5,
+    }
+    assert panel.logs_since({}) == {"items": [{"i": 1}, {"i": 3}, {"i": 5}], "last": 5}
 
 
 def test_logs_since_empty(monkeypatch):
@@ -383,13 +422,16 @@ def test_logs_since_empty(monkeypatch):
     assert panel.logs_since({"after": ["9"]}) == {"items": [], "last": 0}
 
 
-@pytest.mark.parametrize("q,expect", [
-    ({}, 50),
-    ({"limit": ["0"]}, 1),
-    ({"limit": ["999"]}, 200),
-    ({"limit": ["bad"]}, 50),
-    ({"limit": ["7"]}, 7),
-])
+@pytest.mark.parametrize(
+    "q,expect",
+    [
+        ({}, 50),
+        ({"limit": ["0"]}, 1),
+        ({"limit": ["999"]}, 200),
+        ({"limit": ["bad"]}, 50),
+        ({"limit": ["7"]}, 7),
+    ],
+)
 def test_turns_recent_limit_contract(monkeypatch, q, expect):
     calls = []
 
@@ -407,12 +449,18 @@ def test_turns_recent_limit_contract(monkeypatch, q, expect):
 
 def test_turn_detail_hit_and_miss(monkeypatch):
     monkeypatch.setattr(
-        panel_events, "panel_events_turn_get",
-        lambda tid: {"trace_id": tid} if tid == "t1" else None)
+        panel_events,
+        "panel_events_turn_get",
+        lambda tid: {"trace_id": tid} if tid == "t1" else None,
+    )
     assert panel.turn_detail({"trace_id": ["t1"]}) == {
-        "ok": True, "turn": {"trace_id": "t1"}}
+        "ok": True,
+        "turn": {"trace_id": "t1"},
+    }
     assert panel.turn_detail({}) == {
-        "ok": False, "msg": "没有这一轮，可能已过 7 天保留期"}
+        "ok": False,
+        "msg": "没有这一轮，可能已过 7 天保留期",
+    }
 
 
 def test_turn_mark_defaults_and_forwards(monkeypatch):
@@ -424,7 +472,9 @@ def test_turn_mark_defaults_and_forwards(monkeypatch):
 
     monkeypatch.setattr(panel_events, "panel_events_turn_mark", mark)
     assert panel.turn_mark(None) == {"ok": True}
-    assert panel.turn_mark({"trace_id": "t", "symptom": "dirty", "note": "n"}) == {"ok": True}
+    assert panel.turn_mark({"trace_id": "t", "symptom": "dirty", "note": "n"}) == {
+        "ok": True
+    }
     assert seen == [("", "", ""), ("t", "dirty", "n")]
 
 
@@ -446,8 +496,6 @@ def test_voice_ref_bytes_missing_and_hit(monkeypatch):
 
 # ---------------------------------------------------------------- 服务层独立测试
 
-import subprocess
-
 SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
@@ -466,8 +514,13 @@ def test_services_import_without_panel_or_panel_events():
         "assert 'panel_events' not in sys.modules, 'query service 反向导入了 panel_events'\n"
         "assert callable(b.state_all) and callable(q.turns_recent)\n"
     )
-    subprocess.run([sys.executable, "-c", code], cwd=str(ROOT),
-                   check=True, capture_output=True, text=True)
+    subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=str(ROOT),
+        check=True,
+        capture_output=True,
+        text=True,
+    )
 
 
 def test_service_save_conf_injected_contract():
@@ -482,7 +535,9 @@ def test_service_save_conf_injected_contract():
 
     body = {"__kind": "llm", "llm.provider": "ollama"}
     assert biz.save_conf(body, check_scope=check, apply_conf=apply) == {
-        "ok": True, "msg": "已保存 3 项到 conf.yaml，重启服务后生效"}
+        "ok": True,
+        "msg": "已保存 3 项到 conf.yaml，重启服务后生效",
+    }
     assert seen == {
         "check": ("llm", {"llm.provider": "ollama"}),
         "apply": {"llm.provider": "ollama"},
@@ -499,7 +554,8 @@ def test_service_save_chara_injected_contract():
 
     out = biz.save_chara(
         {"persona": "Mili", "system_prompt": "sys", "params": {"temperature": 0.5}},
-        persona_save=save)
+        persona_save=save,
+    )
     assert captured["params"] == {"temperature": 0.5}
     assert captured["overwrite"] is True
     assert out["msg"].startswith("已保存到角色存档「Mili」")
@@ -513,8 +569,8 @@ def test_service_train_overwrite_injected_contract():
         return {"sync": True}
 
     out = biz.train_overwrite(
-        {"persona": "Mili", "train_prompt": "TP", "style_system": "ST"},
-        train_sync=sync)
+        {"persona": "Mili", "train_prompt": "TP", "style_system": "ST"}, train_sync=sync
+    )
     assert seen["args"] == ("Mili", {"train_prompt": "TP", "style_system": "ST"})
     assert out["ok"] is True
 
@@ -530,18 +586,21 @@ def test_service_save_bridge_conf_injected_contract():
         {"values": {"a": 1}, "sensitive": {"b": "c"}},
         live_bridge_write=lambda values, sensitive: None,
         live_bridge_status=lambda: {"running": False},
-        ctl=ctl)
+        ctl=ctl,
+    )
     assert ctl.bridge_dirty is False
     assert out == {"ok": True, "msg": "已保存，下次启动弹幕桥时生效"}
 
 
 def test_service_task_route_injected_contract():
-    state = {"name": "train", "running": True,
-             "proc": _Proc(9, True), "step": ""}
+    state = {"name": "train", "running": True, "proc": _Proc(9, True), "step": ""}
     killed = []
     out = biz.task_route(
-        {"name": "stop"}, task_busy=lambda: True,
-        task_state=state, kill_tree=killed.append)
+        {"name": "stop"},
+        task_busy=lambda: True,
+        task_state=state,
+        kill_tree=killed.append,
+    )
     assert killed == [9]
     assert state["running"] is False
     assert out["ok"] is True
@@ -614,49 +673,70 @@ def test_service_state_all_with_injected_deps(tmp_path):
     assert out["train_base"]["name"] == "hf"
     assert out["train_base"]["tag"] == "tag"
     assert out["files"] == {
-        "modelfile": True, "gguf": ["m.gguf"], "adapter": True,
-        "dataset": {"train.jsonl": 2, "val.jsonl": 1}, "llamacpp": True}
+        "modelfile": True,
+        "gguf": ["m.gguf"],
+        "adapter": True,
+        "dataset": {"train.jsonl": 2, "val.jsonl": 1},
+        "llamacpp": True,
+    }
     assert out["source_kinds"] == [{"kind": "k", "label": "训练库", "hint": "hint"}]
     assert out["status"]["server"] == {"running": True}
 
 
 def test_service_selftest_all_with_injected_deps():
     assert biz.selftest_all(
-        parse_modelfile=dict, live_bridge_parse=dict,
-        port_open=lambda port: port == 12393) == {
-        "conf_parse": True, "modelfile_parse": True, "bridge_parse": True,
-        "ollama": False, "server": True}
+        parse_modelfile=dict,
+        live_bridge_parse=dict,
+        port_open=lambda port: port == 12393,
+    ) == {
+        "conf_parse": True,
+        "modelfile_parse": True,
+        "bridge_parse": True,
+        "ollama": False,
+        "server": True,
+    }
 
     def boom():
         raise ValueError("坏")
 
     out = biz.selftest_all(
-        parse_modelfile=boom, live_bridge_parse=boom, port_open=lambda p: False)
+        parse_modelfile=boom, live_bridge_parse=boom, port_open=lambda p: False
+    )
     assert out["modelfile_parse"] == "坏"
     assert out["bridge_parse"] == "坏"
 
 
 def test_service_query_functions_with_injected_deps():
     assert query.logs_since(
-        {"after": ["2"]}, log=[{"i": 1}, {"i": 3}], lock=threading.Lock()) == {
-        "items": [{"i": 3}], "last": 3}
+        {"after": ["2"]}, log=[{"i": 1}, {"i": 3}], lock=threading.Lock()
+    ) == {"items": [{"i": 3}], "last": 3}
     assert query.turns_recent(
-        {"limit": ["0"]}, turn_recent=lambda limit: [{"limit": limit}],
-        symptoms={"dirty": "脏话"}) == {
-        "ok": True, "items": [{"limit": 1}], "symptoms": {"dirty": "脏话"}}
+        {"limit": ["0"]},
+        turn_recent=lambda limit: [{"limit": limit}],
+        symptoms={"dirty": "脏话"},
+    ) == {"ok": True, "items": [{"limit": 1}], "symptoms": {"dirty": "脏话"}}
     assert query.turn_detail(
-        {"trace_id": ["t"]}, turn_get=lambda tid: {"trace_id": tid}) == {
-        "ok": True, "turn": {"trace_id": "t"}}
+        {"trace_id": ["t"]}, turn_get=lambda tid: {"trace_id": tid}
+    ) == {"ok": True, "turn": {"trace_id": "t"}}
     assert query.turn_detail({}, turn_get=lambda tid: None) == {
-        "ok": False, "msg": "没有这一轮，可能已过 7 天保留期"}
+        "ok": False,
+        "msg": "没有这一轮，可能已过 7 天保留期",
+    }
 
     seen = []
     assert query.turn_mark(
-        None, turn_mark_fn=lambda *a: seen.append(a) or {"ok": True}) == {"ok": True}
+        None, turn_mark_fn=lambda *a: seen.append(a) or {"ok": True}
+    ) == {"ok": True}
     assert seen == [("", "", "")]
 
     assert query.voice_ref_bytes(
-        {"name": ["a.wav"]}, voice_file=lambda ref: "a.wav",
-        audio_bytes=lambda p: (b"RIFF", "audio/wav")) == (b"RIFF", "audio/wav")
-    assert query.voice_ref_bytes(
-        {}, voice_file=lambda ref: None, audio_bytes=lambda p: b"") is None
+        {"name": ["a.wav"]},
+        voice_file=lambda ref: "a.wav",
+        audio_bytes=lambda p: (b"RIFF", "audio/wav"),
+    ) == (b"RIFF", "audio/wav")
+    assert (
+        query.voice_ref_bytes(
+            {}, voice_file=lambda ref: None, audio_bytes=lambda p: b""
+        )
+        is None
+    )

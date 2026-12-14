@@ -36,7 +36,7 @@ def live_profile_state(path):
     try:
         with open(path, "r", encoding="utf-8") as f:
             d = json.load(f) or {}
-    except Exception:                 # noqa: BLE001
+    except Exception:  # noqa: BLE001
         d = {}
     ever = [str(x) for x in (d.get("ever") or []) if x]
     return {"on_air": str(d.get("on_air") or "").strip(), "ever": ever}
@@ -71,21 +71,23 @@ def live_profile_list(*, read_state, read_lib):
             status = "retired"
         else:
             status = "draft"
-        out.append({
-            "id": pid,
-            "label": it.get("label") or pid,
-            "note": it.get("note") or "",
-            "created_at": it.get("created_at") or "",
-            "forked_from": it.get("forked_from") or "",
-            "persona": it.get("persona") or {},
-            "voice": it.get("voice") or {},
-            "model": it.get("model") or {},
-            # 这份档案上线时用哪个提示词包。旧档案没有这一栏（建包之前建的），
-            # 界面上要能看出「它没绑包，不能上播」，而不是等到点按钮才报错。
-            "prompt_bundle": it.get("prompt_bundle") or None,
-            "status": status,
-            "on_air": pid == onair,
-        })
+        out.append(
+            {
+                "id": pid,
+                "label": it.get("label") or pid,
+                "note": it.get("note") or "",
+                "created_at": it.get("created_at") or "",
+                "forked_from": it.get("forked_from") or "",
+                "persona": it.get("persona") or {},
+                "voice": it.get("voice") or {},
+                "model": it.get("model") or {},
+                # 这份档案上线时用哪个提示词包。旧档案没有这一栏（建包之前建的），
+                # 界面上要能看出「它没绑包，不能上播」，而不是等到点按钮才报错。
+                "prompt_bundle": it.get("prompt_bundle") or None,
+                "status": status,
+                "on_air": pid == onair,
+            }
+        )
     out.sort(key=lambda x: (x["created_at"], x["id"]), reverse=True)
     return out
 
@@ -97,6 +99,8 @@ def live_profile_check_id(pid, lib, *, id_re, chat_history):
     if any((x.get("id") or "") == pid for x in lib["items"]):
         return f"已经有叫「{pid}」的档案了，换一个 id"
     if os.path.isdir(os.path.join(chat_history, pid)):
-        return (f"聊天历史里已经有个 {pid} 目录（可能是别的角色留下的），"
-                f"换个 id，别把两份历史混到一块")
+        return (
+            f"聊天历史里已经有个 {pid} 目录（可能是别的角色留下的），"
+            f"换个 id，别把两份历史混到一块"
+        )
     return ""

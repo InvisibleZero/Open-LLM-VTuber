@@ -1,4 +1,3 @@
-
 from .vad_interface import VADInterface
 
 

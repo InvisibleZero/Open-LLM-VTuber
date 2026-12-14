@@ -43,17 +43,20 @@ def proc_start_time(pid, *, win_dll=None):
 
         loader = ctypes.WinDLL if win_dll is None else win_dll
         k32 = loader("kernel32", use_last_error=True)
-        h = k32.OpenProcess(0x1000, False, int(pid))   # PROCESS_QUERY_LIMITED_INFORMATION
+        h = k32.OpenProcess(
+            0x1000, False, int(pid)
+        )  # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
             return None
         try:
             c, e, k, u = (wintypes.FILETIME() for _ in range(4))
-            ok = k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e),
-                                     ctypes.byref(k), ctypes.byref(u))
+            ok = k32.GetProcessTimes(
+                h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u)
+            )
             if not ok:
                 return None
             ticks = (c.dwHighDateTime << 32) | c.dwLowDateTime
-            return ticks / 1e7 - 11644473600      # FILETIME -> unix
+            return ticks / 1e7 - 11644473600  # FILETIME -> unix
         finally:
             k32.CloseHandle(h)
     except Exception:
@@ -65,6 +68,7 @@ def wav_duration(path, *, wave_open=None):
         opener = wave_open
         if opener is None:
             import wave
+
             opener = wave.open
         with opener(path, "rb") as w:
             return round(w.getnframes() / max(w.getframerate(), 1), 2)
@@ -72,8 +76,7 @@ def wav_duration(path, *, wave_open=None):
         return None
 
 
-def status(*, port, port_open, health, list_voices,
-           get_path, load_conf, conf_fields):
+def status(*, port, port_open, health, list_voices, get_path, load_conf, conf_fields):
     """语音页 / 概览卡要的 TTS 状态。
 
     2026-10-21 清掉四个没人读的字段：`voice_dir` / `pack_dir` / `venv` / `alive`
@@ -96,27 +99,31 @@ def status(*, port, port_open, health, list_voices,
         "calls": (h or {}).get("calls", 0),
         "voices": list_voices(),
         # 当前线上音色（conf 里的值），概览「线上音色」那行和语音页的对照都用它
-        "conf_speaker": get_path(
-            load_conf(), conf_fields["index.speaker"], "") or "",
+        "conf_speaker": get_path(load_conf(), conf_fields["index.speaker"], "") or "",
         # 以前这里还带一份主服务的 server_probe()，只为让概览「重启主服务」按钮
         # 拿 stale 标提示语。主服务状态归 status.server（/api/state 里已有），
         # IndexTTS 的接口只回 IndexTTS 的事（2026-10-22）。
     }
 
 
-def start(*, port, port_open, exists, index_py, index_server,
-          index_tts_dir, spawn, ctl):
+def start(
+    *, port, port_open, exists, index_py, index_server, index_tts_dir, spawn, ctl
+):
     if port_open(port):
         return {"ok": False, "msg": f"{port} 端口已被占用，服务可能已经在跑"}
     if not exists(index_py):
         return {"ok": False, "msg": f"找不到 IndexTTS 的 venv：{index_py}"}
     if not exists(index_server):
         return {"ok": False, "msg": f"找不到 {index_server}"}
-    ctl.index = spawn([index_py, index_server, "--port", str(port)],
-                      index_tts_dir, "indextts")
+    ctl.index = spawn(
+        [index_py, index_server, "--port", str(port)], index_tts_dir, "indextts"
+    )
     # 加载约 15 秒，之后服务会自己再跑一次热身（约 20 秒）把首次推理的一次性
     # 开销吃掉。这段时间界面上是「预热中」，点合成会被拦住，别让人白等半分钟。
-    return {"ok": True, "msg": "正在加载 IndexTTS-2，约 15 秒后端口就绪、再约 20 秒热身完成"}
+    return {
+        "ok": True,
+        "msg": "正在加载 IndexTTS-2，约 15 秒后端口就绪、再约 20 秒热身完成",
+    }
 
 
 def stop(*, port, port_open, port_pid, kill_tree, sleep, ctl, log):
@@ -140,5 +147,7 @@ def stop(*, port, port_open, port_pid, kill_tree, sleep, ctl, log):
         log(f"已停止占用 {port} 的进程 PID={pid}", "indextts")
         sleep(STOP_GRACE)
     ok = not port_open(port)
-    return {"ok": True,
-            "msg": "已停止 IndexTTS-2" if ok else "仍在运行，可能被别的进程拉起"}
+    return {
+        "ok": True,
+        "msg": "已停止 IndexTTS-2" if ok else "仍在运行，可能被别的进程拉起",
+    }

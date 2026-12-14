@@ -8,17 +8,16 @@
 """
 
 import contextlib
+import importlib
 import os
 import sys
 import tempfile
 import traceback
 
+import yaml
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-
-import importlib
-
-import yaml
 
 # 模块要按路径取，不能用 `from prompt_stack import x` ——
 # 包里的同名函数会把子模块盖掉（`prompt_layer_spec` 既是模块名也是函数名）。
@@ -32,10 +31,18 @@ from prompt_stack.prompt_layers import (
 )
 
 BASE_LAYER = {
-    "label": "测试层", "source_kind": "conf", "source_ref": "x",
-    "condition": "always", "budget": 10, "budget_unit": "token",
-    "conflict_rank": 5, "trim_order": None, "can_trim": False,
-    "render_position": "body", "render_order": 5, "render_again_at_tail": False,
+    "label": "测试层",
+    "source_kind": "conf",
+    "source_ref": "x",
+    "condition": "always",
+    "budget": 10,
+    "budget_unit": "token",
+    "conflict_rank": 5,
+    "trim_order": None,
+    "can_trim": False,
+    "render_position": "body",
+    "render_order": 5,
+    "render_again_at_tail": False,
 }
 
 
@@ -69,8 +76,11 @@ def _layer(lid, **kw):
 def _write_layers(tmp_dir, layers, cap=4000):
     p = os.path.join(tmp_dir, "layers.yaml")
     with open(p, "w", encoding="utf-8") as f:
-        yaml.safe_dump({"version": 1, "total_budget_tokens": cap, "layers": layers},
-                       f, allow_unicode=True)
+        yaml.safe_dump(
+            {"version": 1, "total_budget_tokens": cap, "layers": layers},
+            f,
+            allow_unicode=True,
+        )
     return p
 
 
@@ -87,13 +97,22 @@ def _spec_error(tmp_dir, layers, cap=4000, strict=False):
 
 # ---------------------------------------------------------------- 真实层表
 
+
 def test_real_layer_table_loads():
     spec = prompt_layer_spec()
     # 2026-12-07 加了 topic（分支主题），插在 program 之后、style 之前。
     # 顺序即 yaml 里的声明顺序，body 段内的实际渲染顺序看 render_order。
     assert [x["id"] for x in spec["layers"]] == [
-        "constraints", "persona", "program", "style", "topic",
-        "memory", "world", "history", "input"]
+        "constraints",
+        "persona",
+        "program",
+        "style",
+        "topic",
+        "memory",
+        "world",
+        "history",
+        "input",
+    ]
 
 
 def test_real_budget_total_counts_tail_repeat():
@@ -101,8 +120,9 @@ def test_real_budget_total_counts_tail_repeat():
     # 硬约束头尾双挂 → 120 记 240；history 按轮数计，不进 token 之和。
     # program 400（2026-12-04 从 200 上调：企划层要装 task_text/style/subject/task_hint 四段）
     # topic 200（2026-12-07 新增：分支主题，主动发言时给「已说过什么 + 下一步聊什么」）
-    assert prompt_layer_budget_total(spec) == (240 + 600 + 400 + 150 + 200
-                                              + 120 + 200 + 40)
+    assert prompt_layer_budget_total(spec) == (
+        240 + 600 + 400 + 150 + 200 + 120 + 200 + 40
+    )
     assert prompt_layer_budget_total(spec) <= spec["total_budget_tokens"]
 
 
@@ -141,6 +161,7 @@ def test_source_check_reports_missing_world_file():
 
 # ---------------------------------------------------------------- 守卫断言
 
+
 def test_missing_constraints_layer_rejected():
     msg = _spec_error(_tmpdir(), [_layer("persona", conflict_rank=2)])
     assert "constraints" in msg
@@ -149,8 +170,13 @@ def test_missing_constraints_layer_rejected():
 def test_constraints_not_first_rejected():
     layers = [
         _layer("persona", conflict_rank=2, render_order=1),
-        _layer("constraints", conflict_rank=0, render_position="body",
-               render_order=2, render_again_at_tail=True),
+        _layer(
+            "constraints",
+            conflict_rank=0,
+            render_position="body",
+            render_order=2,
+            render_again_at_tail=True,
+        ),
     ]
     msg = _spec_error(_tmpdir(), layers)
     assert "最前" in msg
@@ -158,30 +184,51 @@ def test_constraints_not_first_rejected():
 
 def test_constraints_lowest_rank_enforced():
     # world 的冲突优先级排到硬约束前面 → 必须拒绝
-    layers = [_layer("constraints", conflict_rank=1, render_order=0,
-                     render_again_at_tail=True),
-              _layer("persona", conflict_rank=2, render_order=1),
-              _layer("world", source_kind="sqlite_world", conflict_rank=0,
-                     render_position="body", render_order=2,
-                     can_trim=True, trim_order=1)]
+    layers = [
+        _layer(
+            "constraints", conflict_rank=1, render_order=0, render_again_at_tail=True
+        ),
+        _layer("persona", conflict_rank=2, render_order=1),
+        _layer(
+            "world",
+            source_kind="sqlite_world",
+            conflict_rank=0,
+            render_position="body",
+            render_order=2,
+            can_trim=True,
+            trim_order=1,
+        ),
+    ]
     msg = _spec_error(_tmpdir(), layers)
     assert "冲突优先级" in msg
 
 
 def test_no_trimmable_layer_rejected():
-    layers = [_layer("constraints", conflict_rank=0, render_order=0,
-                     render_again_at_tail=True),
-              _layer("persona", conflict_rank=2, render_order=1)]
+    layers = [
+        _layer(
+            "constraints", conflict_rank=0, render_order=0, render_again_at_tail=True
+        ),
+        _layer("persona", conflict_rank=2, render_order=1),
+    ]
     msg = _spec_error(_tmpdir(), layers)
     assert "可裁" in msg
 
 
 def test_trim_order_gap_rejected():
     layers = [
-        _layer("constraints", conflict_rank=0, render_order=0, render_again_at_tail=True),
+        _layer(
+            "constraints", conflict_rank=0, render_order=0, render_again_at_tail=True
+        ),
         _layer("persona", conflict_rank=2, render_order=1),
-        _layer("world", source_kind="sqlite_world", conflict_rank=1,
-               render_position="body", render_order=2, can_trim=True, trim_order=2),
+        _layer(
+            "world",
+            source_kind="sqlite_world",
+            conflict_rank=1,
+            render_position="body",
+            render_order=2,
+            can_trim=True,
+            trim_order=2,
+        ),
     ]
     msg = _spec_error(_tmpdir(), layers)
     assert "trim_order" in msg
@@ -189,10 +236,19 @@ def test_trim_order_gap_rejected():
 
 def test_facts_must_outrank_persona():
     layers = [
-        _layer("constraints", conflict_rank=0, render_order=0, render_again_at_tail=True),
+        _layer(
+            "constraints", conflict_rank=0, render_order=0, render_again_at_tail=True
+        ),
         _layer("persona", conflict_rank=1, render_order=1),
-        _layer("world", source_kind="sqlite_world", conflict_rank=3,
-               render_position="body", render_order=2, can_trim=True, trim_order=1),
+        _layer(
+            "world",
+            source_kind="sqlite_world",
+            conflict_rank=3,
+            render_position="body",
+            render_order=2,
+            can_trim=True,
+            trim_order=1,
+        ),
     ]
     msg = _spec_error(_tmpdir(), layers)
     assert "事实层" in msg
@@ -200,10 +256,19 @@ def test_facts_must_outrank_persona():
 
 def test_duplicate_render_slot_rejected():
     layers = [
-        _layer("constraints", conflict_rank=0, render_order=0, render_again_at_tail=True),
+        _layer(
+            "constraints", conflict_rank=0, render_order=0, render_again_at_tail=True
+        ),
         _layer("persona", conflict_rank=2, render_order=1),
-        _layer("world", source_kind="sqlite_world", conflict_rank=1,
-               render_position="body", render_order=1, can_trim=True, trim_order=1),
+        _layer(
+            "world",
+            source_kind="sqlite_world",
+            conflict_rank=1,
+            render_position="body",
+            render_order=1,
+            can_trim=True,
+            trim_order=1,
+        ),
     ]
     msg = _spec_error(_tmpdir(), layers)
     assert "同一个位置" in msg
@@ -211,10 +276,19 @@ def test_duplicate_render_slot_rejected():
 
 def test_budget_over_cap_rejected():
     layers = [
-        _layer("constraints", conflict_rank=0, render_order=0, render_again_at_tail=True),
+        _layer(
+            "constraints", conflict_rank=0, render_order=0, render_again_at_tail=True
+        ),
         _layer("persona", conflict_rank=2, render_order=1),
-        _layer("world", source_kind="sqlite_world", conflict_rank=1,
-               render_position="body", render_order=2, can_trim=True, trim_order=1),
+        _layer(
+            "world",
+            source_kind="sqlite_world",
+            conflict_rank=1,
+            render_position="body",
+            render_order=2,
+            can_trim=True,
+            trim_order=1,
+        ),
     ]
     msg = _spec_error(_tmpdir(), layers, cap=30)
     assert "总帽" in msg
@@ -224,20 +298,42 @@ def test_tail_repeat_must_be_constraints():
     layers = [
         _layer("constraints", conflict_rank=0, render_order=0),
         _layer("persona", conflict_rank=2, render_order=1, render_again_at_tail=True),
-        _layer("world", source_kind="sqlite_world", conflict_rank=1,
-               render_position="body", render_order=2, can_trim=True, trim_order=1),
+        _layer(
+            "world",
+            source_kind="sqlite_world",
+            conflict_rank=1,
+            render_position="body",
+            render_order=2,
+            can_trim=True,
+            trim_order=1,
+        ),
     ]
     msg = _spec_error(_tmpdir(), layers)
-    assert "double" not in msg.lower() and ("恰好有一层" in msg or "硬约束" in msg or "双挂" in msg)
+    assert "double" not in msg.lower() and (
+        "恰好有一层" in msg or "硬约束" in msg or "双挂" in msg
+    )
 
 
 def test_strict_sources_rejects_missing_file():
     layers = [
-        _layer("constraints", source_kind="world_file", source_ref="nope.md",
-               conflict_rank=0, render_order=0, render_again_at_tail=True),
+        _layer(
+            "constraints",
+            source_kind="world_file",
+            source_ref="nope.md",
+            conflict_rank=0,
+            render_order=0,
+            render_again_at_tail=True,
+        ),
         _layer("persona", conflict_rank=2, render_order=1),
-        _layer("world", source_kind="sqlite_world", conflict_rank=1,
-               render_position="body", render_order=2, can_trim=True, trim_order=1),
+        _layer(
+            "world",
+            source_kind="sqlite_world",
+            conflict_rank=1,
+            render_position="body",
+            render_order=2,
+            can_trim=True,
+            trim_order=1,
+        ),
     ]
     msg = _spec_error(_tmpdir(), layers, strict=True)
     assert "nope.md" in msg

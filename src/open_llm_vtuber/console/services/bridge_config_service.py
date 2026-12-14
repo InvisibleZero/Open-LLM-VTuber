@@ -20,26 +20,73 @@ import re
 
 # 与 panel.BRIDGE_FIELDS 保持一致（顺序即界面顺序，勿改）。
 BRIDGE_FIELDS = {
-    "MIN_CHAR": {"type": int, "label": "最短字数", "min": 1, "max": 20,
-                 "hint": "少于这个字数忽略（单个“啊”没意义）"},
-    "MAX_CHAR": {"type": int, "label": "最长字数", "min": 10, "max": 200,
-                 "hint": "超过这个字数忽略，防刷长文"},
-    "USER_COOLDOWN": {"type": float, "label": "同用户冷却（秒）", "min": 0, "max": 120, "step": 1,
-                      "hint": "同一个人的两条弹幕最小间隔"},
-    "DANMAKU_COOLDOWN": {"type": float, "label": "两条回复最小间隔（秒）", "min": 0, "max": 30, "step": 0.5,
-                         "hint": "太短会撞上服务端会话清理竞态，建议 ≥5"},
-    "WAIT_REPLY_TIMEOUT": {"type": float, "label": "等回复超时（秒）", "min": 5, "max": 120, "step": 1,
-                           "hint": "超过这个时间强制解阻塞"},
-    "QUEUE_MAX": {"type": int, "label": "排队上限", "min": 1, "max": 50,
-                  "hint": "队列满了丢最旧的"},
-    "DUPLICATE_WINDOW": {"type": float, "label": "复读检测窗口（秒）", "min": 0, "max": 300, "step": 5,
-                         "hint": "窗口内相同内容只处理一次"},
-    "GIFT_MIN_INTERVAL": {"type": float, "label": "礼物致谢间隔（秒）", "min": 0, "max": 60, "step": 1,
-                          "hint": "两次礼物致谢的最小间隔"},
+    "MIN_CHAR": {
+        "type": int,
+        "label": "最短字数",
+        "min": 1,
+        "max": 20,
+        "hint": "少于这个字数忽略（单个“啊”没意义）",
+    },
+    "MAX_CHAR": {
+        "type": int,
+        "label": "最长字数",
+        "min": 10,
+        "max": 200,
+        "hint": "超过这个字数忽略，防刷长文",
+    },
+    "USER_COOLDOWN": {
+        "type": float,
+        "label": "同用户冷却（秒）",
+        "min": 0,
+        "max": 120,
+        "step": 1,
+        "hint": "同一个人的两条弹幕最小间隔",
+    },
+    "DANMAKU_COOLDOWN": {
+        "type": float,
+        "label": "两条回复最小间隔（秒）",
+        "min": 0,
+        "max": 30,
+        "step": 0.5,
+        "hint": "太短会撞上服务端会话清理竞态，建议 ≥5",
+    },
+    "WAIT_REPLY_TIMEOUT": {
+        "type": float,
+        "label": "等回复超时（秒）",
+        "min": 5,
+        "max": 120,
+        "step": 1,
+        "hint": "超过这个时间强制解阻塞",
+    },
+    "QUEUE_MAX": {
+        "type": int,
+        "label": "排队上限",
+        "min": 1,
+        "max": 50,
+        "hint": "队列满了丢最旧的",
+    },
+    "DUPLICATE_WINDOW": {
+        "type": float,
+        "label": "复读检测窗口（秒）",
+        "min": 0,
+        "max": 300,
+        "step": 5,
+        "hint": "窗口内相同内容只处理一次",
+    },
+    "GIFT_MIN_INTERVAL": {
+        "type": float,
+        "label": "礼物致谢间隔（秒）",
+        "min": 0,
+        "max": 60,
+        "step": 1,
+        "hint": "两次礼物致谢的最小间隔",
+    },
 }
 
 BRIDGE_RE = re.compile(r"^(\s*)([A-Z][A-Z0-9_]*)\s*=\s*(.+?)\s*(#.*)?$")
-BRIDGE_SENS_RE = re.compile(r"^DEFAULT_SENSITIVE\s*=\s*\[(.*?)^\]", re.DOTALL | re.MULTILINE)
+BRIDGE_SENS_RE = re.compile(
+    r"^DEFAULT_SENSITIVE\s*=\s*\[(.*?)^\]", re.DOTALL | re.MULTILINE
+)
 SENS_WORD_RE = re.compile(r'"([^"]*)"')
 
 
@@ -89,16 +136,30 @@ def parse_text(txt, *, fields=None, line_re=None, sens_re=None, sens_words_fn=No
     return {"values": vals, "sensitive": words}
 
 
-def parse_config(bridge_py, *, read_text, fields=None, line_re=None,
-                 sens_re=None, sens_words_fn=None):
+def parse_config(
+    bridge_py, *, read_text, fields=None, line_re=None, sens_re=None, sens_words_fn=None
+):
     """读一次桥文件并解析；读取实现由调用方注入。"""
     return parse_text(
-        read_text(bridge_py), fields=fields, line_re=line_re,
-        sens_re=sens_re, sens_words_fn=sens_words_fn)
+        read_text(bridge_py),
+        fields=fields,
+        line_re=line_re,
+        sens_re=sens_re,
+        sens_words_fn=sens_words_fn,
+    )
 
 
-def write_config(values=None, sensitive=None, *, bridge_py, read_text, write,
-                 fields=None, sens_re=None, sens_words_fn=None):
+def write_config(
+    values=None,
+    sensitive=None,
+    *,
+    bridge_py,
+    read_text,
+    write,
+    fields=None,
+    sens_re=None,
+    sens_words_fn=None,
+):
     """按行写回桥常量，最后调用一次注入的原子写。
 
     校验失败先抛 ValueError，不产生任何写盘；``write(path, text)`` 的异常
@@ -143,7 +204,9 @@ def write_config(values=None, sensitive=None, *, bridge_py, read_text, write,
         m = sens_pattern.search(txt)
         current = words_fn(m.group(1) if m else "")
         if current != items:  # 内容没变就不动，避免无意义的换行重排
-            body = "\n".join('    ' + json.dumps(w, ensure_ascii=False) + "," for w in items)
+            body = "\n".join(
+                "    " + json.dumps(w, ensure_ascii=False) + "," for w in items
+            )
             block = "DEFAULT_SENSITIVE = [\n" + body + "\n]"
             new, n = sens_pattern.subn(lambda _: block, txt)
             if n == 0:

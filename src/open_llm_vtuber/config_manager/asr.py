@@ -301,7 +301,9 @@ class SherpaOnnxASRConfig(I18nMixin):
                     "sense_voice and tokens must be provided for sense_voice model type"
                 )
         elif model_type == "fire_red_asr":
-            if not all([self.fire_red_asr_encoder, self.fire_red_asr_decoder, self.tokens]):
+            if not all(
+                [self.fire_red_asr_encoder, self.fire_red_asr_decoder, self.tokens]
+            ):
                 raise ValueError(
                     "fire_red_asr_encoder, fire_red_asr_decoder, and tokens must be provided for fire_red_asr model type"
                 )
@@ -329,9 +331,7 @@ class ASRConfig(I18nMixin):
     groq_whisper_asr: GroqWhisperASRConfig | None = Field(
         None, alias="groq_whisper_asr"
     )
-    sherpa_onnx_asr: SherpaOnnxASRConfig | None = Field(
-        None, alias="sherpa_onnx_asr"
-    )
+    sherpa_onnx_asr: SherpaOnnxASRConfig | None = Field(None, alias="sherpa_onnx_asr")
 
     DESCRIPTIONS: ClassVar[dict[str, Description]] = {
         "asr_model": Description(

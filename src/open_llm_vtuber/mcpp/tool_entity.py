@@ -25,35 +25,110 @@ from typing import Any
 from loguru import logger
 
 # src/open_llm_vtuber/mcpp/ 往上四层是项目根
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))))
+_PROJECT_ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
 _WORDS_PATH = os.path.join(_PROJECT_ROOT, "tool_entity_words.json")
 
 # 内置最小兜底：文件丢了也拦得住最常见的误抽。
 # **绝不能返回空集**——空集等于「所有词都能当搜索词」，会把「电影」拿去查百科。
-_BUILTIN_CATEGORY: frozenset[str] = frozenset({
-    "电影", "番", "新番", "游戏", "动漫", "动画", "角色", "声优", "票房",
-    "评分", "梗", "作品", "一部", "一个", "什么", "哪个",
-    "今天", "昨天", "最近", "现在",
-})
-_BUILTIN_FUNCTION: frozenset[str] = frozenset({
-    "的", "了", "是", "在", "和", "与", "吗", "呢", "啊", "呀", "吧",
-    "我", "你", "他", "她", "它", "这", "那", "这个", "那个",
-})
-_BUILTIN_QUESTION: frozenset[str] = frozenset({
-    "是什么", "是谁", "叫什么", "叫啥", "怎么样", "怎么", "多少",
-    "什么时候", "要多久", "多久", "高不高", "什么", "谁", "如何", "为什么",
-})
-_BUILTIN_PREFIX: frozenset[str] = frozenset({
-    "最近", "现在", "今天", "昨天", "推荐", "给我", "帮我", "请问",
-})
+_BUILTIN_CATEGORY: frozenset[str] = frozenset(
+    {
+        "电影",
+        "番",
+        "新番",
+        "游戏",
+        "动漫",
+        "动画",
+        "角色",
+        "声优",
+        "票房",
+        "评分",
+        "梗",
+        "作品",
+        "一部",
+        "一个",
+        "什么",
+        "哪个",
+        "今天",
+        "昨天",
+        "最近",
+        "现在",
+    }
+)
+_BUILTIN_FUNCTION: frozenset[str] = frozenset(
+    {
+        "的",
+        "了",
+        "是",
+        "在",
+        "和",
+        "与",
+        "吗",
+        "呢",
+        "啊",
+        "呀",
+        "吧",
+        "我",
+        "你",
+        "他",
+        "她",
+        "它",
+        "这",
+        "那",
+        "这个",
+        "那个",
+    }
+)
+_BUILTIN_QUESTION: frozenset[str] = frozenset(
+    {
+        "是什么",
+        "是谁",
+        "叫什么",
+        "叫啥",
+        "怎么样",
+        "怎么",
+        "多少",
+        "什么时候",
+        "要多久",
+        "多久",
+        "高不高",
+        "什么",
+        "谁",
+        "如何",
+        "为什么",
+    }
+)
+_BUILTIN_PREFIX: frozenset[str] = frozenset(
+    {
+        "最近",
+        "现在",
+        "今天",
+        "昨天",
+        "推荐",
+        "给我",
+        "帮我",
+        "请问",
+    }
+)
 
 # 抽样温度无关、纯函数：同一句话永远抽出同一个结果，便于单测与复现
 _CACHE: dict[str, Any] = {"path": None, "mtime": None, "words": None}
 
 _PUNCT_RE = re.compile(r"[\s，。！？、,.!?~～…·\"'`（）()【】\[\]《》<>]+")
-_CN_NUM = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5,
-           "六": 6, "七": 7, "八": 8, "九": 9, "十": 10}
+_CN_NUM = {
+    "一": 1,
+    "两": 2,
+    "二": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+    "十": 10,
+}
 # 默认时区：人设是本地集团总裁，观众也是本地人，不需要反问
 TOOL_ENTITY_DEFAULT_TIMEZONE = "Asia/Shanghai"
 
@@ -64,7 +139,7 @@ def _read_words_file(path: str) -> dict[str, Any]:
     try:
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f) or {}
-    except Exception as e:                                  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         # 文件写坏不能拖垮对话：退回内置兜底，只吼一声
         logger.warning(f"tool_entity_words.json 读取失败，使用内置词表：{e}")
         return {}
@@ -91,8 +166,11 @@ def tool_entity_words(path: str | None = None) -> dict[str, frozenset[str]]:
     except OSError:
         mtime = None
 
-    if (_CACHE["path"] == path and _CACHE["mtime"] == mtime
-            and _CACHE["words"] is not None):
+    if (
+        _CACHE["path"] == path
+        and _CACHE["mtime"] == mtime
+        and _CACHE["words"] is not None
+    ):
         return _CACHE["words"]
 
     data = _read_words_file(path)
@@ -106,17 +184,21 @@ def tool_entity_words(path: str | None = None) -> dict[str, frozenset[str]]:
     return words
 
 
-def tool_entity_is_usable(word: str, words: dict[str, frozenset[str]] | None = None) -> bool:
+def tool_entity_is_usable(
+    word: str, words: dict[str, frozenset[str]] | None = None
+) -> bool:
     """这个字符串配不配当搜索词。类别词、虚词、疑问词、太短的都不配。"""
     w = (word or "").strip()
     if len(w) < 2:
         return False
     words = words or tool_entity_words()
-    return not (w in words["category"] or w in words["function"]
-                or w in words["question"])
+    return not (
+        w in words["category"] or w in words["function"] or w in words["question"]
+    )
 
 
 # ------------------------------------------------------------------ 时间域
+
 
 def _num(token: str) -> int | None:
     token = (token or "").strip()
@@ -135,25 +217,39 @@ def _extract_time(text: str) -> dict[str, Any] | None:
     # 时差要两个时区，观众没说清目标时区 → 不猜，交回去反问
     if "时差" in text:
         return None
-    for unit, key in (("天", "days_ago"), ("日", "days_ago"),
-                      ("小时", "hours_ago"), ("钟头", "hours_ago"),
-                      ("分钟", "minutes_ago")):
+    for unit, key in (
+        ("天", "days_ago"),
+        ("日", "days_ago"),
+        ("小时", "hours_ago"),
+        ("钟头", "hours_ago"),
+        ("分钟", "minutes_ago"),
+    ):
         m = re.search(r"(\d+|[一两二三四五六七八九十]+)\s*个?\s*" + unit, text)
         if m:
             n = _num(m.group(1))
             if n:
-                return {"tool": "get_time_ago",
-                        "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE, key: n}}
+                return {
+                    "tool": "get_time_ago",
+                    "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE, key: n},
+                }
     if "上周" in text or "上个星期" in text:
-        return {"tool": "get_time_ago",
-                "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE, "days_ago": 7}}
+        return {
+            "tool": "get_time_ago",
+            "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE, "days_ago": 7},
+        }
     if "昨天" in text:
-        return {"tool": "get_time_ago",
-                "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE, "days_ago": 1}}
-    return {"tool": "get_current_time", "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE}}
+        return {
+            "tool": "get_time_ago",
+            "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE, "days_ago": 1},
+        }
+    return {
+        "tool": "get_current_time",
+        "args": {"timezone": TOOL_ENTITY_DEFAULT_TIMEZONE},
+    }
 
 
 # ------------------------------------------------------------------ 百科域
+
 
 def _extract_wiki(text: str, words: dict[str, frozenset[str]]) -> dict[str, Any] | None:
     s = _PUNCT_RE.sub("", text or "")
@@ -175,10 +271,25 @@ def _extract_wiki(text: str, words: dict[str, frozenset[str]]) -> dict[str, Any]
         head = head.removeprefix(p)
 
     # 3) 指代词开头 = 无指代（「这部番」「这个游戏」）→ 反问，不查
-    for d in ("这个", "这部", "这本", "这首", "这场", "这句",
-              "那个", "那部", "那本", "那首", "那场", "那句", "这", "那", "它"):
+    for d in (
+        "这个",
+        "这部",
+        "这本",
+        "这首",
+        "这场",
+        "这句",
+        "那个",
+        "那部",
+        "那本",
+        "那首",
+        "那场",
+        "那句",
+        "这",
+        "那",
+        "它",
+    ):
         if head.startswith(d):
-            rest = head[len(d):]
+            rest = head[len(d) :]
             for c in sorted(words["category"], key=len, reverse=True):
                 rest = rest.replace(c, "")
             rest = rest.replace("的", "")
@@ -210,11 +321,11 @@ def _extract_wiki(text: str, words: dict[str, frozenset[str]]) -> dict[str, Any]
     if not tool_entity_is_usable(head, words):
         return None
     # 先搜词条拿到准确标题，再取首段——两跳由调用方串，模块只给计划
-    return {"tool": "moegirl_search", "args": {"query": head},
-            "next": "moegirl_page"}
+    return {"tool": "moegirl_search", "args": {"query": head}, "next": "moegirl_page"}
 
 
 # ------------------------------------------------------------------ 对外入口
+
 
 def tool_entity_extract(text: str, domain: str) -> dict[str, Any] | None:
     """按领域抽参数。抽不出返回 None（= 不该查，交回去反问或让模型兜底）。

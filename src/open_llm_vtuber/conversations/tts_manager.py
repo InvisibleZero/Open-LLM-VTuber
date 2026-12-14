@@ -25,6 +25,7 @@ def _wav_ms(path: str) -> int | None:
     """音频时长（毫秒）。读不出来就返回 None——埋点不许因此抛错。"""
     try:
         import wave
+
         with wave.open(path, "rb") as w:
             return int(w.getnframes() / max(w.getframerate(), 1) * 1000)
     except Exception:
@@ -37,8 +38,9 @@ def _wav_ms(path: str) -> int | None:
 # 事后想问「刚才那场有哪几段是哑的」只能翻 debug 日志数行，而且分不清是
 # 「本来就没文字」还是「文字有、没合成出来」。
 # 这里留一份可数的记录：logs/tts_fail/YYYY-MM-DD.jsonl，一行一段失败。
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))))
+_PROJECT_ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
 _TTS_FAIL_DIR = os.path.join(_PROJECT_ROOT, "logs", "tts_fail")
 _TTS_FAIL_KEEP_DAYS = 30
 
@@ -60,14 +62,16 @@ def _note_silent(text: str, turn_seq: int | None, seq: int, kind: str) -> None:
             "text": text[:40],
         }
         day = datetime.now().strftime("%Y-%m-%d")
-        with open(os.path.join(_TTS_FAIL_DIR, f"{day}.jsonl"), "a", encoding="utf-8") as f:
+        with open(
+            os.path.join(_TTS_FAIL_DIR, f"{day}.jsonl"), "a", encoding="utf-8"
+        ) as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
         cutoff = time.time() - _TTS_FAIL_KEEP_DAYS * 86400
         for name in os.listdir(_TTS_FAIL_DIR):
             p = os.path.join(_TTS_FAIL_DIR, name)
             if name.endswith(".jsonl") and os.path.getmtime(p) < cutoff:
                 os.remove(p)
-    except Exception as e:                                  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"tts_fail 落盘失败：{type(e).__name__}: {e}")
 
 
@@ -206,12 +210,18 @@ class TTSTaskManager:
             if audio_file_path:
                 # 第一段**有声**音频就绪的时刻 = 首音（后面只剩下载和前端播放的几十毫秒）。
                 # 只记第一次：turn_timing_mark 对同名刻度是「先到先得」。
-                turn_timing_mark("tts1", turn_seq=turn_seq, audio_ms=_wav_ms(audio_file_path))
+                turn_timing_mark(
+                    "tts1", turn_seq=turn_seq, audio_ms=_wav_ms(audio_file_path)
+                )
             else:
                 # 静音段不记 tts1：把静音算成首音，会让 to_first_audio_ms 很好看，
                 # 而观众什么都没听见 —— 这个数就失去了意义。
-                _note_silent(tts_text, turn_seq, sequence_number,
-                             getattr(tts_engine, "last_error_kind", ""))
+                _note_silent(
+                    tts_text,
+                    turn_seq,
+                    sequence_number,
+                    getattr(tts_engine, "last_error_kind", ""),
+                )
             payload = prepare_audio_payload(
                 audio_path=audio_file_path,
                 display_text=display_text,
@@ -252,7 +262,7 @@ class TTSTaskManager:
                         f"{str(uuid.uuid4())[:8]}"
                     ),
                 )
-            except Exception as e:                          # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
                 logger.error(f"TTS 合成抛异常（第 {attempt} 次）：{e}")
                 path = None
             if path:

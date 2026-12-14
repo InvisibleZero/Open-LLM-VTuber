@@ -38,13 +38,11 @@ def voice_store(path, *, read_json=None):
     return data if isinstance(data, dict) else {}
 
 
-def save_voice_store(data, *, path, directory=None, write_json=None,
-                     makedirs=None):
+def save_voice_store(data, *, path, directory=None, write_json=None, makedirs=None):
     """写语音存档：先建目录，再用注入的原子写；目录缺省取存档所在目录。"""
     writer = json_io.write_json if write_json is None else write_json
     make_dir = os.makedirs if makedirs is None else makedirs
-    make_dir(os.path.dirname(path) if directory is None else directory,
-             exist_ok=True)
+    make_dir(os.path.dirname(path) if directory is None else directory, exist_ok=True)
     writer(path, data)
 
 
@@ -80,8 +78,11 @@ def emo_conf(emo):
     emo = emo or {}
     vec = emo.get("emo_vector") or []
     return {
-        "index.emo_vector": ",".join(f"{float(x):.2f}".rstrip("0").rstrip(".") for x in vec)
-                            if vec else "",
+        "index.emo_vector": ",".join(
+            f"{float(x):.2f}".rstrip("0").rstrip(".") for x in vec
+        )
+        if vec
+        else "",
         "index.emo_alpha": float(emo.get("emo_alpha", 1.0)),
         "index.interval_silence": int(emo.get("interval_silence", 200)),
         "index.max_tokens": int(emo.get("max_tokens", 120)),
@@ -98,8 +99,18 @@ def voice_emo(stem, *, store):
     return emo if isinstance(emo, dict) and emo else None
 
 
-def set_voice_emo(body, *, voice_file, blend_dir, read_store, write_store,
-                  sane_emo, now, invalidate_cache, log):
+def set_voice_emo(
+    body,
+    *,
+    voice_file,
+    blend_dir,
+    read_store,
+    write_store,
+    sane_emo,
+    now,
+    invalidate_cache,
+    log,
+):
     """语音页的「保存」：只写语音存档，不碰 conf.yaml。
 
     body 是接口原始请求；name 可以是 stem 也可以是绝对路径（素材库音色），
@@ -115,9 +126,11 @@ def set_voice_emo(body, *, voice_file, blend_dir, read_store, write_store,
     # 上传原件和素材库原件都上不了线。给它们存下去不但用不到，还会因为存档键是
     # 文件名（不含目录）而**覆盖掉同名混合音色的那份** —— 干脆拒掉。
     if os.path.dirname(os.path.abspath(p)) != os.path.abspath(blend_dir):
-        return {"ok": False,
-                "msg": "只有混合音色能存情感存档（也只有它能上线）：先到下面「混合音色」"
-                       "把它生成一遍，回来再存"}
+        return {
+            "ok": False,
+            "msg": "只有混合音色能存情感存档（也只有它能上线）：先到下面「混合音色」"
+            "把它生成一遍，回来再存",
+        }
     stem = os.path.splitext(os.path.basename(p))[0]
     emo = sane_emo(body.get("emo") or body)
     d = read_store()
@@ -126,9 +139,16 @@ def set_voice_emo(body, *, voice_file, blend_dir, read_store, write_store,
     cur.update({"emo": emo, "saved_at": ts})
     d[stem] = cur
     write_store(d)
-    invalidate_cache()      # 列表里带的 emo 变了，缓存作废
+    invalidate_cache()  # 列表里带的 emo 变了，缓存作废
     label = stem
-    log(f"语音存档 {label}: emo={emo['emo_vector'] or '无'} alpha={emo['emo_alpha']}",
-        "indextts")
-    return {"ok": True, "msg": f"已保存「{label}」的音色存档（不写 conf，要上线去直播间页点「上播」）",
-            "name": label, "emo": emo, "saved_at": ts}
+    log(
+        f"语音存档 {label}: emo={emo['emo_vector'] or '无'} alpha={emo['emo_alpha']}",
+        "indextts",
+    )
+    return {
+        "ok": True,
+        "msg": f"已保存「{label}」的音色存档（不写 conf，要上线去直播间页点「上播」）",
+        "name": label,
+        "emo": emo,
+        "saved_at": ts,
+    }

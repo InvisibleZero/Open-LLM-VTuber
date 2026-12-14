@@ -19,9 +19,22 @@ import os
 CACHE_TTL = 10
 
 
-def corpus_status(force=False, *, state, now, corpus_dir, collect_py,
-                  isfile, open_file, loads, strftime, localtime, getmtime,
-                  join=os.path.join, cache_ttl=CACHE_TTL):
+def corpus_status(
+    force=False,
+    *,
+    state,
+    now,
+    corpus_dir,
+    collect_py,
+    isfile,
+    open_file,
+    loads,
+    strftime,
+    localtime,
+    getmtime,
+    join=os.path.join,
+    cache_ttl=CACHE_TTL,
+):
     """daily.jsonl 的条数与字数；state 缓存 10 秒，force 时强制重读。"""
     if not force and state.get("_at") and now - state["_at"] < cache_ttl:
         return state["_st"]
@@ -36,25 +49,48 @@ def corpus_status(force=False, *, state, now, corpus_dir, collect_py,
                     n += 1
                     chars += len(loads(line).get("text") or "")
             mtime = strftime("%m-%d %H:%M", localtime(getmtime(jl)))
-        except Exception:              # noqa: BLE001
+        except Exception:  # noqa: BLE001
             pass
-    st = {"dir": corpus_dir, "exists": isfile(jl), "count": n,
-          "chars": chars, "at": mtime, "script": isfile(collect_py)}
+    st = {
+        "dir": corpus_dir,
+        "exists": isfile(jl),
+        "count": n,
+        "chars": chars,
+        "at": mtime,
+        "script": isfile(collect_py),
+    }
     state["_at"], state["_st"] = now, st
     return st
 
 
-def corpus_collect(*, collect_py, train_proj, status, merge_questions,
-                   summary, log, run, python, creationflags, isfile):
+def corpus_collect(
+    *,
+    collect_py,
+    train_proj,
+    status,
+    merge_questions,
+    summary,
+    log,
+    run,
+    python,
+    creationflags,
+    isfile,
+):
     """跑抽取脚本，刷新语料状态并顺手把新提问并进 questions.jsonl。"""
     if not isfile(collect_py):
         return {"ok": False, "msg": f"找不到抽取脚本：{collect_py}"}
     try:
-        p = run([python, collect_py, "--quiet"], cwd=train_proj,
-                capture_output=True, text=True, encoding="utf-8",
-                errors="replace", timeout=180,
-                creationflags=creationflags)
-    except Exception as e:             # noqa: BLE001
+        p = run(
+            [python, collect_py, "--quiet"],
+            cwd=train_proj,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            creationflags=creationflags,
+        )
+    except Exception as e:  # noqa: BLE001
         return {"ok": False, "msg": f"跑失败了：{e}"}
     if p.returncode != 0:
         log((p.stderr or p.stdout or "")[:400], "corpus")
@@ -64,6 +100,8 @@ def corpus_collect(*, collect_py, train_proj, status, merge_questions,
     # 所以这里顺手并一次 —— 不然点完「重新汇总」，上面列表还是空的。
     norm = merge_questions()
     log(f"语料已汇总：{st['count']} 条 / {st['chars']} 字 → {st['dir']}", "corpus")
-    return {"ok": True,
-            "msg": f"共 {st['count']} 条 / {st['chars']} 字；{norm.get('msg') or ''}",
-            "sources": summary()}
+    return {
+        "ok": True,
+        "msg": f"共 {st['count']} 条 / {st['chars']} 字；{norm.get('msg') or ''}",
+        "sources": summary(),
+    }

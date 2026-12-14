@@ -24,8 +24,18 @@ import shutil
 OLLAMA_BASE = "http://127.0.0.1:11434"
 
 
-def run_pipeline(name, steps, cleanup=None, on_success=None, *, task, task_busy,
-                 spawn, log, thread_factory):
+def run_pipeline(
+    name,
+    steps,
+    cleanup=None,
+    on_success=None,
+    *,
+    task,
+    task_busy,
+    spawn,
+    log,
+    thread_factory,
+):
     """顺序跑多条命令，任一步失败就停。steps: [(标签, cmd, cwd), ...]"""
     if task_busy():
         return {"ok": False, "msg": f"已有任务在跑：{task['name'] or '（未命名任务）'}"}
@@ -55,7 +65,10 @@ def run_pipeline(name, steps, cleanup=None, on_success=None, *, task, task_busy,
                 except Exception as e:
                     log(f"[清理失败] {e}", "train")
             elif not done:
-                log("流水线中断：中间产物保留在 Datasets/build 下，排查完可手动删掉", "train")
+                log(
+                    "流水线中断：中间产物保留在 Datasets/build 下，排查完可手动删掉",
+                    "train",
+                )
             if done and on_success:
                 try:
                     on_success()
@@ -82,24 +95,62 @@ def unload_ollama_models(*, urlopen, request_cls, dumps, loads, log):
             continue
         try:
             body = dumps({"model": name, "keep_alive": 0}).encode()
-            req = request_cls(OLLAMA_BASE + "/api/generate", data=body,
-                              headers={"Content-Type": "application/json"})
+            req = request_cls(
+                OLLAMA_BASE + "/api/generate",
+                data=body,
+                headers={"Content-Type": "application/json"},
+            )
             urlopen(req, timeout=10).read()
             log(f"已卸载显存中的模型 {name}", "train")
         except Exception as e:
             log(f"卸载 {name} 失败：{e}", "train")
 
 
-def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
-                  source_dir, source_label, source_questions, hf_base,
-                  train_base_list, base_tag, quant_tags, train_find, answer_fingerprint,
-                  answer_teacher_slug, source_best_book, source_coverage,
-                  source_answer_map, answer_book_ensure, port_open, index_port,
-                  stop_index, ollama_exe, quantize_exe, exe_ok, name_norm,
-                  name_check, build_dir, adapter_dir, merged_dir, gguf_dir,
-                  train_dir, llamacpp_dir, train_py, unload_models,
-                  model_meta_write, modelfile_tpl, default_mf_params, mf_lines,
-                  run_pipeline, strftime):
+def train_lora_go(
+    cfg,
+    *,
+    task,
+    task_busy,
+    log,
+    sources_cfg,
+    source_kinds,
+    source_dir,
+    source_label,
+    source_questions,
+    hf_base,
+    train_base_list,
+    base_tag,
+    quant_tags,
+    train_find,
+    answer_fingerprint,
+    answer_teacher_slug,
+    source_best_book,
+    source_coverage,
+    source_answer_map,
+    answer_book_ensure,
+    port_open,
+    index_port,
+    stop_index,
+    ollama_exe,
+    quantize_exe,
+    exe_ok,
+    name_norm,
+    name_check,
+    build_dir,
+    adapter_dir,
+    merged_dir,
+    gguf_dir,
+    train_dir,
+    llamacpp_dir,
+    train_py,
+    unload_models,
+    model_meta_write,
+    modelfile_tpl,
+    default_mf_params,
+    mf_lines,
+    run_pipeline,
+    strftime,
+):
     """装配 → 清洗 → 训练 → 合并 → 转 GGUF → 量化 → ollama create，一条流水线跑完。
 
     训练素材按「三个源」挑：训练库 / 我说的话 / 直播历史，勾了谁就只吃谁。
@@ -120,8 +171,10 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
         want = {k: sources_cfg()[k]["on"] for k in source_kinds}
     picked = [k for k in source_kinds if want.get(k)]
     if not picked:
-        return {"ok": False,
-                "msg": "一个训练素材都没勾 —— 训练库 / 我说的话 / 直播历史至少勾一个"}
+        return {
+            "ok": False,
+            "msg": "一个训练素材都没勾 —— 训练库 / 我说的话 / 直播历史至少勾一个",
+        }
 
     # 勾了但没东西的源在这里就拦住：拖到装配那步才报错，前面的准备全白做
     plans = []
@@ -129,14 +182,19 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
         slib = lib if kind == "seeds" else ""
         d = source_dir(kind, slib)
         if not d:
-            return {"ok": False, "msg": f"勾了「{source_label[kind]}」但没指明是哪一本库"}
+            return {
+                "ok": False,
+                "msg": f"勾了「{source_label[kind]}」但没指明是哪一本库",
+            }
         rows = source_questions(kind, slib)
         train_rows = [r for r in rows if r.get("role") != "regression"]
         if not train_rows:
-            return {"ok": False,
-                    "msg": f"「{source_label[kind]}」里没有可训练的问题 —— "
-                           "一条问题都没有，或者全是回归题（回归题只存不训）。"
-                           "先去训练页那张卡里导入或整理，或者把它取消勾选"}
+            return {
+                "ok": False,
+                "msg": f"「{source_label[kind]}」里没有可训练的问题 —— "
+                "一条问题都没有，或者全是回归题（回归题只存不训）。"
+                "先去训练页那张卡里导入或整理，或者把它取消勾选",
+            }
         plans.append({"kind": kind, "lib": slib, "dir": d, "count": len(train_rows)})
 
     # 基座只能是 hf 目录下、下载完整的那几份。半份权重训到一半才炸，
@@ -147,8 +205,10 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
     if not hit_base:
         return {"ok": False, "msg": f"基座不在 hf 目录里：{base}"}
     if not hit_base.get("ready"):
-        return {"ok": False,
-                "msg": f"基座「{hit_base.get('name')}」还不能训：{hit_base.get('reason') or '权重不完整'}"}
+        return {
+            "ok": False,
+            "msg": f"基座「{hit_base.get('name')}」还不能训：{hit_base.get('reason') or '权重不完整'}",
+        }
     if quant not in quant_tags:
         return {"ok": False, "msg": f"量化档位只能是 {', '.join(quant_tags)}"}
     if task_busy():
@@ -165,7 +225,10 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
             persona_prompt = (hit.get("train_prompt") or "").strip()
             style_system = (hit.get("style_system") or "").strip()
     if not persona_prompt:
-        return {"ok": False, "msg": "必须先选一份训练档案（每条样本的 system 就是里面的人设）"}
+        return {
+            "ok": False,
+            "msg": "必须先选一份训练档案（每条样本的 system 就是里面的人设）",
+        }
 
     # 每个源用自己的答案本：选了 teacher 就用它那本（缺的现答写回去），
     # 没选 teacher 就各源挑「覆盖最多的那本」。teacher 从「必填」改成「按需」——
@@ -174,8 +237,11 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
     total = todo_total = stale_total = 0
     lack_total = 0
     for p in plans:
-        p["book"] = (answer_teacher_slug(teacher) + ".jsonl") if teacher \
+        p["book"] = (
+            (answer_teacher_slug(teacher) + ".jsonl")
+            if teacher
             else source_best_book(p["kind"], p["lib"])
+        )
         cov = source_coverage(p["kind"], p["lib"], p["book"])
         p["hit"] = 0 if reanswer else cov["hit"]
         p["todo"] = cov["total"] if reanswer else cov["todo"]
@@ -189,44 +255,68 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
         for it in source_questions(p["kind"], p["lib"]):
             if it.get("role") == "regression":
                 continue
-            for row in (am.get(it["id"]) or []):
+            for row in am.get(it["id"]) or []:
                 if row.get("ph") != ph or row.get("sh") != sh:
                     stale_total += 1
                     break
 
     if lack_total and not teacher:
-        return {"ok": False,
-                "msg": f"还差 {lack_total} 条答案（{todo_total} 个问题没答够「答几次」），"
-                       f"但没选 teacher。三条路选一条："
-                       "选个 teacher 现答 / 去编辑器里自己补 / 把没答够的那个源取消勾选"}
+        return {
+            "ok": False,
+            "msg": f"还差 {lack_total} 条答案（{todo_total} 个问题没答够「答几次」），"
+            f"但没选 teacher。三条路选一条："
+            "选个 teacher 现答 / 去编辑器里自己补 / 把没答够的那个源取消勾选",
+        }
 
     for p in plans:
-        log(f"素材「{source_label[p['kind']]}」{p['count']} 条"
-            + (f"，答案本 {p['book']} 里有 {p['hit']} 个问题已答够" if p["book"] else "，还没有答案本"),
-            "train")
+        log(
+            f"素材「{source_label[p['kind']]}」{p['count']} 条"
+            + (
+                f"，答案本 {p['book']} 里有 {p['hit']} 个问题已答够"
+                if p["book"]
+                else "，还没有答案本"
+            ),
+            "train",
+        )
     if reanswer:
-        log(f"重答模式：{total} 个问题全部交给 teacher（{teacher}）重写，"
-            f"按 2 秒/条约 {max(1, lack_total * 2 // 60)} 分钟", "train")
+        log(
+            f"重答模式：{total} 个问题全部交给 teacher（{teacher}）重写，"
+            f"按 2 秒/条约 {max(1, lack_total * 2 // 60)} 分钟",
+            "train",
+        )
     elif lack_total:
-        log(f"本次要补 {lack_total} 条答案（{todo_total} 个问题没答够），"
-            f"按 2 秒/条约 {max(1, lack_total * 2 // 60)} 分钟", "train")
+        log(
+            f"本次要补 {lack_total} 条答案（{todo_total} 个问题没答够），"
+            f"按 2 秒/条约 {max(1, lack_total * 2 // 60)} 分钟",
+            "train",
+        )
     else:
         log(f"勾选的源答案都答够了（共 {total} 个问题），teacher 不用上场", "train")
     if stale_total:
-        log(f"[注意] 有 {stale_total} 个问题的答案还是照旧人设写的，本次没重答 —— "
-            "想让答案跟上新人设，勾上「按新人设重答」再训一次", "train")
+        log(
+            f"[注意] 有 {stale_total} 个问题的答案还是照旧人设写的，本次没重答 —— "
+            "想让答案跟上新人设，勾上「按新人设重答」再训一次",
+            "train",
+        )
 
     # 最后一步 `ollama create` 无论前面补不补答案都要 Ollama 在跑，所以这里**无条件**检查。
     # 以前只在「要 teacher 补/重写答案」时查：库答案齐全又不勾重写时能一路跑到第 7 步才失败，
     # 而失败路径不清理中间产物 —— 白耗十几分钟，还留下合并体 + 未量化 GGUF 约 29G。
     if not port_open(11434):
-        return {"ok": False,
-                "msg": "Ollama 没在跑：训练最后一步要用它注册模型。先去「概览」把它启动起来，再点训练"}
-    lacking = [label for label, p in (("ollama", ollama_exe), ("llama-quantize", quantize_exe))
-               if not exe_ok(p)]
+        return {
+            "ok": False,
+            "msg": "Ollama 没在跑：训练最后一步要用它注册模型。先去「概览」把它启动起来，再点训练",
+        }
+    lacking = [
+        label
+        for label, p in (("ollama", ollama_exe), ("llama-quantize", quantize_exe))
+        if not exe_ok(p)
+    ]
     if lacking:
-        return {"ok": False,
-                "msg": f"找不到命令行工具：{'、'.join(lacking)}（注册模型要 ollama.exe，量化要 llama-quantize.exe）"}
+        return {
+            "ok": False,
+            "msg": f"找不到命令行工具：{'、'.join(lacking)}（注册模型要 ollama.exe，量化要 llama-quantize.exe）",
+        }
 
     # 模型名的第三段 = 训练档案名（已经强制 ASCII），第四段 = 素材来源。
     # 名字就是出处，不用再手填一个和谁都不搭的「模块名」。
@@ -252,7 +342,10 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
     lib_tag = lib if any(p["kind"] == "seeds" for p in plans) else "-".join(picked)
     slug = f"lora_{pslug}_{lib_tag}_{tag}"
     if len(slug) > 64:
-        return {"ok": False, "msg": f"模型名拼出来 {len(slug)} 字太长（{slug}），档案名或库名缩短一点"}
+        return {
+            "ok": False,
+            "msg": f"模型名拼出来 {len(slug)} 字太长（{slug}），档案名或库名缩短一点",
+        }
 
     # 答案本跟着 teacher 建：选了 teacher，本名就是 <teacher>.jsonl，缺了现在补一个空本。
     # 这样素材卡上的「答案本」下拉在开训那一刻就指着它，不用等 teacher 答出第一条才冒出来；
@@ -294,12 +387,19 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
 
     def write_modelfile():
         with open(mfile, "w", encoding="utf-8", newline="\n") as f:
-            f.write(modelfile_tpl.format(
-                gguf=qpath.replace("\\", "/"),
-                system=modelfile_system,
-                params=mf_lines(params_for_model)))
+            f.write(
+                modelfile_tpl.format(
+                    gguf=qpath.replace("\\", "/"),
+                    system=modelfile_system,
+                    params=mf_lines(params_for_model),
+                )
+            )
         log(f"Modelfile 已写入 {mfile}", "train")
-        log("模型默认参数：" + ", ".join(f"{k}={v}" for k, v in params_for_model.items()), "train")
+        log(
+            "模型默认参数："
+            + ", ".join(f"{k}={v}" for k, v in params_for_model.items()),
+            "train",
+        )
 
     def cleanup():
         """只留量化后的 gguf；fp16 合并体和中转 gguf 用完就删，一套省 29G。"""
@@ -321,36 +421,86 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
     fill_steps = []
     for p in plans:
         book_slug = p["book"].removesuffix(".jsonl")
-        args = ["answer_assemble.py",
-                "--src", p["dir"],
-                "--out", os.path.join(filled_dir, p["kind"]),
-                "--model", teacher,
-                "--book", book_slug,
-                "--system", persona_file,
-                "--style", style_file]
+        args = [
+            "answer_assemble.py",
+            "--src",
+            p["dir"],
+            "--out",
+            os.path.join(filled_dir, p["kind"]),
+            "--model",
+            teacher,
+            "--book",
+            book_slug,
+            "--system",
+            persona_file,
+            "--style",
+            style_file,
+        ]
         if reanswer:
             args.append("--reanswer")
-        fill_steps.append((("清空重答「" if reanswer else "装配「") + source_label[p["kind"]] + "」",
-                           py + args, train_dir))
+        fill_steps.append(
+            (
+                ("清空重答「" if reanswer else "装配「")
+                + source_label[p["kind"]]
+                + "」",
+                py + args,
+                train_dir,
+            )
+        )
     cmd_steps = fill_steps + [
         # 三个源会重叠（「我说的话」本来就是从直播历史抽的），按问句去重后只留一份
-        ("合并去重", py + ["merge_sources.py", "--src", filled_dir,
-                          "--out", filled_dir], train_dir),
-        ("清洗数据", py + ["clean_data.py", "--raw", filled_dir,
-                           "--clean", clean_dir, "--system", persona_file], train_dir),
-        ("训练 LoRA", py + ["train_lora.py",
-                            "--model", base,
-                            "--data", os.path.join(clean_dir, "train.jsonl"),
-                            "--out", adir,
-                            "--epochs", str(cfg.get("epochs") or 2),
-                            "--lora-r", str(r),
-                            "--lora-alpha", str(cfg.get("lora_alpha") or r * 2),
-                            "--lr", str(cfg.get("lr") or 1e-4),
-                            "--qlora"], train_dir),
-        ("合并权重", py + ["merge_lora.py", "--base", base,
-                           "--adapter", adir, "--out", mdir], train_dir),
-        ("转 GGUF", py + ["convert_hf_to_gguf.py", mdir,
-                          "--outtype", "f16", "--outfile", f16], llamacpp_dir),
+        (
+            "合并去重",
+            py + ["merge_sources.py", "--src", filled_dir, "--out", filled_dir],
+            train_dir,
+        ),
+        (
+            "清洗数据",
+            py
+            + [
+                "clean_data.py",
+                "--raw",
+                filled_dir,
+                "--clean",
+                clean_dir,
+                "--system",
+                persona_file,
+            ],
+            train_dir,
+        ),
+        (
+            "训练 LoRA",
+            py
+            + [
+                "train_lora.py",
+                "--model",
+                base,
+                "--data",
+                os.path.join(clean_dir, "train.jsonl"),
+                "--out",
+                adir,
+                "--epochs",
+                str(cfg.get("epochs") or 2),
+                "--lora-r",
+                str(r),
+                "--lora-alpha",
+                str(cfg.get("lora_alpha") or r * 2),
+                "--lr",
+                str(cfg.get("lr") or 1e-4),
+                "--qlora",
+            ],
+            train_dir,
+        ),
+        (
+            "合并权重",
+            py + ["merge_lora.py", "--base", base, "--adapter", adir, "--out", mdir],
+            train_dir,
+        ),
+        (
+            "转 GGUF",
+            py + ["convert_hf_to_gguf.py", mdir, "--outtype", "f16", "--outfile", f16],
+            llamacpp_dir,
+        ),
         ("量化", [quantize_exe, f16, qpath, quant], gguf_dir),
         ("注册模型", [ollama_exe, "create", slug, "-f", mfile], work),
     ]
@@ -361,10 +511,12 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
     if port_open(index_port):
         r = stop_index()
         if port_open(index_port):
-            return {"ok": False,
-                    "msg": f"语音服务占着 {index_port} 停不下来（{r.get('msg')}）。"
-                           "它常驻吃 13G 显存，teacher 会被挤到 CPU 上跑 —— "
-                           "先去「语音」页把它停掉，再点训练"}
+            return {
+                "ok": False,
+                "msg": f"语音服务占着 {index_port} 停不下来（{r.get('msg')}）。"
+                "它常驻吃 13G 显存，teacher 会被挤到 CPU 上跑 —— "
+                "先去「语音」页把它停掉，再点训练",
+            }
         tts_stopped = "已停语音服务，把显存让给 teacher；训完要用请去语音页手动启动"
         log(tts_stopped, "train")
 
@@ -375,21 +527,27 @@ def train_lora_go(cfg, *, task, task_busy, log, sources_cfg, source_kinds,
     def record():
         """跑完才登记：中途失败不该留下一条假的出处。"""
         used = {source_label[p["kind"]]: p["count"] for p in plans}
-        model_meta_write(f"{slug}:latest", {
-            "model": slug,
-            "persona": (hit.get("name") if hit else persona_name),
-            "lib": lib,
-            "lib_display": lib_tag,
-            "sources": used,                  # 这次到底吃了哪几种素材、各多少条
-            "teacher": teacher,
-            "teachers": [teacher] if teacher else [],
-            "count": total,
-            "base": os.path.basename(str(base).rstrip("\\/")),
-            "quant": quant,
-            "at": strftime("%Y-%m-%d %H:%M"),
-        })
-        log(f"已登记出处：{slug} ← 档案 {pslug} / 素材 "
-            + " + ".join(f"{k} {v} 条" for k, v in used.items()), "train")
+        model_meta_write(
+            f"{slug}:latest",
+            {
+                "model": slug,
+                "persona": (hit.get("name") if hit else persona_name),
+                "lib": lib,
+                "lib_display": lib_tag,
+                "sources": used,  # 这次到底吃了哪几种素材、各多少条
+                "teacher": teacher,
+                "teachers": [teacher] if teacher else [],
+                "count": total,
+                "base": os.path.basename(str(base).rstrip("\\/")),
+                "quant": quant,
+                "at": strftime("%Y-%m-%d %H:%M"),
+            },
+        )
+        log(
+            f"已登记出处：{slug} ← 档案 {pslug} / 素材 "
+            + " + ".join(f"{k} {v} 条" for k, v in used.items()),
+            "train",
+        )
 
     out = run_pipeline(f"训练 {slug}", cmd_steps, cleanup, record)
     if out.get("ok"):

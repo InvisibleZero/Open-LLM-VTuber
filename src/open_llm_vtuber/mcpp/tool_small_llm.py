@@ -78,16 +78,16 @@ _SYS_EXTRACT = (
     "英文缩写、歌名。原样抄，不许改字。\n"
     '- 有 → {"entities": ["名字"]}；没有 → {"entities": []}\n\n'
     "例子：\n"
-    "「明日方舟是什么游戏」→ {\"entities\": [\"明日方舟\"]}\n"
-    "「r6啊」→ {\"entities\": [\"r6\"]}\n"
-    "「小卡缇娅节日快乐」→ {\"entities\": [\"卡缇娅\"]}\n"
-    "「2B：心疼？」→ {\"entities\": [\"2B\"]}\n"
-    "「点歌 Nova DELA」→ {\"entities\": [\"Nova DELA\"]}\n"
-    "「崩坏星穹铁道新出的那个角色有点难以评价」→ {\"entities\": [\"崩坏星穹铁道\"]}\n"
-    "「我在玩艾尔登法环，卡在女武神了」→ {\"entities\": [\"艾尔登法环\"]}\n"
-    "「原神好玩吗」→ {\"entities\": [\"原神\"]}\n"
-    "「进击的巨人什么时候完结」→ {\"entities\": [\"进击的巨人\"]}\n"
-    "「这部番真好看」→ {\"entities\": []}\n\n"
+    '「明日方舟是什么游戏」→ {"entities": ["明日方舟"]}\n'
+    '「r6啊」→ {"entities": ["r6"]}\n'
+    '「小卡缇娅节日快乐」→ {"entities": ["卡缇娅"]}\n'
+    '「2B：心疼？」→ {"entities": ["2B"]}\n'
+    '「点歌 Nova DELA」→ {"entities": ["Nova DELA"]}\n'
+    '「崩坏星穹铁道新出的那个角色有点难以评价」→ {"entities": ["崩坏星穹铁道"]}\n'
+    '「我在玩艾尔登法环，卡在女武神了」→ {"entities": ["艾尔登法环"]}\n'
+    '「原神好玩吗」→ {"entities": ["原神"]}\n'
+    '「进击的巨人什么时候完结」→ {"entities": ["进击的巨人"]}\n'
+    '「这部番真好看」→ {"entities": []}\n\n'
     "只输出 JSON。"
 )
 
@@ -108,18 +108,29 @@ _WS = re.compile(r"\s+")
 _THINK_OFF = "qwen3" in _MODEL.lower()
 
 
-def _chat(system_prompt: str, user_text: str, num_predict: int = 64,
-          timeout: float = 8.0, force_json: bool = False) -> str | None:
+def _chat(
+    system_prompt: str,
+    user_text: str,
+    num_predict: int = 64,
+    timeout: float = 8.0,
+    force_json: bool = False,
+) -> str | None:
     """调一次 Ollama。任何失败都返回 None，由调用方降级。"""
     body = {
         "model": _MODEL,
         "stream": False,
         "keep_alive": _KEEP_ALIVE,
-        "options": {"temperature": 0, "num_predict": num_predict,
-                    "num_gpu": _NUM_GPU, "num_thread": _NUM_THREAD,
-                    "num_ctx": _NUM_CTX},
-        "messages": [{"role": "system", "content": system_prompt},
-                     {"role": "user", "content": user_text}],
+        "options": {
+            "temperature": 0,
+            "num_predict": num_predict,
+            "num_gpu": _NUM_GPU,
+            "num_thread": _NUM_THREAD,
+            "num_ctx": _NUM_CTX,
+        },
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_text},
+        ],
     }
     if _THINK_OFF:
         body["think"] = False
@@ -133,13 +144,14 @@ def _chat(system_prompt: str, user_text: str, num_predict: int = 64,
         )
         with _OPENER.open(req, timeout=timeout) as r:
             payload = json.loads(r.read().decode("utf-8"))
-    except Exception as e:                                # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"小模型调用失败（按无结果处理）：{type(e).__name__}: {e}")
         return None
     return ((payload.get("message") or {}).get("content") or "").strip()
 
 
 # ------------------------------------------------------------------ 任务 A 抽词
+
 
 def tool_small_llm_extract(text: str, timeout: float = 6.0) -> str | None:
     """从陈述式句子里抽专名（「明日方舟新出的那个角色…」→ 明日方舟）。
@@ -149,13 +161,12 @@ def tool_small_llm_extract(text: str, timeout: float = 6.0) -> str | None:
     """
     from .tool_entity import tool_entity_is_usable
 
-    raw = _chat(_SYS_EXTRACT, text, num_predict=96, timeout=timeout,
-                force_json=True)
+    raw = _chat(_SYS_EXTRACT, text, num_predict=96, timeout=timeout, force_json=True)
     if not raw:
         return None
     try:
         obj = json.loads(raw)
-    except Exception:                                     # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return None
     if not isinstance(obj, dict):
         return None
@@ -224,8 +235,9 @@ _SYS_SAID = (
 )
 
 
-def tool_small_llm_said(text: str, max_chars: int = 12,
-                        timeout: float = 6.0) -> str | None:
+def tool_small_llm_said(
+    text: str, max_chars: int = 12, timeout: float = 6.0
+) -> str | None:
     """把一句回复压成 ≤max_chars 的要点，当「我刚才说了什么」的索引。
 
     返回 None 表示「压不出来」（调用失败 / 编造 / 空）。**调用方拿 None 时
@@ -235,7 +247,7 @@ def tool_small_llm_said(text: str, max_chars: int = 12,
     硬切会得到「我妈问我天天对着电脑说话是不」这种半截话。
     """
     src = (text or "").strip()
-    if len(src) < 6:                      # 太短没有压的必要（「嗯」「对啊」）
+    if len(src) < 6:  # 太短没有压的必要（「嗯」「对啊」）
         return None
     out = _chat(_SYS_SAID, src, num_predict=32, timeout=timeout)
     if not out:
@@ -299,8 +311,9 @@ _SYS_BRANCH = (
 )
 
 
-def tool_small_llm_hint(branch: str, said: list, max_chars: int = 18,
-                        timeout: float = 6.0) -> str | None:
+def tool_small_llm_hint(
+    branch: str, said: list, max_chars: int = 18, timeout: float = 6.0
+) -> str | None:
     """给出「下一步可以聊什么」的一个角度。生成任务，规则做不了。
 
     返回 None 表示推不出来（调用失败 / 空）。调用方拿 None 时**应该保留原来的
@@ -320,15 +333,16 @@ def tool_small_llm_hint(branch: str, said: list, max_chars: int = 18,
     # 去掉模型可能带的前缀（「下一步可以聊：」这种）
     for p in ("下一步可以聊", "下一步", "可以聊", "角度"):
         if out.startswith(p):
-            out = out[len(p):].lstrip("：: ")
+            out = out[len(p) :].lstrip("：: ")
     if not out:
         return None
     # 超长按完整词截断（实测模型会给到 17 字，硬切会得到「…情感共」这种半截话）
     return _trim_to_word(out, max_chars) if len(out) > max_chars else out
 
 
-def tool_small_llm_branch(root: str, said: list, max_chars: int = 10,
-                          timeout: float = 6.0) -> str | None:
+def tool_small_llm_branch(
+    root: str, said: list, max_chars: int = 10, timeout: float = 6.0
+) -> str | None:
     """这一支聊完了，生成一个新分支名。生成任务，规则做不了。
 
     返回 None 表示想不出来。调用方拿 None 时**应该回到根话题**（把 branch 设成
@@ -360,18 +374,17 @@ def _trim_to_word(text: str, limit: int) -> str:
     # 常见虚词：在这些字**之后**断，语义更完整（「因为」→ 在「为」后断）
     for i in range(len(head) - 1, 1, -1):
         if head[i] in "的了是在和与但就也都还很太更最":
-            return head[:i + 1]
+            return head[: i + 1]
     return head
 
 
 # ------------------------------------------------------------------ 任务 B 改写
 def _bigrams(s: str) -> set:
     s = _WS.sub("", s or "")
-    return {s[i:i + 2] for i in range(len(s) - 1)}
+    return {s[i : i + 2] for i in range(len(s) - 1)}
 
 
-def tool_small_llm_grounded(output: str, source: str,
-                            min_cover: float = 0.5) -> bool:
+def tool_small_llm_grounded(output: str, source: str, min_cover: float = 0.5) -> bool:
     """改写的字词有多少来自原文。低于阈值判为「编的」。
 
     用字符 bigram 覆盖率：中文没有空格，bigram 能同时反映用词和语序。
@@ -383,8 +396,9 @@ def tool_small_llm_grounded(output: str, source: str,
     return len(ob & sb) / len(ob) >= min_cover
 
 
-def tool_small_llm_rewrite(question: str, source: str, max_chars: int = 40,
-                           timeout: float = 8.0) -> str | None:
+def tool_small_llm_rewrite(
+    question: str, source: str, max_chars: int = 40, timeout: float = 8.0
+) -> str | None:
     """把百科首段压成能直接念的一两句话。编造或超长都返回 None。"""
     if not source:
         return None

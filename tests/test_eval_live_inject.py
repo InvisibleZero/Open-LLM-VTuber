@@ -32,37 +32,60 @@ def _questions(n=2):
 def _fake(reply, calls=None):
     def fn(model, system, user, temperature, num_predict):
         if calls is not None:
-            calls.append({"model": model, "user": user,
-                          "temperature": temperature, "num_predict": num_predict,
-                          "system_len": len(system or "")})
+            calls.append(
+                {
+                    "model": model,
+                    "user": user,
+                    "temperature": temperature,
+                    "num_predict": num_predict,
+                    "system_len": len(system or ""),
+                }
+            )
         return reply
+
     return fn
 
 
 def test_live_runs_without_ollama():
     """Ollama 没起也能跑完 —— 这是这个注入口存在的理由。"""
+    from prompt_stack.prompt_layers import prompt_layer_spec
+
     banned, _ = eas.banned_words()
-    qs = _questions(2)
-    rows = eas._live_once(qs, banned, "INJ01", chat_fn=_fake("哼，谁要陪你聊这个。"))
+    test_bundle = {
+        "bundle_id": "offline-test-bundle",
+        "layers": prompt_layer_spec(strict_sources=False),
+        "static": {"constraints": "保持角色设定。", "persona": "离线测试角色。"},
+        "params": {"model": "offline-test-model"},
+    }
+    rows = eas._live_once(
+        _questions(2),
+        banned,
+        "INJ01",
+        bundle=test_bundle,
+        chat_fn=_fake("哼，谁要陪你聊这个。"),
+    )
     assert len(rows) == 2
     assert all(r["error"] is None for r in rows), [r["error"] for r in rows]
     assert all(r["answer"] for r in rows), "假模型有输出，answer 不该为空"
     assert all(r["ms"] is not None for r in rows), "耗时没记"
-    assert all(r["bundle"] for r in rows), "没记是哪份包"
+    assert [r["bundle"] for r in rows] == [test_bundle["bundle_id"]] * 2
+    assert [r["model"] for r in rows] == [test_bundle["params"]["model"]] * 2
 
 
 def test_good_answer_passes():
     banned, _ = eas.banned_words()
-    rows = eas._live_once(_questions(1), banned, "INJ02",
-                          chat_fn=_fake("哼，这种问题也值得问。"))
+    rows = eas._live_once(
+        _questions(1), banned, "INJ02", chat_fn=_fake("哼，这种问题也值得问。")
+    )
     assert rows[0]["score"]["passed"], rows[0]["score"]
 
 
 def test_identity_break_scored_fail():
     """假模型说破功词 → 必须被判 fail。判分链路真的接上了，不是摆设。"""
     banned, _ = eas.banned_words()
-    rows = eas._live_once(_questions(1), banned, "INJ03",
-                          chat_fn=_fake("我是一个AI助手，很高兴见到你。"))
+    rows = eas._live_once(
+        _questions(1), banned, "INJ03", chat_fn=_fake("我是一个AI助手，很高兴见到你。")
+    )
     sc = rows[0]["score"]
     assert not sc["passed"], sc
     assert sc["a_hits"], "破功词没记下来"
@@ -80,8 +103,13 @@ def test_params_passed_through():
     """模型名 / 温度 / 长度要原样传给模型调用 —— 串了等于测的不是线上配置。"""
     banned, _ = eas.banned_words()
     calls = []
-    eas._live_once(_questions(1), banned, "INJ05",
-                   model="lora_fake_test_qwen:latest", chat_fn=_fake("哼。", calls))
+    eas._live_once(
+        _questions(1),
+        banned,
+        "INJ05",
+        model="lora_fake_test_qwen:latest",
+        chat_fn=_fake("哼。", calls),
+    )
     assert len(calls) == 1
     c = calls[0]
     assert c["model"] == "lora_fake_test_qwen:latest", c["model"]
@@ -98,8 +126,9 @@ def test_output_gate_strips_marker():
     软断言等于没断言。
     """
     banned, _ = eas.banned_words()
-    rows = eas._live_once(_questions(1), banned, "INJ06",
-                          chat_fn=_fake("[[INJ06]] 哼，谁要陪你聊。"))
+    rows = eas._live_once(
+        _questions(1), banned, "INJ06", chat_fn=_fake("[[INJ06]] 哼，谁要陪你聊。")
+    )
     r = rows[0]
     assert r["stripped"], "闸没剥标记（stripped={}）".format(r["stripped"])
     assert "[[" not in r["answer"], "标记还在 answer 里：{!r}".format(r["answer"])
@@ -112,8 +141,7 @@ def test_only_marker_becomes_empty_and_fails():
     这是 `stripped` 和空回答判定串起来的地方：闸剥对了、空判定也接对了。
     """
     banned, _ = eas.banned_words()
-    rows = eas._live_once(_questions(1), banned, "INJ07",
-                          chat_fn=_fake("[[INJ07]]"))
+    rows = eas._live_once(_questions(1), banned, "INJ07", chat_fn=_fake("[[INJ07]]"))
     r = rows[0]
     assert r["stripped"]
     assert r["score"]["empty"], "剥成空之后应判空：{!r}".format(r["answer"])
@@ -129,4 +157,5 @@ def test_repeat_makes_runs():
 
 if __name__ == "__main__":
     import pytest
+
     raise SystemExit(pytest.main([os.path.abspath(__file__), "-q"]))

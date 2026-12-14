@@ -95,7 +95,7 @@ class TTSEngine(TTSInterface):
         payload = {
             "text": text,
             "speaker": self.speaker,
-            "client": "vtuber",          # 服务端据此区分「主播真实对话」和面板试听
+            "client": "vtuber",  # 服务端据此区分「主播真实对话」和面板试听
             "emo_alpha": self.emo_alpha,
             "interval_silence": self.interval_silence,
             "max_tokens": self.max_tokens,
@@ -128,7 +128,7 @@ class TTSEngine(TTSInterface):
             return None
         except Exception as e:
             self.last_error_kind = "conn"
-            self._warm = False        # 服务可能重启过，下一句重新给一次冷启动宽限
+            self._warm = False  # 服务可能重启过，下一句重新给一次冷启动宽限
             self._cold_left = 1
             logger.error(f"IndexTTS request failed: {e}")
             return None

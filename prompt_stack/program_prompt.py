@@ -51,11 +51,18 @@ LAYER_WORLD = "world"
 LAYER_HISTORY = "history"
 LAYER_INPUT = "input"
 LAYER_TOPIC = "topic"
-LAYER_GAME = "game"          # ← 游戏层：内容由游戏管理类提供
+LAYER_GAME = "game"  # ← 游戏层：内容由游戏管理类提供
 
 CONVERSATION_LAYERS = (
-    LAYER_CONSTRAINTS, LAYER_PERSONA, LAYER_PROGRAM, LAYER_STYLE,
-    LAYER_MEMORY, LAYER_WORLD, LAYER_HISTORY, LAYER_INPUT, LAYER_TOPIC,
+    LAYER_CONSTRAINTS,
+    LAYER_PERSONA,
+    LAYER_PROGRAM,
+    LAYER_STYLE,
+    LAYER_MEMORY,
+    LAYER_WORLD,
+    LAYER_HISTORY,
+    LAYER_INPUT,
+    LAYER_TOPIC,
 )
 LAYERS = frozenset(CONVERSATION_LAYERS + (LAYER_GAME,))
 
@@ -103,28 +110,33 @@ def program_prompt_build(kind, **kw):
             kind = ProgramKind(kind)
         except ValueError:
             raise ValueError(
-                f"未知企划大类 {kind!r}；已知 = {[k.value for k in ProgramKind]}")
+                f"未知企划大类 {kind!r}；已知 = {[k.value for k in ProgramKind]}"
+            )
 
     stack = KIND_LAYERS[kind]
     if kind is not ProgramKind.GAME:
         raise NotImplementedError(
             f"企划大类 {kind.value!r} 的层栈还没接（{len(stack)} 层：{stack}）："
             "杂谈/视频仍走 prompt_stack.prompt_turn.prompt_turn_build。"
-            "这里先抛错，避免以为已经支持。")
+            "这里先抛错，避免以为已经支持。"
+        )
 
     missing = [x for x in stack if x not in RENDERERS]
     if missing:
         raise RuntimeError(
             f"企划大类 {kind.value!r} 需要这些层 {missing}，但没有渲染器。"
             f"已注册 = {registered_layers()}。"
-            + ("（游戏层要由游戏管理类注册："
-               "见 games/__init__.py 的 load_adapter）"
-               if LAYER_GAME in missing else ""))
+            + (
+                "（游戏层要由游戏管理类注册：见 games/__init__.py 的 load_adapter）"
+                if LAYER_GAME in missing
+                else ""
+            )
+        )
 
     system_parts, user_parts = [], []
     for layer in stack:
         out = RENDERERS[layer](**kw) or ("", "")
-        sys_txt, user_txt = (out if isinstance(out, tuple) else (out, ""))
+        sys_txt, user_txt = out if isinstance(out, tuple) else (out, "")
         if sys_txt:
             system_parts.append(sys_txt)
         if user_txt:

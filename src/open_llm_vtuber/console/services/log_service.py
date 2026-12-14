@@ -22,8 +22,7 @@ def log(text, tag="panel", *, store, lock, seq, clock=time.strftime):
     line = str(text).rstrip("\n")
     with lock:
         seq[0] += 1
-        store.append({"i": seq[0], "t": clock("%H:%M:%S"),
-                      "tag": tag, "s": line})
+        store.append({"i": seq[0], "t": clock("%H:%M:%S"), "tag": tag, "s": line})
     return line
 
 

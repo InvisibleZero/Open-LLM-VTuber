@@ -293,9 +293,7 @@ class ProxyHandler:
         for client_id in disconnected_clients:
             await self.handle_client_disconnect(client_id)
 
-    async def forward_with_broadcast(
-        self, message: dict, sender_id: str | None = None
-    ):
+    async def forward_with_broadcast(self, message: dict, sender_id: str | None = None):
         """
         Forward message to server and handle any necessary broadcasting
 

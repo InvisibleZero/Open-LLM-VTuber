@@ -31,22 +31,65 @@ import re
 TOOL_DOMAINS = {
     # 时间：零成本、离线可用，直播默认开
     "time": (
-        "几点", "现在时间", "今天几号", "几号了", "星期几", "礼拜几",
-        "时差", "多久前", "今天日期", "现在是几", "过了多久",
+        "几点",
+        "现在时间",
+        "今天几号",
+        "几号了",
+        "星期几",
+        "礼拜几",
+        "时差",
+        "多久前",
+        "今天日期",
+        "现在是几",
+        "过了多久",
     ),
     # 百科：公共事实（作品/角色/梗），答疑企划才注入工具（见 tool_scopes.json）
     # 注意：**不收「角色设定 / 世界观」这类词** —— 那是私有设定，走本地 RAG，
     # 萌娘百科查不到，收进来只会让她去查一堆不相关的东西。
     "wiki": (
-        "动漫", "番剧", "新番", "连载", "集数", "声优", "剧场版", "这部番",
-        "游戏", "steam", "通关", "评测", "好评率", "差评", "配装", "版本更新",
-        "switch", "ps5", "手柄", "开黑",
-        "电影", "片子", "上映", "影院", "票房", "主演", "导演", "豆瓣",
-        "预告片", "剧版", "首映", "原型", "出处", "这个梗",
+        "动漫",
+        "番剧",
+        "新番",
+        "连载",
+        "集数",
+        "声优",
+        "剧场版",
+        "这部番",
+        "游戏",
+        "steam",
+        "通关",
+        "评测",
+        "好评率",
+        "差评",
+        "配装",
+        "版本更新",
+        "switch",
+        "ps5",
+        "手柄",
+        "开黑",
+        "电影",
+        "片子",
+        "上映",
+        "影院",
+        "票房",
+        "主演",
+        "导演",
+        "豆瓣",
+        "预告片",
+        "剧版",
+        "首映",
+        "原型",
+        "出处",
+        "这个梗",
     ),
     # 开放域搜索：默认不开。它能答「XX 是真的吗」，也可能把她带进任何话题。
     "search": (
-        "热搜", "新闻", "真的假的", "最新消息", "发生什么", "怎么回事",
+        "热搜",
+        "新闻",
+        "真的假的",
+        "最新消息",
+        "发生什么",
+        "怎么回事",
     ),
 }
 
@@ -63,9 +106,28 @@ TOOL_NAMES = {
 
 _QUESTION_MARKS = ("?", "？")
 # 求值信号：疑问词 + 祈使句式。分两桶是为了日志里能看出「靠问号放行」还是「靠祈使放行」
-_INTERROGATIVE = ("多少", "几", "什么", "啥", "吗", "呢", "嘛", "怎么",
-                  "怎样", "如何", "有没有", "有哪些", "是不是", "能不能", "哪个", "哪部",
-                  "谁", "多少钱", "多久", "什么时候")
+_INTERROGATIVE = (
+    "多少",
+    "几",
+    "什么",
+    "啥",
+    "吗",
+    "呢",
+    "嘛",
+    "怎么",
+    "怎样",
+    "如何",
+    "有没有",
+    "有哪些",
+    "是不是",
+    "能不能",
+    "哪个",
+    "哪部",
+    "谁",
+    "多少钱",
+    "多久",
+    "什么时候",
+)
 _IMPERATIVE = ("帮我", "查一下", "搜一下", "给我", "推荐", "看看", "找一下")
 
 # 「多难 / 多贵 / 多大 / 多长」这类程度问：弹幕里常见，且往往没有问号
@@ -131,8 +193,7 @@ def tool_gate_decide(text, enabled=None, lookup_entity=None):
     enabled = tuple(DEFAULT_ENABLED if enabled is None else enabled)
     domains = tool_gate_domains(text)
     signals = tool_gate_request_signals(text)
-    base = {"domain": None, "tool": None, "signals": signals,
-            "domains": domains}
+    base = {"domain": None, "tool": None, "signals": signals, "domains": domains}
 
     # 桥抽到了专名 = 有 wiki 领域证据（哪怕句子里一个类别词都没有）
     if lookup_entity and not domains:
@@ -144,12 +205,18 @@ def tool_gate_decide(text, enabled=None, lookup_entity=None):
         return dict(base, allow=False, reason="deny:no_domain")
     if not signals:
         # 有领域词但不是在问 —— 「今天真热」「我在打这个游戏」
-        return dict(base, allow=False, reason="deny:not_a_request",
-                    domain=next(iter(domains)))
+        return dict(
+            base, allow=False, reason="deny:not_a_request", domain=next(iter(domains))
+        )
 
     domain = next(iter(domains))
     if domain not in enabled:
         return dict(base, allow=False, reason="deny:no_tool", domain=domain)
 
-    return dict(base, allow=True, reason=f"allow:{domain}",
-                domain=domain, tool=TOOL_NAMES.get(domain))
+    return dict(
+        base,
+        allow=True,
+        reason=f"allow:{domain}",
+        domain=domain,
+        tool=TOOL_NAMES.get(domain),
+    )

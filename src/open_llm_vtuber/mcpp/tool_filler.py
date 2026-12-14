@@ -23,8 +23,9 @@ from typing import Any
 from loguru import logger
 
 # src/open_llm_vtuber/mcpp/ 往上四层是项目根
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))))
+_PROJECT_ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
 _FILLER_DIR = os.path.join(_PROJECT_ROOT, "assets", "filler")
 _META_PATH = os.path.join(_FILLER_DIR, "_meta.json")
 
@@ -39,7 +40,7 @@ def _load_items() -> list[dict[str, Any]]:
     try:
         with open(_META_PATH, "r", encoding="utf-8") as f:
             meta = json.load(f) or {}
-    except Exception as e:                                  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         # 元数据坏了不能拖垮对话：当作没有垫话，直接不播
         logger.warning(f"filler _meta.json 读取失败，本轮不垫话：{e}")
         return []
@@ -54,11 +55,13 @@ def _load_items() -> list[dict[str, Any]]:
             # 元数据里登记了但文件被删了 —— 跳过，别让 prepare_audio_payload 抛
             logger.warning(f"垫话音频不存在，跳过：{path}")
             continue
-        items.append({
-            "path": path,
-            "text": str(it.get("text") or "").strip(),
-            "seconds": it.get("seconds"),
-        })
+        items.append(
+            {
+                "path": path,
+                "text": str(it.get("text") or "").strip(),
+                "seconds": it.get("seconds"),
+            }
+        )
     return items
 
 

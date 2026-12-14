@@ -19,7 +19,8 @@ class VoiceRecognition(ASRInterface):
         paraformer: str | None = None,  # Path to the model.onnx from Paraformer
         nemo_ctc: str | None = None,  # Path to the model.onnx from NeMo CTC
         wenet_ctc: str | None = None,  # Path to the model.onnx from WeNet CTC
-        tdnn_model: str | None = None,  # Path to the model.onnx for the tdnn model of the yesno recipe
+        tdnn_model: str
+        | None = None,  # Path to the model.onnx for the tdnn model of the yesno recipe
         whisper_encoder: str | None = None,  # Path to whisper encoder model
         whisper_decoder: str | None = None,  # Path to whisper decoder model
         sense_voice: str | None = None,  # Path to the model.onnx from SenseVoice

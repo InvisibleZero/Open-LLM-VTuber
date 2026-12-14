@@ -20,25 +20,31 @@ DEFAULT_TIMEOUT = 300
 HEALTH_TIMEOUT = 1.2
 
 
-def no_proxy_bytes(url, data, timeout=DEFAULT_TIMEOUT, *,
-                   urllib_module, time_module):
+def no_proxy_bytes(url, data, timeout=DEFAULT_TIMEOUT, *, urllib_module, time_module):
     """POST JSON 并读回字节；绕过系统代理，返回 (raw, elapsed, voice)。"""
     body = json.dumps(data, ensure_ascii=False).encode("utf-8")
     req = urllib_module.request.Request(
-        url, data=body, method="POST",
-        headers={"Content-Type": "application/json"})
-    opener = urllib_module.request.build_opener(
-        urllib_module.request.ProxyHandler({}))
+        url, data=body, method="POST", headers={"Content-Type": "application/json"}
+    )
+    opener = urllib_module.request.build_opener(urllib_module.request.ProxyHandler({}))
     t0 = time_module.time()
     with opener.open(req, timeout=timeout) as r:
         raw = r.read()
-        elapsed = float(r.headers.get("X-Elapsed")
-                        or (time_module.time() - t0))
+        elapsed = float(r.headers.get("X-Elapsed") or (time_module.time() - t0))
         return raw, elapsed, r.headers.get("X-Voice") or ""
 
 
-def synth(body, *, port_open, health, no_proxy_bytes, wav_duration_bytes,
-          port, base64_module, unquote):
+def synth(
+    body,
+    *,
+    port_open,
+    health,
+    no_proxy_bytes,
+    wav_duration_bytes,
+    port,
+    base64_module,
+    unquote,
+):
     """整理 /tts 请求参数并合成；运行态不满足时抛 RuntimeError（文案不变）。"""
     if not port_open(port):
         raise RuntimeError("IndexTTS-2 服务没启动，先点「启动服务」")
@@ -46,8 +52,10 @@ def synth(body, *, port_open, health, no_proxy_bytes, wav_duration_bytes,
     if not h or not h.get("ok"):
         raise RuntimeError("模型还在加载，等状态变成「就绪」再试")
     if ((h.get("warm") or {}).get("state")) == "running":
-        raise RuntimeError("服务刚加载完，正在热身（首次要比平时多 20 秒左右），"
-                           "等状态从「预热中」变成「就绪」再点")
+        raise RuntimeError(
+            "服务刚加载完，正在热身（首次要比平时多 20 秒左右），"
+            "等状态从「预热中」变成「就绪」再点"
+        )
 
     text = (body.get("text") or "").strip()
     if not text:
@@ -65,11 +73,15 @@ def synth(body, *, port_open, health, no_proxy_bytes, wav_duration_bytes,
         payload["emo_vector"] = vec
 
     raw, elapsed, voice = no_proxy_bytes(
-        f"http://127.0.0.1:{port}/tts", payload,
-        timeout=int(body.get("timeout", DEFAULT_TIMEOUT)))
+        f"http://127.0.0.1:{port}/tts",
+        payload,
+        timeout=int(body.get("timeout", DEFAULT_TIMEOUT)),
+    )
     dur = wav_duration_bytes(raw)
-    return {"ok": True,
-            "audio": base64_module.b64encode(raw).decode("ascii"),
-            "elapsed": round(elapsed, 2),
-            "voice": unquote(voice),
-            "duration": dur}
+    return {
+        "ok": True,
+        "audio": base64_module.b64encode(raw).decode("ascii"),
+        "elapsed": round(elapsed, 2),
+        "voice": unquote(voice),
+        "duration": dur,
+    }

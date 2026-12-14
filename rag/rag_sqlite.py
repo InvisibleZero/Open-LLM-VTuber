@@ -15,8 +15,11 @@ import time
 DEFAULT_TIMEOUT = 2.0
 
 # 这几类都是「等一下再来就好」，不是真的坏
-_RETRYABLE = ("database is locked", "database table is locked",
-              "attempt to write a readonly database")
+_RETRYABLE = (
+    "database is locked",
+    "database table is locked",
+    "attempt to write a readonly database",
+)
 
 
 def rag_db_connect(db_path, timeout=DEFAULT_TIMEOUT, wal=False):
@@ -50,7 +53,10 @@ def rag_db_write(db_path, fn, retries=3, timeout=DEFAULT_TIMEOUT):
             return
         except sqlite3.OperationalError as e:
             last = e
-            if not any(s in str(e).lower() for s in _RETRYABLE) or attempt == retries - 1:
+            if (
+                not any(s in str(e).lower() for s in _RETRYABLE)
+                or attempt == retries - 1
+            ):
                 raise
             time.sleep(0.02 * (attempt + 1))
         finally:

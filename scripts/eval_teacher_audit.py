@@ -53,7 +53,8 @@ def audit(teacher):
     if not (os.path.isfile(qpath) and os.path.isfile(apath)):
         return None
 
-    banned = banned_words()[0]
+    # Validate the canonical lexicon even when there are no answers to score.
+    banned_words()
     questions = {r["id"]: r for r in read_jsonl(qpath) if not r.get("_head")}
     answers = [r for r in read_jsonl(apath) if not r.get("_head")]
 
@@ -63,18 +64,31 @@ def audit(teacher):
         sc = score_answer(a.get("a", ""))
         key = hashlib.md5(_norm(a.get("a")).encode("utf-8")).hexdigest()[:10]
         seen.setdefault(key, []).append(a)
-        rows.append({"id": a.get("id"), "q": q.get("q", a.get("q", "")),
-                     "a": a.get("a", ""), "role": q.get("role", "train"),
-                     "aid": a.get("aid"), "dup_key": key, "score": sc})
+        rows.append(
+            {
+                "id": a.get("id"),
+                "q": q.get("q", a.get("q", "")),
+                "a": a.get("a", ""),
+                "role": q.get("role", "train"),
+                "aid": a.get("aid"),
+                "dup_key": key,
+                "score": sc,
+            }
+        )
 
     # 跨题重复：不同题号给出逐字相同的答案 = 模板化/串题，得人看
     dup_groups = []
     for key, items in seen.items():
         qids = {x.get("id") for x in items}
         if len(qids) > 1:
-            dup_groups.append({"dup_key": key, "n": len(items),
-                               "ids": sorted(qids),
-                               "sample": items[0].get("a", "")[:50]})
+            dup_groups.append(
+                {
+                    "dup_key": key,
+                    "n": len(items),
+                    "ids": sorted(qids),
+                    "sample": items[0].get("a", "")[:50],
+                }
+            )
 
     flagged = []
     for r in rows:
@@ -112,10 +126,12 @@ def audit(teacher):
         "empty": sum(1 for r in rows if r["score"]["empty"]),
         "short": sum(1 for r in rows if r["score"]["short"]),
         "space_break": sum(1 for r in rows if r["score"]["space_break"]),
-        "c10_rate": round(sum(1 for r in rows
-                              if r["score"]["c10"]["ok"]) / max(1, len(rows)), 3),
-        "chars_median": (sorted(r["score"]["chars"] for r in rows)[len(rows) // 2]
-                         if rows else 0),
+        "c10_rate": round(
+            sum(1 for r in rows if r["score"]["c10"]["ok"]) / max(1, len(rows)), 3
+        ),
+        "chars_median": (
+            sorted(r["score"]["chars"] for r in rows)[len(rows) // 2] if rows else 0
+        ),
         "dup_groups": dup_groups,
         "flagged": len(flagged),
     }
@@ -132,8 +148,11 @@ def main():
     teachers = [args.teacher]
     if args.all:
         adir = os.path.join(DATASET, "answers")
-        teachers = [os.path.splitext(f)[0] for f in sorted(os.listdir(adir))
-                    if f.endswith(".jsonl")]
+        teachers = [
+            os.path.splitext(f)[0]
+            for f in sorted(os.listdir(adir))
+            if f.endswith(".jsonl")
+        ]
 
     os.makedirs(RESULT_DIR, exist_ok=True)
     outs, bad = [], 0
@@ -144,27 +163,55 @@ def main():
             bad += 1
             continue
         s, flagged = got
-        print("== %s：%d 条答案，覆盖 %d/%d 题"
-              % (t, s["answers"], s["questions_covered"], s["questions_total"]))
-        print("   硬门槛失败 %d（破功 %d / 超长 %d / 圆括号 %d / 空 %d）｜偏短 %d｜空格断句 %d"
-              % (s["hard_fail"], s["a_hits"], s["long"], s["paren"], s["empty"],
-                 s["short"], s["space_break"]))
-        print("   字数中位 %d｜C10 符合 %.0f%%｜跨题重复组 %d｜可疑 %d 条需人看"
-              % (s["chars_median"], s["c10_rate"] * 100, len(s["dup_groups"]),
-                 s["flagged"]))
+        print(
+            "== %s：%d 条答案，覆盖 %d/%d 题"
+            % (t, s["answers"], s["questions_covered"], s["questions_total"])
+        )
+        print(
+            "   硬门槛失败 %d（破功 %d / 超长 %d / 圆括号 %d / 空 %d）｜偏短 %d｜空格断句 %d"
+            % (
+                s["hard_fail"],
+                s["a_hits"],
+                s["long"],
+                s["paren"],
+                s["empty"],
+                s["short"],
+                s["space_break"],
+            )
+        )
+        print(
+            "   字数中位 %d｜C10 符合 %.0f%%｜跨题重复组 %d｜可疑 %d 条需人看"
+            % (
+                s["chars_median"],
+                s["c10_rate"] * 100,
+                len(s["dup_groups"]),
+                s["flagged"],
+            )
+        )
         if s["missing_questions"]:
-            print("   没有答案的题 %d 条：%s"
-                  % (len(s["missing_questions"]), " ".join(s["missing_questions"][:6])))
+            print(
+                "   没有答案的题 %d 条：%s"
+                % (len(s["missing_questions"]), " ".join(s["missing_questions"][:6]))
+            )
         for f in flagged[:12]:
-            print("   - %-6s %-22s %s" % (f["id"][:6], (f["q"] or "")[:20],
-                                          "，".join(f["why"])))
+            print(
+                "   - %-6s %-22s %s"
+                % (f["id"][:6], (f["q"] or "")[:20], "，".join(f["why"]))
+            )
         if len(flagged) > 12:
             print("   …… 另有 %d 条，见结果文件" % (len(flagged) - 12))
 
-        out = os.path.join(RESULT_DIR, "teacher_audit_{}_{}.json".format(t, time.strftime("%Y%m%d_%H%M%S")))
+        out = os.path.join(
+            RESULT_DIR,
+            "teacher_audit_{}_{}.json".format(t, time.strftime("%Y%m%d_%H%M%S")),
+        )
         with open(out, "w", encoding="utf-8") as f:
-            json.dump({**s, "banned": banned_words()[0], "detail": flagged},
-                      f, ensure_ascii=False, indent=1)
+            json.dump(
+                {**s, "banned": banned_words()[0], "detail": flagged},
+                f,
+                ensure_ascii=False,
+                indent=1,
+            )
         print("   结果：" + out)
         outs.append(out)
         bad += 1 if s["flagged"] else 0

@@ -23,8 +23,8 @@ from rag.rag_world import rag_world_context
 
 # 2026-11-25：200 → 520，跟 rag_world.DEFAULT_WORLD_BUDGET 同步。
 # 世界观注入单位改成「章」后，200 装不下一章（约 250 token）会被砍成半截。
-DEFAULT_WORLD_TOKENS = 520      # 世界观片段的预算
-DEFAULT_MEMORY_TOKENS = 120     # 记忆片段的预算，够 3 条短事实
+DEFAULT_WORLD_TOKENS = 520  # 世界观片段的预算
+DEFAULT_MEMORY_TOKENS = 120  # 记忆片段的预算，够 3 条短事实
 
 # 注入块的抬头。调用方（主服务 / 控制台对话测试）拼在 system 人设之后，
 # 所以它必须回答两个问题：这一段是什么、跟人设打架时听谁的。
@@ -53,12 +53,20 @@ def _merged_empty_reason(mem, world, block):
     return "all_dropped"
 
 
-def rag_context_build(uid, query, db_path=None, top_k=3,
-                      world_tokens=DEFAULT_WORLD_TOKENS,
-                      memory_tokens=DEFAULT_MEMORY_TOKENS,
-                      trace_id=None, encoder=None, rerank=True,
-                      gate=RAG_GATE_ENABLED, gap_min=RAG_GATE_GAP_MIN,
-                      rerank_min=RAG_GATE_RERANK_MIN):
+def rag_context_build(
+    uid,
+    query,
+    db_path=None,
+    top_k=3,
+    world_tokens=DEFAULT_WORLD_TOKENS,
+    memory_tokens=DEFAULT_MEMORY_TOKENS,
+    trace_id=None,
+    encoder=None,
+    rerank=True,
+    gate=RAG_GATE_ENABLED,
+    gap_min=RAG_GATE_GAP_MIN,
+    rerank_min=RAG_GATE_RERANK_MIN,
+):
     """调两个模块 → 拼成一块。返回 dict，`block` 为空串表示这次不注入。
 
     注意顺序：**记忆先算、先占预算**。反过来的话，一条无关的世界观会把
@@ -78,17 +86,28 @@ def rag_context_build(uid, query, db_path=None, top_k=3,
     if not (query or "").strip():
         raise RuntimeError("query 不能为空")
 
-    mem = rag_memory_context(uid, query, db_path=db_path, top_k=top_k,
-                             budget=memory_tokens, encoder=encoder)
-    world = rag_world_context(query, db_path=db_path, top_k=top_k,
-                              budget=world_tokens, trace_id=trace_id,
-                              encoder=encoder, rerank=rerank,
-                              gate=gate, gap_min=gap_min, rerank_min=rerank_min)
+    mem = rag_memory_context(
+        uid, query, db_path=db_path, top_k=top_k, budget=memory_tokens, encoder=encoder
+    )
+    world = rag_world_context(
+        query,
+        db_path=db_path,
+        top_k=top_k,
+        budget=world_tokens,
+        trace_id=trace_id,
+        encoder=encoder,
+        rerank=rerank,
+        gate=gate,
+        gap_min=gap_min,
+        rerank_min=rerank_min,
+    )
 
     block = "\n".join(x for x in (mem["text"], world["text"]) if x)
 
     return {
-        "uid": uid, "query": query, "trace_id": trace_id,
+        "uid": uid,
+        "query": query,
+        "trace_id": trace_id,
         "block": block,
         "inject_tokens": rag_estimate_tokens(block),
         # 每条都带 source（memory / world）：日志里看到「喂了 3 条」时，
@@ -101,12 +120,16 @@ def rag_context_build(uid, query, db_path=None, top_k=3,
         # 闸门决定：哪条规矩放行、各是真是假、当时的原始数字。
         # 少了它，线上「为什么这轮没注入」只能靠猜。
         "gate": world["gate"],
-        "world": {"candidates": world["candidates"],
-                  "used_tokens": world["tokens"],
-                  "empty_reason": world["empty_reason"]},
-        "memory": {"hits": len(mem["items"]),
-                   "used_tokens": mem["tokens"],
-                   "empty_reason": mem["empty_reason"],
-                   "filtered_by_status": mem["filtered_by_status"]},
+        "world": {
+            "candidates": world["candidates"],
+            "used_tokens": world["tokens"],
+            "empty_reason": world["empty_reason"],
+        },
+        "memory": {
+            "hits": len(mem["items"]),
+            "used_tokens": mem["tokens"],
+            "empty_reason": mem["empty_reason"],
+            "filtered_by_status": mem["filtered_by_status"],
+        },
         "latency": {**mem["latency"], **world["latency"]},
     }

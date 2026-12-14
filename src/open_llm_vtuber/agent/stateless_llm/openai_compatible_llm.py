@@ -195,6 +195,7 @@ class AsyncLLM(StatelessLLMInterface):
                 if _content:
                     try:
                         from ...utils.turn_timing import turn_timing_mark
+
                         turn_timing_mark("first_token")
                     except Exception:
                         pass

@@ -38,9 +38,9 @@ LIVE_TOPIC_STATE = os.path.join(_PROJECT_ROOT, "live_topic_state.json")
 # 被打断时保存的分支快照：聊完弹幕要接着聊，得先把它存下来
 LIVE_TOPIC_PAUSED = os.path.join(_PROJECT_ROOT, "live_topic_paused.json")
 
-DEFAULT_MAX_TURNS = 5          # 一个分支最多聊几轮，超了换分支
-MAX_SAID = 8                   # said 最多留几条要点（超了丢最旧的）
-MAX_HINT_CHARS = 40            # 要点 / 下一步的字符上限
+DEFAULT_MAX_TURNS = 5  # 一个分支最多聊几轮，超了换分支
+MAX_SAID = 8  # said 最多留几条要点（超了丢最旧的）
+MAX_HINT_CHARS = 40  # 要点 / 下一步的字符上限
 
 # 默认状态：没设过就是空的，桥不会主动说话
 _EMPTY = {
@@ -68,7 +68,7 @@ def _read_json(path, fallback):
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else fallback
-    except Exception:          # 文件写坏按默认处理，current() 会把 source 标成 broken
+    except Exception:  # 文件写坏按默认处理，current() 会把 source 标成 broken
         return fallback
 
 
@@ -152,14 +152,16 @@ def live_topic_write(state):
 
 def live_topic_reset(root_topic="", branch="", max_turns=DEFAULT_MAX_TURNS):
     """开一个新分支（换局 / 换话题时调）。said 清空，turns 归零。"""
-    return live_topic_write({
-        "root_topic": root_topic,
-        "branch": branch,
-        "said": [],
-        "next_hint": "",
-        "turns": 0,
-        "max_turns": max_turns,
-    })
+    return live_topic_write(
+        {
+            "root_topic": root_topic,
+            "branch": branch,
+            "said": [],
+            "next_hint": "",
+            "turns": 0,
+            "max_turns": max_turns,
+        }
+    )
 
 
 def live_topic_advance(said_point="", next_hint=""):
@@ -201,6 +203,7 @@ def live_topic_should_switch():
 
 
 # ---------------- 打断：保存 / 恢复 ----------------
+
 
 def live_topic_save_branch():
     """被打断时把当前分支存一份，聊完弹幕再接着聊。

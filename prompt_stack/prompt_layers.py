@@ -22,8 +22,9 @@ PROJECT_ROOT = os.path.abspath(os.path.join(_HERE, ".."))
 LAYERS_PATH = os.path.join(_HERE, "layers.yaml")
 
 # 语料工作区：与 rag 那条链路用同一份（项目往上三层到 _AI）
-WORLD_DIR = os.path.normpath(os.path.join(
-    PROJECT_ROOT, "..", "..", "..", "Workspaces", "World", "shenqinghan"))
+WORLD_DIR = os.path.normpath(
+    os.path.join(PROJECT_ROOT, "..", "..", "..", "Workspaces", "World", "shenqinghan")
+)
 
 _ID_RE_STR = "^[a-z][a-z0-9_]*$"
 
@@ -32,10 +33,21 @@ _BUDGET_UNITS = ("token", "turn")
 # 「事实」类来源：与人设冲突时必须赢，且只能摆在 body
 _FACT_SOURCE_KINDS = ("sqlite_memory", "sqlite_world")
 
-_LAYER_FIELDS = ("id", "label", "source_kind", "source_ref", "condition",
-                 "budget", "budget_unit", "conflict_rank", "trim_order",
-                 "can_trim", "render_position", "render_order",
-                 "render_again_at_tail")
+_LAYER_FIELDS = (
+    "id",
+    "label",
+    "source_kind",
+    "source_ref",
+    "condition",
+    "budget",
+    "budget_unit",
+    "conflict_rank",
+    "trim_order",
+    "can_trim",
+    "render_position",
+    "render_order",
+    "render_again_at_tail",
+)
 
 
 class PromptLayerSpecError(ValueError):
@@ -60,9 +72,15 @@ def _check_field_types(layer, errors):
         _layer_error(errors, lid, "budget 必须是正整数")
     if layer.get("budget_unit") not in _BUDGET_UNITS:
         _layer_error(errors, lid, f"budget_unit 只能是 {_BUDGET_UNITS}")
-    if not isinstance(layer.get("conflict_rank"), int) or layer.get("conflict_rank", -1) < 0:
+    if (
+        not isinstance(layer.get("conflict_rank"), int)
+        or layer.get("conflict_rank", -1) < 0
+    ):
         _layer_error(errors, lid, "conflict_rank 必须是非负整数")
-    if not isinstance(layer.get("render_order"), int) or layer.get("render_order", -1) < 0:
+    if (
+        not isinstance(layer.get("render_order"), int)
+        or layer.get("render_order", -1) < 0
+    ):
         _layer_error(errors, lid, "render_order 必须是非负整数")
     if layer.get("render_position") not in _RENDER_POSITIONS:
         _layer_error(errors, lid, f"render_position 只能是 {_RENDER_POSITIONS}")
@@ -94,14 +112,19 @@ def _check_constraints_layer(by_id, errors):
         return
 
     if hard.get("render_position") != "head":
-        _layer_error(errors, "constraints", "硬约束必须放在 system 最前（render_position: head）")
+        _layer_error(
+            errors, "constraints", "硬约束必须放在 system 最前（render_position: head）"
+        )
     if hard.get("render_order") != 0:
         _layer_error(errors, "constraints", "硬约束的 render_order 必须是 0")
     if hard.get("can_trim") or hard.get("trim_order") is not None:
         _layer_error(errors, "constraints", "硬约束不许参与裁剪")
 
-    ranks = [x.get("conflict_rank") for x in by_id.values()
-             if isinstance(x.get("conflict_rank"), int)]
+    ranks = [
+        x.get("conflict_rank")
+        for x in by_id.values()
+        if isinstance(x.get("conflict_rank"), int)
+    ]
     if ranks and hard.get("conflict_rank") != min(ranks):
         _layer_error(errors, "constraints", "硬约束的冲突优先级必须最高（数字最小）")
 
@@ -131,7 +154,11 @@ def _check_trim_order(layers, errors):
         order = layer.get("trim_order")
         if layer.get("can_trim"):
             if not isinstance(order, int) or order <= 0:
-                _layer_error(errors, layer.get("id"), "可裁层必须给正的 trim_order（1 = 最先被砍）")
+                _layer_error(
+                    errors,
+                    layer.get("id"),
+                    "可裁层必须给正的 trim_order（1 = 最先被砍）",
+                )
             else:
                 orders.append(order)
         elif order is not None:
@@ -152,8 +179,9 @@ def _check_conflict_and_position(by_id, errors):
         if layer.get("source_kind") not in _FACT_SOURCE_KINDS:
             continue
         if layer.get("conflict_rank", 99) >= persona.get("conflict_rank", 0):
-            _layer_error(errors, layer.get("id"),
-                         "事实层冲突优先级必须高于人设（数字更小）")
+            _layer_error(
+                errors, layer.get("id"), "事实层冲突优先级必须高于人设（数字更小）"
+            )
         if layer.get("render_position") != "body":
             _layer_error(errors, layer.get("id"), "事实层必须摆在 body 段")
 
@@ -171,8 +199,11 @@ def _check_render_order(layers, errors):
             continue
         key = (pos, order)
         if key in used:
-            _layer_error(errors, layer.get("id"),
-                         f"与 {used[key]} 抢同一个位置（{pos} #{order}）")
+            _layer_error(
+                errors,
+                layer.get("id"),
+                f"与 {used[key]} 抢同一个位置（{pos} #{order}）",
+            )
         used[key] = layer.get("id")
 
 
@@ -181,7 +212,7 @@ def prompt_layer_budget_total(spec):
     total = 0
     for layer in spec["layers"]:
         if layer.get("budget_unit") != "token":
-            continue          # 历史按轮数计，不进 token 之和
+            continue  # 历史按轮数计，不进 token 之和
         total += layer["budget"] * (2 if layer.get("render_again_at_tail") else 1)
     return total
 

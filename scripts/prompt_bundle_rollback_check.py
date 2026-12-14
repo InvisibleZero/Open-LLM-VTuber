@@ -40,9 +40,12 @@ TEMP_RULE = "C99 这是回滚验证专用规则，只应出现在临时包里"
 
 
 def _turn():
-    return prompt_turn_build(sender={"ref": "bilibili:rb", "name": "回滚验证"},
-                             utterance="随便聊聊", marker="RBCHECK",
-                             prefetched_rag={"memory": "", "world": ""})
+    return prompt_turn_build(
+        sender={"ref": "bilibili:rb", "name": "回滚验证"},
+        utterance="随便聊聊",
+        marker="RBCHECK",
+        prefetched_rag={"memory": "", "world": ""},
+    )
 
 
 def main():
@@ -53,12 +56,18 @@ def main():
     base = prompt_bundle_load(current)
     print(f"原包 {base['bundle_id']}（指纹 {base['fingerprint']}）")
 
-    tmp_world = tempfile.mkdtemp(prefix="rb_world_", dir=os.path.join(ROOT, "tests", ".tmp"))
+    tmp_world = tempfile.mkdtemp(
+        prefix="rb_world_", dir=os.path.join(ROOT, "tests", ".tmp")
+    )
     made = ""
     try:
         # 临时世界：原约束 + 一条只属于临时包的规则
-        real = open(os.path.join(pb._world_dir(), "constraints.md"), encoding="utf-8").read()
-        with open(os.path.join(tmp_world, "constraints.md"), "w", encoding="utf-8") as f:
+        real = open(
+            os.path.join(pb._world_dir(), "constraints.md"), encoding="utf-8"
+        ).read()
+        with open(
+            os.path.join(tmp_world, "constraints.md"), "w", encoding="utf-8"
+        ) as f:
             f.write(real.rstrip() + f"\n- {TEMP_RULE}\n")
 
         tmp = prompt_bundle_build(note="回滚验证临时包", world_dir=tmp_world)
@@ -76,9 +85,14 @@ def main():
         # 给临时包发通行证（回归不重跑：回滚验证的是切换机制，不是内容质量）
         path = prompt_bundle_path(made)
         import json
+
         data = json.load(open(path, encoding="utf-8"))
-        data["regression"] = {"passed": True, "fingerprint": data["fingerprint"],
-                              "passed_at": "rollback-check", "cases": 0}
+        data["regression"] = {
+            "passed": True,
+            "fingerprint": data["fingerprint"],
+            "passed_at": "rollback-check",
+            "cases": 0,
+        }
         json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False)
 
         prompt_bundle_activate(made)
@@ -91,7 +105,7 @@ def main():
 
         prompt_bundle_activate(base["bundle_id"])
         b1 = _turn()
-        back = ("C99 这是回滚验证专用规则" not in b1["system"])
+        back = "C99 这是回滚验证专用规则" not in b1["system"]
         print(f"切回原包 → system 指纹 {b1['system_hash']}，临时规则已消失={back}")
         if not back:
             print("FAIL：切回后 system 里还留着临时规则")
@@ -106,7 +120,7 @@ def main():
         # 不管成败，都把生效包恢复成原来那个，再删临时包
         try:
             prompt_bundle_activate(base["bundle_id"])
-        except Exception as e:                       # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             print(f"警告：恢复原包失败：{e}")
         if made:
             try:

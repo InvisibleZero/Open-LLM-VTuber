@@ -45,7 +45,7 @@ BRIDGE_PY = os.path.join(ROOT, "scripts", "live_bridge.py")
 # 桥启动时自己写、每 30 秒摸一次时间戳、退出时删。面板靠它认出「不是我起的桥」：
 # 只认自己手里的进程句柄时，面板重启过之后就再也停不掉旧桥，两个桥会抢同一个直播间。
 BRIDGE_PID = os.path.join(ROOT, "logs", "bridge.pid")
-BRIDGE_PID_FRESH = 90          # 秒。大于心跳间隔的 3 倍，容忍一次卡顿
+BRIDGE_PID_FRESH = 90  # 秒。大于心跳间隔的 3 倍，容忍一次卡顿
 HTML = os.path.join(ROOT, "panel.html")
 PERSONA_LIB = os.path.join(ROOT, "persona_lib.json")
 TRAIN_LIB = os.path.join(ROOT, "train_lib.json")
@@ -53,7 +53,9 @@ LIVE2D_DIR = os.path.join(ROOT, "live2d-models")
 
 AI_ROOT = r"E:\_AI"
 MODELFILE_DIR = os.path.join(AI_ROOT, r"Models\LLM\merged")
-MODELFILE = os.path.join(MODELFILE_DIR, "Modelfile.default")   # 兜底名，见 modelfile_path()
+MODELFILE = os.path.join(
+    MODELFILE_DIR, "Modelfile.default"
+)  # 兜底名，见 modelfile_path()
 GGUF_DIR = os.path.join(AI_ROOT, r"Models\LLM\gguf")
 ADAPTER_DIR = os.path.join(AI_ROOT, r"Models\LLM\adapters")
 MERGED_DIR = os.path.join(AI_ROOT, r"Models\LLM\merged")
@@ -118,14 +120,16 @@ DETACHED_PROCESS = 0x00000008
 
 # 子进程统一环境：本机调用绕过系统代理，ffmpeg 进 PATH
 BASE_ENV = dict(os.environ)
-BASE_ENV.update({
-    "NO_PROXY": "localhost,127.0.0.1,::1",
-    "no_proxy": "localhost,127.0.0.1,::1",
-    "PATH": FFMPEG_DIR + ";" + BASE_ENV.get("PATH", ""),
-    "OLLAMA_MODELS": OLLAMA_MODELS,
-    "PYTHONIOENCODING": "utf-8",
-    "PYTHONUNBUFFERED": "1",
-})
+BASE_ENV.update(
+    {
+        "NO_PROXY": "localhost,127.0.0.1,::1",
+        "no_proxy": "localhost,127.0.0.1,::1",
+        "PATH": FFMPEG_DIR + ";" + BASE_ENV.get("PATH", ""),
+        "OLLAMA_MODELS": OLLAMA_MODELS,
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUNBUFFERED": "1",
+    }
+)
 
 # ---------------------------------------------------------------- 日志
 #
@@ -142,8 +146,8 @@ _log_seq = [0]
 
 def log(text, tag="panel"):
     return log_service.log(
-        text, tag, store=LOG, lock=LOG_LOCK, seq=_log_seq,
-        clock=time.strftime)
+        text, tag, store=LOG, lock=LOG_LOCK, seq=_log_seq, clock=time.strftime
+    )
 
 
 def log_block(text, tag="panel"):
@@ -196,23 +200,32 @@ def _refresh_event_context():
         _CTX_MTIME = value
 
     return event_context_service.refresh_event_context(
-        code_state=_CODE_VERSION, ctx_mtime=_CTX_MTIME,
+        code_state=_CODE_VERSION,
+        ctx_mtime=_CTX_MTIME,
         code_version=_code_version,
         set_context=panel_events.panel_events_set_context,
-        conf=CONF, getmtime=os.path.getmtime,
+        conf=CONF,
+        getmtime=os.path.getmtime,
         load_model=lambda: get_path(load_conf(), CONF_FIELDS["llm.model"], "") or "",
         config_hash=_config_hash,
-        on_code_state=_set_code, on_ctx_mtime=_set_mtime)
+        on_code_state=_set_code,
+        on_ctx_mtime=_set_mtime,
+    )
 
 
 def _route_span(path, method, payload=None):
     # 有快照的路由不再抄一份 payload：同一份输入在轮次快照里已经是权威副本，
     # 两处都存只会让「改口径」时漏改一边。跳级事件只留「到没到、多久」。
     return event_context_service.route_span(
-        path, method, payload,
-        snapshot_routes=_SNAPSHOT_ROUTES, poll_routes=_POLL_ROUTES,
-        poll_slow_ms=POLL_SLOW_MS, refresh=_refresh_event_context,
-        span=panel_events.panel_events_span)
+        path,
+        method,
+        payload,
+        snapshot_routes=_SNAPSHOT_ROUTES,
+        poll_routes=_POLL_ROUTES,
+        poll_slow_ms=POLL_SLOW_MS,
+        refresh=_refresh_event_context,
+        span=panel_events.panel_events_span,
+    )
 
 
 def _mark_span(sp, result):
@@ -231,13 +244,13 @@ def _mark_span(sp, result):
 
 def no_proxy_open(url, data=None, timeout=10, method=None):
     """绕过系统代理访问本机服务。"""
-    return http_service.no_proxy_open(
-        url, data=data, timeout=timeout, method=method)
+    return http_service.no_proxy_open(url, data=data, timeout=timeout, method=method)
 
 
 def port_open(port, host="127.0.0.1", timeout=0.5):
     return process_service.port_open(
-        port, host=host, timeout=timeout, socket_cls=socket.socket)
+        port, host=host, timeout=timeout, socket_cls=socket.socket
+    )
 
 
 def port_pid(port):
@@ -262,8 +275,7 @@ def read_text(path):
 
 
 def ollama_models():
-    return http_service.ollama_models(
-        base=OLLAMA_BASE, open_url=no_proxy_open)
+    return http_service.ollama_models(base=OLLAMA_BASE, open_url=no_proxy_open)
 
 
 # 训练产物判定（TRAINED_PREFIX / is_proto / proto_flags）已迁到
@@ -273,8 +285,8 @@ def ollama_models():
 def latest_adapter():
     """ADAPTER_DIR 下最近改过的那份 adapter 名，给旧手动流水线兜底用。"""
     return fs_service.latest_adapter(
-        ADAPTER_DIR, listdir=os.listdir, isdir=os.path.isdir,
-        getmtime=os.path.getmtime)
+        ADAPTER_DIR, listdir=os.listdir, isdir=os.path.isdir, getmtime=os.path.getmtime
+    )
 
 
 # 模型元数据的读写已迁到 console/services/model_service.py。
@@ -363,7 +375,8 @@ def model_meta_read():
 
 def model_meta_write(model, info):
     return model_service.model_meta_write(
-        MODEL_META, model, info, read_meta=model_meta_read, write_json=_write_json)
+        MODEL_META, model, info, read_meta=model_meta_read, write_json=_write_json
+    )
 
 
 RE_KEY = config_service.RE_KEY
@@ -387,8 +400,12 @@ def load_conf():
 def apply_conf(payload):
     """薄包装：保持 panel.apply_conf 的替换点与错误消息不变。"""
     return config_service.apply_conf(
-        payload, CONF, read_text=read_text,
-        atomic_write=atomic_write, emit=panel_events.panel_events_span)
+        payload,
+        CONF,
+        read_text=read_text,
+        atomic_write=atomic_write,
+        emit=panel_events.panel_events_span,
+    )
 
 
 def state_conf():
@@ -476,6 +493,7 @@ def _name_check(name, what="档案名"):
 # 这里只保留同名同签名薄包装：log 在调用时从 panel 命名空间取，
 # external monkeypatch panel.log 对严格读取的错误日志仍然生效。
 
+
 def _read_json(path, fallback):
     return json_io.read_json(path, fallback, log)
 
@@ -494,11 +512,16 @@ def _write_json(path, data):
 # 这里只保留同名薄包装：路径、日志、conf 快照、训练库读写按调用时注入 ——
 # 外部 monkeypatch panel.train_lib / panel.train_write 对迁移里的跨库读写同样生效。
 
+
 def persona_lib():
     return persona_service.persona_lib(
-        PERSONA_LIB, train_path=TRAIN_LIB,
+        PERSONA_LIB,
+        train_path=TRAIN_LIB,
         snapshot=lambda: _chara_snapshot(load_conf()),
-        log=log, read_train=train_lib, write_train=train_write)
+        log=log,
+        read_train=train_lib,
+        write_train=train_write,
+    )
 
 
 def persona_write(data):
@@ -518,8 +541,12 @@ def _chara_snapshot(conf):
 
     get_path / CONF_FIELDS / 拆分拼接都按调用时注入，保持 monkeypatch 替换点。"""
     return persona_operations_service.chara_snapshot(
-        conf, get_path=get_path, conf_fields=CONF_FIELDS,
-        split_persona=split_persona, merge_prompt=merge_prompt)
+        conf,
+        get_path=get_path,
+        conf_fields=CONF_FIELDS,
+        split_persona=split_persona,
+        merge_prompt=merge_prompt,
+    )
 
 
 def _num_params(params):
@@ -537,24 +564,35 @@ def persona_ensure():
 
     库读写、conf 快照、Modelfile 参数、写库与日志都按调用时注入，保持替换点。"""
     return persona_operations_service.persona_ensure(
-        lib=persona_lib, persona_path=PERSONA_LIB, load_conf=load_conf,
-        snapshot=_chara_snapshot, parse_modelfile=parse_modelfile,
-        num_params=_num_params, write=persona_write, log=log)
+        lib=persona_lib,
+        persona_path=PERSONA_LIB,
+        load_conf=load_conf,
+        snapshot=_chara_snapshot,
+        parse_modelfile=parse_modelfile,
+        num_params=_num_params,
+        write=persona_write,
+        log=log,
+    )
 
 
 def persona_list(conf=None):
     """角色存档列表（实现已迁到人设业务服务）。"""
     return persona_operations_service.persona_list(
-        conf, ensure=persona_ensure, load_conf=load_conf,
-        snapshot=_chara_snapshot, online_persona=online_persona,
-        num_params=_num_params, lib_name_key=lib_name_key)
+        conf,
+        ensure=persona_ensure,
+        load_conf=load_conf,
+        snapshot=_chara_snapshot,
+        online_persona=online_persona,
+        num_params=_num_params,
+        lib_name_key=lib_name_key,
+    )
 
 
 def train_list():
     """训练档案列表（实现已迁到人设业务服务）。"""
     return persona_operations_service.train_list(
-        lib=train_lib, online_persona=online_persona,
-        lib_name_key=lib_name_key)
+        lib=train_lib, online_persona=online_persona, lib_name_key=lib_name_key
+    )
 
 
 def persona_save(body):
@@ -562,10 +600,17 @@ def persona_save(body):
 
     名字整形/校验、库读写、提示词拼接、日志与列表回调都按调用时注入。"""
     return persona_operations_service.persona_save(
-        body, ensure=persona_ensure, name_norm=_name_norm,
-        name_check=_name_check, persona_max=PERSONA_MAX,
-        lib_name_key=lib_name_key, merge_prompt=merge_prompt,
-        write=persona_write, log=log, list_fn=persona_list)
+        body,
+        ensure=persona_ensure,
+        name_norm=_name_norm,
+        name_check=_name_check,
+        persona_max=PERSONA_MAX,
+        lib_name_key=lib_name_key,
+        merge_prompt=merge_prompt,
+        write=persona_write,
+        log=log,
+        list_fn=persona_list,
+    )
 
 
 def train_save(body):
@@ -573,24 +618,34 @@ def train_save(body):
 
     只收训练层，写库与列表回调按调用时注入。"""
     return persona_operations_service.train_save(
-        body, name_norm=_name_norm, name_check=_name_check,
-        persona_max=PERSONA_MAX, lib_name_key=lib_name_key,
-        lib=train_lib, write=train_write, log=log, list_fn=train_list)
+        body,
+        name_norm=_name_norm,
+        name_check=_name_check,
+        persona_max=PERSONA_MAX,
+        lib_name_key=lib_name_key,
+        lib=train_lib,
+        write=train_write,
+        log=log,
+        list_fn=train_list,
+    )
 
 
 def _persona_find(name):
     return persona_operations_service.persona_find(
-        name, ensure=persona_ensure, lib_name_key=lib_name_key)
+        name, ensure=persona_ensure, lib_name_key=lib_name_key
+    )
 
 
 def _train_find(name):
     return persona_operations_service.train_find(
-        name, lib=train_lib, lib_name_key=lib_name_key)
+        name, lib=train_lib, lib_name_key=lib_name_key
+    )
 
 
 def _train_touch(data, it, changed, label):
     return persona_operations_service.train_touch(
-        data, it, changed, label, write=train_write, log=log)
+        data, it, changed, label, write=train_write, log=log
+    )
 
 
 # 2026-10-21：`persona_sync_chara()` / `_persona_touch()` 已删。
@@ -603,30 +658,34 @@ def _train_touch(data, it, changed, label):
 def train_sync(name, body):
     """保存训练档案后，只把训练层写回**训练档案库**。conf.yaml 一个字不碰。"""
     return persona_operations_service.train_sync(
-        name, body, find=_train_find, touch=_train_touch)
+        name, body, find=_train_find, touch=_train_touch
+    )
 
 
 def _active_chara():
     """与当前 conf 一致的那条角色存档（实现已迁到人设业务服务）。"""
     return persona_operations_service.active_chara(
-        list_fn=persona_list, find=_persona_find)
+        list_fn=persona_list, find=_persona_find
+    )
 
 
 def train_default():
     """训练页两个框的初始值，只从训练档案里取（实现已迁到人设业务服务）。"""
     return persona_operations_service.train_default(
-        lib=train_lib, online_persona=online_persona,
-        lib_name_key=lib_name_key)
+        lib=train_lib, online_persona=online_persona, lib_name_key=lib_name_key
+    )
 
 
 def persona_load(name):
     return persona_operations_service.persona_load(
-        name, ensure=persona_ensure, lib_name_key=lib_name_key)
+        name, ensure=persona_ensure, lib_name_key=lib_name_key
+    )
 
 
 def train_load(name):
     return persona_operations_service.train_load(
-        name, lib=train_lib, lib_name_key=lib_name_key)
+        name, lib=train_lib, lib_name_key=lib_name_key
+    )
 
 
 def persona_delete(name, force=False):
@@ -634,37 +693,90 @@ def persona_delete(name, force=False):
 
     只在 active 且未 force 时拒绝；库读写与列表回调按调用时注入。"""
     return persona_operations_service.persona_delete(
-        name, force, ensure=persona_ensure, list_fn=persona_list,
-        lib_name_key=lib_name_key, write=persona_write, log=log)
+        name,
+        force,
+        ensure=persona_ensure,
+        list_fn=persona_list,
+        lib_name_key=lib_name_key,
+        write=persona_write,
+        log=log,
+    )
 
 
 def train_delete(name):
     return persona_operations_service.train_delete(
-        name, lib=train_lib, lib_name_key=lib_name_key,
-        write=train_write, log=log, list_fn=train_list)
+        name,
+        lib=train_lib,
+        lib_name_key=lib_name_key,
+        write=train_write,
+        log=log,
+        list_fn=train_list,
+    )
 
 
 # ---------------------------------------------------------------- Modelfile
 
 # num_gpu 不在里面：PARAM_META 没有它的条目，前端渲染时会直接跳过，
 # 也就永远改不到 —— 界面上看不见的字段不该留在契约里（2026-10-21 清掉）。
-NUM_PARAMS = ["temperature", "top_p", "min_p", "repeat_penalty", "repeat_last_n",
-              "num_predict", "num_ctx"]
+NUM_PARAMS = [
+    "temperature",
+    "top_p",
+    "min_p",
+    "repeat_penalty",
+    "repeat_last_n",
+    "num_predict",
+    "num_ctx",
+]
 PARAM_META = {
-    "temperature":   {"label": "温度 temperature", "min": 0, "max": 1.5, "step": 0.05,
-                      "hint": "越高越发散，0.7~0.9 适合闲聊，1.1+ 容易跑偏"},
-    "top_p":         {"label": "top_p", "min": 0.1, "max": 1, "step": 0.01,
-                      "hint": "采样候选范围，0.9 常用"},
-    "min_p":         {"label": "min_p", "min": 0, "max": 0.3, "step": 0.01,
-                      "hint": "过滤低概率词，防止说出离谱内容"},
-    "repeat_penalty": {"label": "重复惩罚 repeat_penalty", "min": 1, "max": 1.6, "step": 0.01,
-                       "hint": "越高越不爱复读；太高会让句子变得别扭"},
-    "repeat_last_n": {"label": "重复检测窗口 repeat_last_n", "min": 0, "max": 512, "step": 16,
-                      "hint": "往回看多少个 token 判断重复"},
-    "num_predict":   {"label": "回复长度上限 num_predict", "min": 20, "max": 512, "step": 10,
-                      "hint": "直播建议 80~150，太长会念很久"},
-    "num_ctx":       {"label": "上下文窗口 num_ctx", "min": 2048, "max": 32768, "step": 1024,
-                      "hint": "记忆长度。低于 16384 时，长直播里历史会顶满、把 system 整段挤掉（实测会忘记自己是谁）"},
+    "temperature": {
+        "label": "温度 temperature",
+        "min": 0,
+        "max": 1.5,
+        "step": 0.05,
+        "hint": "越高越发散，0.7~0.9 适合闲聊，1.1+ 容易跑偏",
+    },
+    "top_p": {
+        "label": "top_p",
+        "min": 0.1,
+        "max": 1,
+        "step": 0.01,
+        "hint": "采样候选范围，0.9 常用",
+    },
+    "min_p": {
+        "label": "min_p",
+        "min": 0,
+        "max": 0.3,
+        "step": 0.01,
+        "hint": "过滤低概率词，防止说出离谱内容",
+    },
+    "repeat_penalty": {
+        "label": "重复惩罚 repeat_penalty",
+        "min": 1,
+        "max": 1.6,
+        "step": 0.01,
+        "hint": "越高越不爱复读；太高会让句子变得别扭",
+    },
+    "repeat_last_n": {
+        "label": "重复检测窗口 repeat_last_n",
+        "min": 0,
+        "max": 512,
+        "step": 16,
+        "hint": "往回看多少个 token 判断重复",
+    },
+    "num_predict": {
+        "label": "回复长度上限 num_predict",
+        "min": 20,
+        "max": 512,
+        "step": 10,
+        "hint": "直播建议 80~150，太长会念很久",
+    },
+    "num_ctx": {
+        "label": "上下文窗口 num_ctx",
+        "min": 2048,
+        "max": 32768,
+        "step": 1024,
+        "hint": "记忆长度。低于 16384 时，长直播里历史会顶满、把 system 整段挤掉（实测会忘记自己是谁）",
+    },
 }
 
 MF_RE_SYSTEM = re.compile(r'SYSTEM\s+"""(.*?)"""', re.DOTALL)
@@ -682,8 +794,10 @@ def modelfile_path():
     选择逻辑在服务里，这里只传当前的 MODELFILE_DIR / MODELFILE 与模型名。
     """
     return modelfile_service.modelfile_path(
-        MODELFILE_DIR, MODELFILE,
-        get_path(load_conf(), CONF_FIELDS["llm.model"], "") or "")
+        MODELFILE_DIR,
+        MODELFILE,
+        get_path(load_conf(), CONF_FIELDS["llm.model"], "") or "",
+    )
 
 
 def parse_modelfile():
@@ -693,8 +807,12 @@ def parse_modelfile():
     # panel 保留路径选择与文件读取；正则按调用时从 panel 命名空间传入，
     # 外部 monkeypatch panel.MF_RE_* 仍然生效。
     return modelfile_service.parse_modelfile_text(
-        txt, re_from=MF_RE_FROM, re_template=MF_RE_TEMPLATE,
-        re_system=MF_RE_SYSTEM, re_param=MF_RE_PARAM)
+        txt,
+        re_from=MF_RE_FROM,
+        re_template=MF_RE_TEMPLATE,
+        re_system=MF_RE_SYSTEM,
+        re_param=MF_RE_PARAM,
+    )
 
 
 def modelfile_target():
@@ -705,8 +823,10 @@ def modelfile_target():
     选择逻辑在服务里；模型名为空时退回 panel.modelfile_path，替换点不变。
     """
     return modelfile_service.modelfile_target(
-        MODELFILE_DIR, get_path(load_conf(), CONF_FIELDS["llm.model"], "") or "",
-        modelfile_path)
+        MODELFILE_DIR,
+        get_path(load_conf(), CONF_FIELDS["llm.model"], "") or "",
+        modelfile_path,
+    )
 
 
 def write_modelfile(system, params, keep_stops=True):
@@ -717,8 +837,14 @@ def write_modelfile(system, params, keep_stops=True):
     modelfile_target / NUM_PARAMS / atomic_write 仍然生效。
     """
     return modelfile_service.write_modelfile(
-        system, params, current=parse_modelfile(), target=modelfile_target(),
-        write=atomic_write, keep_stops=keep_stops, num_params=NUM_PARAMS)
+        system,
+        params,
+        current=parse_modelfile(),
+        target=modelfile_target(),
+        write=atomic_write,
+        keep_stops=keep_stops,
+        num_params=NUM_PARAMS,
+    )
 
 
 def coerce_param(k, v):
@@ -753,16 +879,26 @@ def live_bridge_sens_words(block):
 
 def live_bridge_parse():
     return bridge_config_service.parse_config(
-        BRIDGE_PY, read_text=read_text, fields=BRIDGE_FIELDS,
-        line_re=BRIDGE_RE, sens_re=BRIDGE_SENS_RE,
-        sens_words_fn=live_bridge_sens_words)
+        BRIDGE_PY,
+        read_text=read_text,
+        fields=BRIDGE_FIELDS,
+        line_re=BRIDGE_RE,
+        sens_re=BRIDGE_SENS_RE,
+        sens_words_fn=live_bridge_sens_words,
+    )
 
 
 def live_bridge_write(values=None, sensitive=None):
     return bridge_config_service.write_config(
-        values, sensitive, bridge_py=BRIDGE_PY, read_text=read_text,
-        write=atomic_write, fields=BRIDGE_FIELDS,
-        sens_re=BRIDGE_SENS_RE, sens_words_fn=live_bridge_sens_words)
+        values,
+        sensitive,
+        bridge_py=BRIDGE_PY,
+        read_text=read_text,
+        write=atomic_write,
+        fields=BRIDGE_FIELDS,
+        sens_re=BRIDGE_SENS_RE,
+        sens_words_fn=live_bridge_sens_words,
+    )
 
 
 # ---------------------------------------------------------------- live_bridge 运行时
@@ -772,6 +908,7 @@ def live_bridge_write(values=None, sensitive=None):
 # load_conf、CONF_FIELDS、_spawn、kill_tree、log、ROOT、UV_EXE、os.remove 以及
 # live_bridge_status/running/pid_file 都按调用时从本命名空间取，外部 monkeypatch
 # 与拆分前完全一致。服务不 import panel / panel_events。
+
 
 def live_bridge_pid_file():
     return bridge_runtime_service.pid_file(BRIDGE_PID, BRIDGE_PID_FRESH)
@@ -783,30 +920,45 @@ def live_bridge_running():
 
 def live_bridge_status():
     return bridge_runtime_service.status(
-        running=live_bridge_running, pid_file=live_bridge_pid_file, ctl=Ctl)
+        running=live_bridge_running, pid_file=live_bridge_pid_file, ctl=Ctl
+    )
 
 
 def live_bridge_start():
     return bridge_runtime_service.start(
-        status=live_bridge_status, port_open=port_open,
-        load_conf=load_conf, get_path=get_path, conf_fields=CONF_FIELDS,
-        spawn=_spawn, ctl=Ctl, root=ROOT, uv_exe=UV_EXE, log=log)
+        status=live_bridge_status,
+        port_open=port_open,
+        load_conf=load_conf,
+        get_path=get_path,
+        conf_fields=CONF_FIELDS,
+        spawn=_spawn,
+        ctl=Ctl,
+        root=ROOT,
+        uv_exe=UV_EXE,
+        log=log,
+    )
 
 
 def live_bridge_stop():
     return bridge_runtime_service.stop(
-        running=live_bridge_running, pid_file=live_bridge_pid_file,
-        kill_tree=kill_tree, ctl=Ctl, log=log, remove=os.remove,
-        pid_path=BRIDGE_PID)
+        running=live_bridge_running,
+        pid_file=live_bridge_pid_file,
+        kill_tree=kill_tree,
+        ctl=Ctl,
+        log=log,
+        remove=os.remove,
+        pid_path=BRIDGE_PID,
+    )
 
 
 # ---------------------------------------------------------------- 进程管理
+
 
 class Ctl:
     server = None
     bridge = None
     bridge_proc = None
-    bridge_dirty = False           # 参数存过但桥还没重启（界面要标黄提醒）
+    bridge_dirty = False  # 参数存过但桥还没重启（界面要标黄提醒）
     index = None
     ollama = None
 
@@ -814,10 +966,17 @@ class Ctl:
 def _spawn(cmd, cwd, tag, detached=False):
     """detached=True 用于 Ollama：脱离控制台，关面板窗口 / Ctrl+C 不会把它一起带走。"""
     return process_service.spawn(
-        cmd, cwd, tag, detached=detached, log=log, base_env=BASE_ENV,
-        popen=subprocess.Popen, thread_factory=threading.Thread,
+        cmd,
+        cwd,
+        tag,
+        detached=detached,
+        log=log,
+        base_env=BASE_ENV,
+        popen=subprocess.Popen,
+        thread_factory=threading.Thread,
         new_process_group=CREATE_NEW_PROCESS_GROUP,
-        detached_process=DETACHED_PROCESS)
+        detached_process=DETACHED_PROCESS,
+    )
 
 
 # ---------------------------------------------------------------- 主服务运行时
@@ -827,24 +986,39 @@ def _spawn(cmd, cwd, tag, detached=False):
 # kill_tree、time.sleep、log、Ctl、ROOT、UV_EXE 都按调用时从本命名空间取，
 # 外部 monkeypatch 与拆分前完全一致。服务不 import panel / panel_events。
 
+
 def server_status():
     return server_runtime_service.status(
-        port_open=port_open, port_pid=port_pid,
-        proc_start_time=proc_start_time, conf=CONF,
+        port_open=port_open,
+        port_pid=port_pid,
+        proc_start_time=proc_start_time,
+        conf=CONF,
         getmtime=os.path.getmtime,
-        strftime=time.strftime, localtime=time.localtime)
+        strftime=time.strftime,
+        localtime=time.localtime,
+    )
 
 
 def start_server():
     return server_runtime_service.start(
-        port_open=port_open, spawn=_spawn, sleep=time.sleep,
-        ctl=Ctl, root=ROOT, uv_exe=UV_EXE)
+        port_open=port_open,
+        spawn=_spawn,
+        sleep=time.sleep,
+        ctl=Ctl,
+        root=ROOT,
+        uv_exe=UV_EXE,
+    )
 
 
 def stop_server():
     return server_runtime_service.stop(
-        port_pid=port_pid, kill_tree=kill_tree, sleep=time.sleep,
-        port_open=port_open, ctl=Ctl, log=log)
+        port_pid=port_pid,
+        kill_tree=kill_tree,
+        sleep=time.sleep,
+        port_open=port_open,
+        ctl=Ctl,
+        log=log,
+    )
 
 
 # ---------------- 桌宠客户端（官方 Electron 版） ----------------
@@ -862,39 +1036,69 @@ DESK = {"proc": None, "mode": "", "_at": 0, "_st": None}
 
 def desk_exe():
     return desk_service.desk_exe(
-        isfile=os.path.isfile, isdir=os.path.isdir, listdir=os.listdir,
-        expandvars=os.path.expandvars, join=os.path.join)
+        isfile=os.path.isfile,
+        isdir=os.path.isdir,
+        listdir=os.listdir,
+        expandvars=os.path.expandvars,
+        join=os.path.join,
+    )
 
 
 def desk_proc_running():
     return desk_service.desk_proc_running(
-        run=subprocess.run, creationflags=CREATE_NO_WINDOW)
+        run=subprocess.run, creationflags=CREATE_NO_WINDOW
+    )
 
 
 def desk_cdp(expr, timeout=8):
     return desk_service.desk_cdp(
-        expr, port=DESK_CDP, timeout=timeout,
+        expr,
+        port=DESK_CDP,
+        timeout=timeout,
         list_url=lambda url, t: urllib.request.build_opener(
-            urllib.request.ProxyHandler({})).open(url, timeout=t).read(),
-        dumps=json.dumps, loads=json.loads)
+            urllib.request.ProxyHandler({})
+        )
+        .open(url, timeout=t)
+        .read(),
+        dumps=json.dumps,
+        loads=json.loads,
+    )
 
 
 def desk_status(force=False):
     return desk_service.desk_status(
-        force, state=DESK, now=time.time(), exe=desk_exe,
-        proc_running=desk_proc_running, port_open=port_open,
-        port=DESK_CDP, basename=os.path.basename)
+        force,
+        state=DESK,
+        now=time.time(),
+        exe=desk_exe,
+        proc_running=desk_proc_running,
+        port_open=port_open,
+        port=DESK_CDP,
+        basename=os.path.basename,
+    )
 
 
 def desk_start(mode="pet"):
     return desk_service.desk_start(
-        mode, state=DESK, exe=desk_exe, port_open=port_open,
-        start_server=start_server, proc_running=desk_proc_running,
-        cdp=desk_cdp, popen=subprocess.Popen, sleep=time.sleep, log=log,
-        env=BASE_ENV, dirname=os.path.dirname, devnull=subprocess.DEVNULL,
+        mode,
+        state=DESK,
+        exe=desk_exe,
+        port_open=port_open,
+        start_server=start_server,
+        proc_running=desk_proc_running,
+        cdp=desk_cdp,
+        popen=subprocess.Popen,
+        sleep=time.sleep,
+        log=log,
+        env=BASE_ENV,
+        dirname=os.path.dirname,
+        devnull=subprocess.DEVNULL,
         new_process_group=CREATE_NEW_PROCESS_GROUP,
-        detached_process=DETACHED_PROCESS, port=DESK_CDP,
-        main_port=desk_service.MAIN_PORT, loads=json.loads)
+        detached_process=DETACHED_PROCESS,
+        port=DESK_CDP,
+        main_port=desk_service.MAIN_PORT,
+        loads=json.loads,
+    )
 
 
 # ---------------- 我说的话（真实语料） ----------------
@@ -915,19 +1119,34 @@ CORPUS = {"_at": 0, "_st": None}
 
 def corpus_status(force=False):
     return corpus_service.corpus_status(
-        force, state=CORPUS, now=time.time(), corpus_dir=CORPUS_DIR,
-        collect_py=COLLECT_PY, isfile=os.path.isfile, open_file=open,
-        loads=json.loads, strftime=time.strftime, localtime=time.localtime,
-        getmtime=os.path.getmtime, join=os.path.join)
+        force,
+        state=CORPUS,
+        now=time.time(),
+        corpus_dir=CORPUS_DIR,
+        collect_py=COLLECT_PY,
+        isfile=os.path.isfile,
+        open_file=open,
+        loads=json.loads,
+        strftime=time.strftime,
+        localtime=time.localtime,
+        getmtime=os.path.getmtime,
+        join=os.path.join,
+    )
 
 
 def corpus_collect():
     return corpus_service.corpus_collect(
-        collect_py=COLLECT_PY, train_proj=TRAIN_PROJ,
-        status=corpus_status, merge_questions=corpus_merge_questions,
-        summary=source_summary, log=log, run=subprocess.run,
-        python=sys.executable, creationflags=CREATE_NO_WINDOW,
-        isfile=os.path.isfile)
+        collect_py=COLLECT_PY,
+        train_proj=TRAIN_PROJ,
+        status=corpus_status,
+        merge_questions=corpus_merge_questions,
+        summary=source_summary,
+        log=log,
+        run=subprocess.run,
+        python=sys.executable,
+        creationflags=CREATE_NO_WINDOW,
+        isfile=os.path.isfile,
+    )
 
 
 # ---------------- 训练素材源（三源同构） ----------------
@@ -950,8 +1169,12 @@ SOURCE_KINDS = ("seeds", "corpus", "live")
 # regression 不是训练源（不参与训练），但和另外三个一样可编辑、可看 ——
 # 它是训练库的 role=regression 子集，复用训练库目录，只按 role 过滤题目。
 SOURCE_EDITABLE = ("seeds", "corpus", "live", "regression")
-SOURCE_LABEL = {"seeds": "训练库", "corpus": "我说的话", "live": "直播历史",
-                "regression": "回归测试库"}
+SOURCE_LABEL = {
+    "seeds": "训练库",
+    "corpus": "我说的话",
+    "live": "直播历史",
+    "regression": "回归测试库",
+}
 SOURCE_HINT = {
     "seeds": "人工或 teacher 造的问答对，有答案、质量最高",
     "corpus": "从直播历史汇总去重后的真人提问，还没答案",
@@ -978,14 +1201,24 @@ def sources_cfg():
     实现在 source_config_service，这里只注入路径、读取、库列表。
     """
     return source_config_service.sources_cfg(
-        cfg_path=SOURCE_CFG, read_json_loose=_read_json_loose,
-        isfile=os.path.isfile, kinds=SOURCE_KINDS, seeds_list=seeds_list)
+        cfg_path=SOURCE_CFG,
+        read_json_loose=_read_json_loose,
+        isfile=os.path.isfile,
+        kinds=SOURCE_KINDS,
+        seeds_list=seeds_list,
+    )
 
 
 def sources_cfg_save(body):
     return source_config_service.sources_cfg_save(
-        body, cfg_path=SOURCE_CFG, current=sources_cfg, kinds=SOURCE_KINDS,
-        makedirs=os.makedirs, write_json=_write_json, summary=source_summary)
+        body,
+        cfg_path=SOURCE_CFG,
+        current=sources_cfg,
+        kinds=SOURCE_KINDS,
+        makedirs=os.makedirs,
+        write_json=_write_json,
+        summary=source_summary,
+    )
 
 
 def source_dir(kind, lib=""):
@@ -996,8 +1229,13 @@ def source_dir(kind, lib=""):
     source_questions 按 role 过滤。
     """
     return source_config_service.source_dir(
-        kind, lib, slug_re=SLUG_RE, seed_dir=SEED_DIR,
-        corpus_dir=CORPUS_DIR, live_dir=LIVE_DIR)
+        kind,
+        lib,
+        slug_re=SLUG_RE,
+        seed_dir=SEED_DIR,
+        corpus_dir=CORPUS_DIR,
+        live_dir=LIVE_DIR,
+    )
 
 
 def _source_row_id(idx, question):
@@ -1007,23 +1245,37 @@ def _source_row_id(idx, question):
 def source_want(row):
     """一条问题想要几个答案。没写过这个字段的老数据按默认值算。"""
     return source_query_service.source_want(
-        row, want_default=SOURCE_WANT_DEFAULT, want_max=SOURCE_WANT_MAX)
+        row, want_default=SOURCE_WANT_DEFAULT, want_max=SOURCE_WANT_MAX
+    )
 
 
 def source_questions(kind, lib=""):
     """某源的问题清单（还没合答案）。实现在 source_query_service。"""
     return source_query_service.source_questions(
-        kind, lib, source_dir=source_dir, read_jsonl=_answer_read_jsonl,
-        qfile=SOURCE_QFILE, want_default=SOURCE_WANT_DEFAULT,
-        row_id=_source_row_id, want_of=source_want)
+        kind,
+        lib,
+        source_dir=source_dir,
+        read_jsonl=_answer_read_jsonl,
+        qfile=SOURCE_QFILE,
+        want_default=SOURCE_WANT_DEFAULT,
+        row_id=_source_row_id,
+        want_of=source_want,
+    )
 
 
 def source_books(kind, lib=""):
     """这个源下所有答案本（一个老师一本）。实现在 source_query_service。"""
     return source_query_service.source_books(
-        kind, lib, source_dir=source_dir, read_jsonl=_answer_read_jsonl,
-        isdir=os.path.isdir, listdir=os.listdir, strftime=time.strftime,
-        localtime=time.localtime, getmtime=os.path.getmtime)
+        kind,
+        lib,
+        source_dir=source_dir,
+        read_jsonl=_answer_read_jsonl,
+        isdir=os.path.isdir,
+        listdir=os.listdir,
+        strftime=time.strftime,
+        localtime=time.localtime,
+        getmtime=os.path.getmtime,
+    )
 
 
 def source_answer_aid(row, idx=0):
@@ -1034,8 +1286,14 @@ def source_answer_aid(row, idx=0):
 def source_answer_map(kind, lib, book):
     """一本答案本 → {条目编号: [行, 行...]}。实现在 source_query_service。"""
     return source_query_service.source_answer_map(
-        kind, lib, book, source_dir=source_dir, read_jsonl=_answer_read_jsonl,
-        basename=os.path.basename, aid_of=source_answer_aid)
+        kind,
+        lib,
+        book,
+        source_dir=source_dir,
+        read_jsonl=_answer_read_jsonl,
+        basename=os.path.basename,
+        aid_of=source_answer_aid,
+    )
 
 
 def source_best_book(kind, lib=""):
@@ -1051,38 +1309,60 @@ def answer_matches(row, question):
 def source_coverage(kind, lib="", book=""):
     """这个源有几条问题、其中几条已经有答案。实现在 source_query_service。"""
     return source_query_service.source_coverage(
-        kind, lib, book, questions=source_questions, best_book=source_best_book,
-        answer_map=source_answer_map, matches=answer_matches)
+        kind,
+        lib,
+        book,
+        questions=source_questions,
+        best_book=source_best_book,
+        answer_map=source_answer_map,
+        matches=answer_matches,
+    )
 
 
 def source_summary():
     """几个源各什么状态，塞进 /api/state 给训练页铺卡片。"""
     return source_query_service.source_summary(
-        sources_cfg=sources_cfg, seeds_list=seeds_list, kinds=SOURCE_KINDS,
-        source_dir=source_dir, books=source_books, coverage=source_coverage,
-        label=SOURCE_LABEL, hint=SOURCE_HINT, isdir=os.path.isdir)
+        sources_cfg=sources_cfg,
+        seeds_list=seeds_list,
+        kinds=SOURCE_KINDS,
+        source_dir=source_dir,
+        books=source_books,
+        coverage=source_coverage,
+        label=SOURCE_LABEL,
+        hint=SOURCE_HINT,
+        isdir=os.path.isdir,
+    )
 
 
 def source_page(q):
     """编辑器的一页。按源取条目、带上答案、按关键词过滤、分页。"""
     return source_query_service.source_page(
-        q, source_dir=source_dir, best_book=source_best_book,
-        answer_map=source_answer_map, questions=source_questions,
-        matches=answer_matches, books=source_books, qfile=SOURCE_QFILE,
-        editable=SOURCE_EDITABLE, isfile=os.path.isfile, basename=os.path.basename)
+        q,
+        source_dir=source_dir,
+        best_book=source_best_book,
+        answer_map=source_answer_map,
+        questions=source_questions,
+        matches=answer_matches,
+        books=source_books,
+        qfile=SOURCE_QFILE,
+        editable=SOURCE_EDITABLE,
+        isfile=os.path.isfile,
+        basename=os.path.basename,
+    )
 
 
 def _source_qfile_path(kind, lib):
     """可编辑源的问题清单路径；还没有问题清单的源返回空串。"""
     return source_query_service.source_qfile_path(
-        kind, lib, source_dir=source_dir, qfile=SOURCE_QFILE,
-        isfile=os.path.isfile)
+        kind, lib, source_dir=source_dir, qfile=SOURCE_QFILE, isfile=os.path.isfile
+    )
 
 
 def _source_write_jsonl(path, rows):
     """整份重写 jsonl。实现在 source_mutation_service（先写 .tmp 再替换）。"""
     return source_mutation_service.source_write_jsonl(
-        path, rows, makedirs=os.makedirs, replace=os.replace, open_file=open)
+        path, rows, makedirs=os.makedirs, replace=os.replace, open_file=open
+    )
 
 
 def source_item_save(body):
@@ -1092,12 +1372,20 @@ def source_item_save(body):
     答案进答案本，同一个问题挂几个答案都能单独改删。
     """
     return source_mutation_service.source_item_save(
-        body, editable=SOURCE_EDITABLE, qfile_path=_source_qfile_path,
-        read_jsonl=_answer_read_jsonl, write_jsonl=_source_write_jsonl,
-        summary=source_summary, row_id=_source_row_id,
-        want_default=SOURCE_WANT_DEFAULT, want_max=SOURCE_WANT_MAX,
+        body,
+        editable=SOURCE_EDITABLE,
+        qfile_path=_source_qfile_path,
+        read_jsonl=_answer_read_jsonl,
+        write_jsonl=_source_write_jsonl,
+        summary=source_summary,
+        row_id=_source_row_id,
+        want_default=SOURCE_WANT_DEFAULT,
+        want_max=SOURCE_WANT_MAX,
         now=lambda: time.strftime("%Y-%m-%d %H:%M"),
-        label=SOURCE_LABEL, tag=SOURCE_TAG, log=log)
+        label=SOURCE_LABEL,
+        tag=SOURCE_TAG,
+        log=log,
+    )
 
 
 def source_answer_save(body):
@@ -1106,13 +1394,22 @@ def source_answer_save(body):
     实现在 source_mutation_service；答案本一行一条，同一问题可以有很多行。
     """
     return source_mutation_service.source_answer_save(
-        body, editable=SOURCE_EDITABLE, qfile_path=_source_qfile_path,
-        read_jsonl=_answer_read_jsonl, write_jsonl=_source_write_jsonl,
-        summary=source_summary, best_book=source_best_book,
-        answer_aid=source_answer_aid, answer_fingerprint=answer_fingerprint,
+        body,
+        editable=SOURCE_EDITABLE,
+        qfile_path=_source_qfile_path,
+        read_jsonl=_answer_read_jsonl,
+        write_jsonl=_source_write_jsonl,
+        summary=source_summary,
+        best_book=source_best_book,
+        answer_aid=source_answer_aid,
+        answer_fingerprint=answer_fingerprint,
         answer_entry=answer_entry,
         now=lambda: time.strftime("%Y-%m-%d %H:%M"),
-        basename=os.path.basename, label=SOURCE_LABEL, tag=SOURCE_TAG, log=log)
+        basename=os.path.basename,
+        label=SOURCE_LABEL,
+        tag=SOURCE_TAG,
+        log=log,
+    )
 
 
 def answer_book_ensure(kind, lib, book, teacher):
@@ -1122,10 +1419,20 @@ def answer_book_ensure(kind, lib, book, teacher):
     头行记真名，界面显示与训练读取不会再各说一套。
     """
     return source_mutation_service.answer_book_ensure(
-        kind, lib, book, teacher, source_dir=source_dir, isfile=os.path.isfile,
-        makedirs=os.makedirs, write_jsonl=_source_write_jsonl,
+        kind,
+        lib,
+        book,
+        teacher,
+        source_dir=source_dir,
+        isfile=os.path.isfile,
+        makedirs=os.makedirs,
+        write_jsonl=_source_write_jsonl,
         now=lambda: time.strftime("%Y-%m-%d %H:%M"),
-        basename=os.path.basename, label=SOURCE_LABEL, tag=SOURCE_TAG, log=log)
+        basename=os.path.basename,
+        label=SOURCE_LABEL,
+        tag=SOURCE_TAG,
+        log=log,
+    )
 
 
 def source_book_delete(body):
@@ -1134,10 +1441,18 @@ def source_book_delete(body):
     实现在 source_mutation_service；不直接删文件，改名成 `.bak` 留着。
     """
     return source_mutation_service.source_book_delete(
-        body, editable=SOURCE_EDITABLE, source_dir=source_dir,
-        isfile=os.path.isfile, replace=os.replace, read_jsonl=_answer_read_jsonl,
-        summary=source_summary, basename=os.path.basename,
-        label=SOURCE_LABEL, tag=SOURCE_TAG, log=log)
+        body,
+        editable=SOURCE_EDITABLE,
+        source_dir=source_dir,
+        isfile=os.path.isfile,
+        replace=os.replace,
+        read_jsonl=_answer_read_jsonl,
+        summary=source_summary,
+        basename=os.path.basename,
+        label=SOURCE_LABEL,
+        tag=SOURCE_TAG,
+        log=log,
+    )
 
 
 def source_answer_delete(body):
@@ -1146,20 +1461,39 @@ def source_answer_delete(body):
     实现在 source_mutation_service；只删第一条命中，重复答案不连带删。
     """
     return source_mutation_service.source_answer_delete(
-        body, editable=SOURCE_EDITABLE, qfile_path=_source_qfile_path,
-        read_jsonl=_answer_read_jsonl, write_jsonl=_source_write_jsonl,
-        summary=source_summary, best_book=source_best_book,
-        books=source_books, answer_aid=source_answer_aid,
-        basename=os.path.basename, label=SOURCE_LABEL, tag=SOURCE_TAG, log=log)
+        body,
+        editable=SOURCE_EDITABLE,
+        qfile_path=_source_qfile_path,
+        read_jsonl=_answer_read_jsonl,
+        write_jsonl=_source_write_jsonl,
+        summary=source_summary,
+        best_book=source_best_book,
+        books=source_books,
+        answer_aid=source_answer_aid,
+        basename=os.path.basename,
+        label=SOURCE_LABEL,
+        tag=SOURCE_TAG,
+        log=log,
+    )
 
 
 def source_item_delete(body):
     """删条目：问题和答案一起删，不留孤儿行。实现在 source_mutation_service。"""
     return source_mutation_service.source_item_delete(
-        body, editable=SOURCE_EDITABLE, source_dir=source_dir, qfile=SOURCE_QFILE,
-        isfile=os.path.isfile, isdir=os.path.isdir, listdir=os.listdir,
-        read_jsonl=_answer_read_jsonl, write_jsonl=_source_write_jsonl,
-        summary=source_summary, label=SOURCE_LABEL, tag=SOURCE_TAG, log=log)
+        body,
+        editable=SOURCE_EDITABLE,
+        source_dir=source_dir,
+        qfile=SOURCE_QFILE,
+        isfile=os.path.isfile,
+        isdir=os.path.isdir,
+        listdir=os.listdir,
+        read_jsonl=_answer_read_jsonl,
+        write_jsonl=_source_write_jsonl,
+        summary=source_summary,
+        label=SOURCE_LABEL,
+        tag=SOURCE_TAG,
+        log=log,
+    )
 
 
 def corpus_merge_questions():
@@ -1168,10 +1502,17 @@ def corpus_merge_questions():
     实现在 source_mutation_service；已并入过的不重复干，只并新出现的条目。
     """
     return source_mutation_service.corpus_merge_questions(
-        source_dir=source_dir, qfile=SOURCE_QFILE, isfile=os.path.isfile,
-        read_jsonl=_answer_read_jsonl, write_jsonl=_source_write_jsonl,
-        summary=source_summary, row_id=_source_row_id,
-        want_default=SOURCE_WANT_DEFAULT, tag=SOURCE_TAG, log=log)
+        source_dir=source_dir,
+        qfile=SOURCE_QFILE,
+        isfile=os.path.isfile,
+        read_jsonl=_answer_read_jsonl,
+        write_jsonl=_source_write_jsonl,
+        summary=source_summary,
+        row_id=_source_row_id,
+        want_default=SOURCE_WANT_DEFAULT,
+        tag=SOURCE_TAG,
+        log=log,
+    )
 
 
 def source_import_live():
@@ -1180,12 +1521,22 @@ def source_import_live():
     只收 human 行 —— ai 的回答是当前模型自己生成的，拿去训练等于自我蒸馏。
     """
     return source_mutation_service.source_import_live(
-        chat_hist_dir=CHAT_HIST_DIR, live_dir=LIVE_DIR, qfile=SOURCE_QFILE,
-        isdir=os.path.isdir, listdir=os.listdir, makedirs=os.makedirs,
-        isfile=os.path.isfile, read_jsonl=_answer_read_jsonl,
-        write_jsonl=_source_write_jsonl, summary=source_summary,
-        want_default=SOURCE_WANT_DEFAULT, tag=SOURCE_TAG, log=log,
-        open_file=open, loads=json.loads)
+        chat_hist_dir=CHAT_HIST_DIR,
+        live_dir=LIVE_DIR,
+        qfile=SOURCE_QFILE,
+        isdir=os.path.isdir,
+        listdir=os.listdir,
+        makedirs=os.makedirs,
+        isfile=os.path.isfile,
+        read_jsonl=_answer_read_jsonl,
+        write_jsonl=_source_write_jsonl,
+        summary=source_summary,
+        want_default=SOURCE_WANT_DEFAULT,
+        tag=SOURCE_TAG,
+        log=log,
+        open_file=open,
+        loads=json.loads,
+    )
 
 
 # ---------------------------------------------------------------- IndexTTS-2
@@ -1203,9 +1554,11 @@ EMO_NAMES = ["喜", "怒", "哀", "惧", "厌恶", "低落", "惊", "平静"]
 # load_conf、CONF_FIELDS 都按调用时从本命名空间取，外部 monkeypatch 与拆分前一致。
 # 服务不 import panel / panel_events。
 
+
 def index_health(timeout=1.5):
     return index_runtime_service.health(
-        port=INDEX_PORT, timeout=timeout, open_url=no_proxy_open)
+        port=INDEX_PORT, timeout=timeout, open_url=no_proxy_open
+    )
 
 
 def proc_start_time(pid):
@@ -1220,25 +1573,43 @@ _VOICE_CACHE = {"sig": None, "items": []}
 _PACK_CACHE = {"t": 0.0, "items": []}
 _SCAN_CACHE = {"mtime": None, "items": {}}
 
+
 def index_status():
     """语音页 / 概览卡要的 TTS 状态。实现在 index_runtime_service。"""
     return index_runtime_service.status(
-        port=INDEX_PORT, port_open=port_open, health=index_health,
-        list_voices=list_voices, get_path=get_path, load_conf=load_conf,
-        conf_fields=CONF_FIELDS)
+        port=INDEX_PORT,
+        port_open=port_open,
+        health=index_health,
+        list_voices=list_voices,
+        get_path=get_path,
+        load_conf=load_conf,
+        conf_fields=CONF_FIELDS,
+    )
 
 
 def start_index():
     return index_runtime_service.start(
-        port=INDEX_PORT, port_open=port_open, exists=os.path.exists,
-        index_py=INDEX_PY, index_server=INDEX_SERVER,
-        index_tts_dir=INDEX_TTS_DIR, spawn=_spawn, ctl=Ctl)
+        port=INDEX_PORT,
+        port_open=port_open,
+        exists=os.path.exists,
+        index_py=INDEX_PY,
+        index_server=INDEX_SERVER,
+        index_tts_dir=INDEX_TTS_DIR,
+        spawn=_spawn,
+        ctl=Ctl,
+    )
 
 
 def stop_index():
     return index_runtime_service.stop(
-        port=INDEX_PORT, port_open=port_open, port_pid=port_pid,
-        kill_tree=kill_tree, sleep=time.sleep, ctl=Ctl, log=log)
+        port=INDEX_PORT,
+        port_open=port_open,
+        port_pid=port_pid,
+        kill_tree=kill_tree,
+        sleep=time.sleep,
+        ctl=Ctl,
+        log=log,
+    )
 
 
 # ---------- 音色文件（voices/ 目录：上传 / 删除 / 混合）
@@ -1252,6 +1623,7 @@ def stop_index():
 # 这里只保留同名薄包装：三处目录、AUDIO_EXT、三份缓存、time / os、wav_duration、
 # voice_meta / voice_store / save_voice_store / log 都按调用时从本命名空间取。
 # 服务不 import panel / panel_events。
+
 
 def voice_meta():
     """批量导入元数据。实现在 voice_meta_service；读取走调用时的 _read_json_loose。"""
@@ -1277,8 +1649,12 @@ def voice_store():
 def save_voice_store(d):
     """写语音存档。实现在 voice_meta_service；目录与原子写回调在调用时注入。"""
     return voice_meta_service.save_voice_store(
-        d, path=VOICE_STORE, directory=INDEX_VOICES,
-        write_json=_write_json, makedirs=os.makedirs)
+        d,
+        path=VOICE_STORE,
+        directory=INDEX_VOICES,
+        write_json=_write_json,
+        makedirs=os.makedirs,
+    )
 
 
 def _emo_sane(raw):
@@ -1302,31 +1678,40 @@ def set_voice_emo(body):
     name 可以是 stem 也可以是绝对路径（素材库音色），统一按 stem 落盘。
     """
     return voice_meta_service.set_voice_emo(
-        body, voice_file=voice_file, blend_dir=INDEX_BLEND,
-        read_store=voice_store, write_store=save_voice_store,
-        sane_emo=_emo_sane, now=time.strftime,
+        body,
+        voice_file=voice_file,
+        blend_dir=INDEX_BLEND,
+        read_store=voice_store,
+        write_store=save_voice_store,
+        sane_emo=_emo_sane,
+        now=time.strftime,
         invalidate_cache=lambda: _VOICE_CACHE.__setitem__("sig", None),
-        log=log)
+        log=log,
+    )
 
 
 def _pack_files(force=False):
     """voice-packs 下所有音频的绝对路径。实现在 voice_file_service。"""
     return voice_file_service.pack_files(
-        force, packs_dir=INDEX_PACKS, audio_ext=AUDIO_EXT, cache=_PACK_CACHE,
-        os_module=os, time_module=time)
+        force,
+        packs_dir=INDEX_PACKS,
+        audio_ext=AUDIO_EXT,
+        cache=_PACK_CACHE,
+        os_module=os,
+        time_module=time,
+    )
 
 
 def _pack_meta():
     """素材的基频/时长/分组（voice_pack_scan.py 产出），按 rel 索引。实现在 voice_file_service。"""
     return voice_file_service.pack_meta(
-        scan_path=INDEX_SCAN, cache=_SCAN_CACHE,
-        getmtime=os.path.getmtime, os_module=os)
+        scan_path=INDEX_SCAN, cache=_SCAN_CACHE, getmtime=os.path.getmtime, os_module=os
+    )
 
 
 def _dir_audio(d):
     """目录下一层的音频文件名（子目录一律跳过）。实现在 voice_file_service。"""
-    return voice_file_service.dir_audio(
-        d, audio_ext=AUDIO_EXT, os_module=os)
+    return voice_file_service.dir_audio(d, audio_ext=AUDIO_EXT, os_module=os)
 
 
 def list_voices(force=False):
@@ -1340,18 +1725,33 @@ def list_voices(force=False):
     去重：voices 里带 rel 的（批量导入时的清理版）会把它在素材库里的源文件收起来。
     """
     return voice_file_service.list_voices(
-        force, voices_dir=INDEX_VOICES, blend_dir=INDEX_BLEND,
-        packs_dir=INDEX_PACKS, audio_ext=AUDIO_EXT, voice_cache=_VOICE_CACHE,
-        pack_files=_pack_files, pack_meta=_pack_meta, voice_meta=voice_meta,
-        voice_store=voice_store, wav_duration=wav_duration,
-        os_module=os, time_module=time)
+        force,
+        voices_dir=INDEX_VOICES,
+        blend_dir=INDEX_BLEND,
+        packs_dir=INDEX_PACKS,
+        audio_ext=AUDIO_EXT,
+        voice_cache=_VOICE_CACHE,
+        pack_files=_pack_files,
+        pack_meta=_pack_meta,
+        voice_meta=voice_meta,
+        voice_store=voice_store,
+        wav_duration=wav_duration,
+        os_module=os,
+        time_module=time,
+    )
 
 
 def save_voice(filename, b64):
     """把上传的 base64 音频落进 voices 根。实现在 voice_file_service。"""
     return voice_file_service.save_voice(
-        filename, b64, voices_dir=INDEX_VOICES, audio_ext=AUDIO_EXT, log=log,
-        b64decode=base64.b64decode, os_module=os)
+        filename,
+        b64,
+        voices_dir=INDEX_VOICES,
+        audio_ext=AUDIO_EXT,
+        log=log,
+        b64decode=base64.b64decode,
+        os_module=os,
+    )
 
 
 def delete_voice(ref):
@@ -1361,10 +1761,17 @@ def delete_voice(ref):
     会留一个指向空气的 speaker。要删先去概览切到别的音色。
     """
     return voice_file_service.delete_voice(
-        ref, load_conf=load_conf, get_path=get_path,
-        speaker_field=CONF_FIELDS["index.speaker"], list_voices=list_voices,
-        read_store=voice_store, write_store=save_voice_store,
-        voice_cache=_VOICE_CACHE, log=log, os_module=os)
+        ref,
+        load_conf=load_conf,
+        get_path=get_path,
+        speaker_field=CONF_FIELDS["index.speaker"],
+        list_voices=list_voices,
+        read_store=voice_store,
+        write_store=save_voice_store,
+        voice_cache=_VOICE_CACHE,
+        log=log,
+        os_module=os,
+    )
 
 
 def voice_file(ref):
@@ -1374,8 +1781,12 @@ def voice_file(ref):
     素材库的绝对路径、以及**老 conf 里只写 stem 的混合音色**（文件已经搬进 blend 目录）。
     """
     return voice_file_service.voice_file(
-        ref, list_voices=list_voices, blend_dir=INDEX_BLEND,
-        audio_ext=AUDIO_EXT, os_module=os)
+        ref,
+        list_voices=list_voices,
+        blend_dir=INDEX_BLEND,
+        audio_ext=AUDIO_EXT,
+        os_module=os,
+    )
 
 
 def _ffmpeg_exe():
@@ -1389,8 +1800,12 @@ def _preview_cleanup(keep=8, hours=6):
     实现在 voice_blend_service。
     """
     return voice_blend_service.preview_cleanup(
-        preview_dir=INDEX_PREVIEW, keep=keep, hours=hours,
-        os_module=os, time_module=time)
+        preview_dir=INDEX_PREVIEW,
+        keep=keep,
+        hours=hours,
+        os_module=os,
+        time_module=time,
+    )
 
 
 def blend_voices(items, preview=False):
@@ -1408,11 +1823,24 @@ def blend_voices(items, preview=False):
     用来「勾好组合先听效果，确认了再正式生成 blend_」。
     """
     return voice_blend_service.blend_voices(
-        items, preview, voice_file=voice_file, ffmpeg_exe=_ffmpeg_exe,
-        wav_duration=wav_duration, log=log, clean_af=CLEAN_AF,
-        env=BASE_ENV, temp_root=AI_ROOT, preview_dir=INDEX_PREVIEW,
-        blend_dir=INDEX_BLEND, run=subprocess.run, mkdtemp=tempfile.mkdtemp,
-        time_module=time, os_module=os, re_module=re, shutil_module=shutil)
+        items,
+        preview,
+        voice_file=voice_file,
+        ffmpeg_exe=_ffmpeg_exe,
+        wav_duration=wav_duration,
+        log=log,
+        clean_af=CLEAN_AF,
+        env=BASE_ENV,
+        temp_root=AI_ROOT,
+        preview_dir=INDEX_PREVIEW,
+        blend_dir=INDEX_BLEND,
+        run=subprocess.run,
+        mkdtemp=tempfile.mkdtemp,
+        time_module=time,
+        os_module=os,
+        re_module=re,
+        shutil_module=shutil,
+    )
 
 
 def _blend_dir_migrate():
@@ -1423,8 +1851,14 @@ def _blend_dir_migrate():
     index.speaker —— 音色是「包内容」，写 conf 的唯一入口是直播间页「上播」。
     """
     return voice_blend_service.blend_dir_migrate(
-        voices_dir=INDEX_VOICES, blend_dir=INDEX_BLEND, dir_audio=_dir_audio,
-        voice_cache=_VOICE_CACHE, log=log, os_module=os, time_module=time)
+        voices_dir=INDEX_VOICES,
+        blend_dir=INDEX_BLEND,
+        dir_audio=_dir_audio,
+        voice_cache=_VOICE_CACHE,
+        log=log,
+        os_module=os,
+        time_module=time,
+    )
 
 
 def wav_duration_bytes(raw):
@@ -1434,18 +1868,26 @@ def wav_duration_bytes(raw):
 
 # ---------- 语音合成（面板试听 / 主服务每轮对话各调一次）
 
+
 def no_proxy_bytes(url, data, timeout=300):
     """POST JSON 并读回字节；实现在 index_synth_service。"""
     return index_synth_service.no_proxy_bytes(
-        url, data, timeout=timeout, urllib_module=urllib, time_module=time)
+        url, data, timeout=timeout, urllib_module=urllib, time_module=time
+    )
 
 
 def index_synth(body):
     """整理 /tts 参数并合成；实现在 index_synth_service。"""
     return index_synth_service.synth(
-        body, port_open=port_open, health=index_health,
-        no_proxy_bytes=no_proxy_bytes, wav_duration_bytes=wav_duration_bytes,
-        port=INDEX_PORT, base64_module=base64, unquote=unquote)
+        body,
+        port_open=port_open,
+        health=index_health,
+        no_proxy_bytes=no_proxy_bytes,
+        wav_duration_bytes=wav_duration_bytes,
+        port=INDEX_PORT,
+        base64_module=base64,
+        unquote=unquote,
+    )
 
 
 # ---------------------------------------------------------------- Ollama
@@ -1462,15 +1904,14 @@ def index_synth(body):
 # kill_tree、log、state_conf、time 都按调用时从本命名空间取，外部 monkeypatch 与
 # 拆分前完全一致。服务不 import panel / panel_events。
 
+
 def ollama_ps():
     """已加载进显存的模型。size 是实际占用，vram 是其中在显存里的部分。"""
-    return ollama_runtime_service.ps(
-        base=OLLAMA_BASE, open_url=no_proxy_open)
+    return ollama_runtime_service.ps(base=OLLAMA_BASE, open_url=no_proxy_open)
 
 
 def ollama_version():
-    return ollama_runtime_service.version(
-        base=OLLAMA_BASE, open_url=no_proxy_open)
+    return ollama_runtime_service.version(base=OLLAMA_BASE, open_url=no_proxy_open)
 
 
 def ollama_proc_name(pid):
@@ -1479,38 +1920,67 @@ def ollama_proc_name(pid):
 
 def ollama_status():
     return ollama_runtime_service.status(
-        port_open=port_open, port_pid=port_pid, ctl=Ctl,
-        proc_start_time=proc_start_time, proc_name=ollama_proc_name,
-        models=ollama_models, version=ollama_version, ps=ollama_ps,
-        proto_flags=proto_flags, exe=OLLAMA_EXE, models_dir=OLLAMA_MODELS,
-        strftime=time.strftime, localtime=time.localtime)
+        port_open=port_open,
+        port_pid=port_pid,
+        ctl=Ctl,
+        proc_start_time=proc_start_time,
+        proc_name=ollama_proc_name,
+        models=ollama_models,
+        version=ollama_version,
+        ps=ollama_ps,
+        proto_flags=proto_flags,
+        exe=OLLAMA_EXE,
+        models_dir=OLLAMA_MODELS,
+        strftime=time.strftime,
+        localtime=time.localtime,
+    )
 
 
 def start_ollama():
     return ollama_runtime_service.start(
-        port_open=port_open, status=ollama_status, exists=os.path.exists,
-        exe=OLLAMA_EXE, ai_root=AI_ROOT, ctl=Ctl, spawn=_spawn,
-        sleep=time.sleep, version=ollama_version, log=log,
-        dirname=os.path.dirname)
+        port_open=port_open,
+        status=ollama_status,
+        exists=os.path.exists,
+        exe=OLLAMA_EXE,
+        ai_root=AI_ROOT,
+        ctl=Ctl,
+        spawn=_spawn,
+        sleep=time.sleep,
+        version=ollama_version,
+        log=log,
+        dirname=os.path.dirname,
+    )
 
 
 def stop_ollama():
     return ollama_runtime_service.stop(
-        port_open=port_open, port_pid=port_pid, kill_tree=kill_tree,
-        sleep=time.sleep, ctl=Ctl, log=log)
+        port_open=port_open,
+        port_pid=port_pid,
+        kill_tree=kill_tree,
+        sleep=time.sleep,
+        ctl=Ctl,
+        log=log,
+    )
 
 
 def ollama_unload(model=None):
     """把模型从显存里踢出去（keep_alive=0），腾给 IndexTTS 用。"""
     return ollama_runtime_service.unload(
-        model, ps=ollama_ps, base=OLLAMA_BASE, open_url=no_proxy_open, log=log)
+        model, ps=ollama_ps, base=OLLAMA_BASE, open_url=no_proxy_open, log=log
+    )
 
 
 def ollama_warm(model=None):
     """空提示词预热：把模型提前加载进显存，第一条弹幕不用等。"""
     return ollama_runtime_service.warm(
-        model, state_conf=state_conf, port_open=port_open, base=OLLAMA_BASE,
-        open_url=no_proxy_open, log=log, time_module=time)
+        model,
+        state_conf=state_conf,
+        port_open=port_open,
+        base=OLLAMA_BASE,
+        open_url=no_proxy_open,
+        log=log,
+        time_module=time,
+    )
 
 
 # ---------------------------------------------------------------- 长任务
@@ -1533,6 +2003,7 @@ def task_status():
 
 # ---------------------------------------------------------------- 训练库（训练素材）
 
+
 def _read_json_loose(path, default=None):
     """宽松读取任意结构的 json；实现已迁到 console/services/json_io.py。
 
@@ -1544,8 +2015,8 @@ def _read_json_loose(path, default=None):
 def train_py():
     """训练侧用 LLM-Train 自己的虚拟环境，别和控制台共用。"""
     return seed_library_service.train_py(
-        train_dir=TRAIN_DIR, uv_exe=UV_EXE, join=os.path.join,
-        isfile=os.path.isfile)
+        train_dir=TRAIN_DIR, uv_exe=UV_EXE, join=os.path.join, isfile=os.path.isfile
+    )
 
 
 def lib_question_path(lib_dir):
@@ -1556,7 +2027,8 @@ def lib_question_path(lib_dir):
     实际训练入口不认」的清单。没有 questions.jsonl 的库就当它还没有问题本。
     """
     return seed_library_service.lib_question_path(
-        lib_dir, qfile=SOURCE_QFILE, join=os.path.join, isfile=os.path.isfile)
+        lib_dir, qfile=SOURCE_QFILE, join=os.path.join, isfile=os.path.isfile
+    )
 
 
 def seeds_list():
@@ -1568,12 +2040,19 @@ def seeds_list():
     这里改成：有问题本（新格式）就现场数，还没有问题本的半成品库才回落到 meta。
     """
     return seed_library_service.seeds_list(
-        seed_dir=SEED_DIR, qfile=SOURCE_QFILE, join=os.path.join,
-        isdir=os.path.isdir, listdir=os.listdir, isfile=os.path.isfile,
-        getsize=os.path.getsize, read_json_loose=_read_json_loose,
-        question_path=lib_question_path, source_questions=source_questions,
+        seed_dir=SEED_DIR,
+        qfile=SOURCE_QFILE,
+        join=os.path.join,
+        isdir=os.path.isdir,
+        listdir=os.listdir,
+        isfile=os.path.isfile,
+        getsize=os.path.getsize,
+        read_json_loose=_read_json_loose,
+        question_path=lib_question_path,
+        source_questions=source_questions,
         source_answer_map=source_answer_map,
-        source_best_book=source_best_book)
+        source_best_book=source_best_book,
+    )
 
 
 def seeds_create(body):
@@ -1587,23 +2066,47 @@ def seeds_create(body):
     会显示「还没有可编辑的问题清单」，连「新增一条」都点不了，等于建了个死本。
     """
     return seed_library_service.seeds_create(
-        body, seed_dir=SEED_DIR, source_cfg=SOURCE_CFG, qfile=SOURCE_QFILE,
-        slug_re=SLUG_RE, task_busy=task_busy,
-        task_name=lambda: TASK["name"] or "未命名", join=os.path.join,
-        exists=os.path.exists, makedirs=os.makedirs, dirname=os.path.dirname,
-        write_json=_write_json, read_json_loose=_read_json_loose, open_file=open,
-        strftime=time.strftime, tag=SOURCE_TAG, log=log,
-        source_summary=source_summary, seeds_list=seeds_list)
+        body,
+        seed_dir=SEED_DIR,
+        source_cfg=SOURCE_CFG,
+        qfile=SOURCE_QFILE,
+        slug_re=SLUG_RE,
+        task_busy=task_busy,
+        task_name=lambda: TASK["name"] or "未命名",
+        join=os.path.join,
+        exists=os.path.exists,
+        makedirs=os.makedirs,
+        dirname=os.path.dirname,
+        write_json=_write_json,
+        read_json_loose=_read_json_loose,
+        open_file=open,
+        strftime=time.strftime,
+        tag=SOURCE_TAG,
+        log=log,
+        source_summary=source_summary,
+        seeds_list=seeds_list,
+    )
 
 
 def seeds_delete(slug):
     return seed_library_service.seeds_delete(
-        slug, seed_dir=SEED_DIR, source_cfg=SOURCE_CFG, slug_re=SLUG_RE,
-        task_busy=task_busy, join=os.path.join, isdir=os.path.isdir,
-        rmtree=shutil.rmtree, sources_cfg=sources_cfg, seeds_list=seeds_list,
-        read_json_loose=_read_json_loose, makedirs=os.makedirs,
-        dirname=os.path.dirname, write_json=_write_json, log=log,
-        source_summary=source_summary)
+        slug,
+        seed_dir=SEED_DIR,
+        source_cfg=SOURCE_CFG,
+        slug_re=SLUG_RE,
+        task_busy=task_busy,
+        join=os.path.join,
+        isdir=os.path.isdir,
+        rmtree=shutil.rmtree,
+        sources_cfg=sources_cfg,
+        seeds_list=seeds_list,
+        read_json_loose=_read_json_loose,
+        makedirs=os.makedirs,
+        dirname=os.path.dirname,
+        write_json=_write_json,
+        log=log,
+        source_summary=source_summary,
+    )
 
 
 # ---------------------------------------------------------------- 答案本
@@ -1617,8 +2120,12 @@ def answer_teacher_slug(teacher):
 def answer_book_path(lib, teacher):
     """一本答案 = 一个库 × 一个老师。放在库自己的目录里，删库时连带一起没。"""
     return answer_book_service.answer_book_path(
-        lib, teacher, seed_dir=SEED_DIR, teacher_slug=answer_teacher_slug,
-        join=os.path.join)
+        lib,
+        teacher,
+        seed_dir=SEED_DIR,
+        teacher_slug=answer_teacher_slug,
+        join=os.path.join,
+    )
 
 
 def answer_fingerprint(persona_text, style_text):
@@ -1637,29 +2144,39 @@ def answer_entry(qid, question, answer, ph, sh):
     两边写的是同一批 answers/*.jsonl，各起各的字段名等于互相读不懂。
     （面板要自己写答案本时用它，不能 import 训练脚本：那是另一个虚拟环境。）"""
     return answer_book_service.answer_entry(
-        qid, question, answer, ph, sh, qhash=answer_qhash,
-        strftime=time.strftime)
+        qid, question, answer, ph, sh, qhash=answer_qhash, strftime=time.strftime
+    )
 
 
 def _answer_read_jsonl(path):
     return answer_book_service.answer_read_jsonl(
-        path, isfile=os.path.isfile, open_file=open, loads=json.loads)
+        path, isfile=os.path.isfile, open_file=open, loads=json.loads
+    )
 
 
 def _answer_question_ids(lib_dir):
     """库里每条问题的编号。"""
     return answer_book_service.answer_question_ids(
-        lib_dir, question_path=lib_question_path, read_jsonl=_answer_read_jsonl)
+        lib_dir, question_path=lib_question_path, read_jsonl=_answer_read_jsonl
+    )
 
 
 def answer_state(lib, teacher, persona_name):
     """这本答案现在什么状态 —— 界面靠它决定要不要提示「按新人设重答」。"""
     return answer_book_service.answer_state(
-        lib, teacher, persona_name, seed_dir=SEED_DIR, join=os.path.join,
-        question_path=lib_question_path, read_jsonl=_answer_read_jsonl,
-        find_train=_train_find, fingerprint=answer_fingerprint,
-        book_path=answer_book_path, teacher_slug=answer_teacher_slug,
-        basename=os.path.basename)
+        lib,
+        teacher,
+        persona_name,
+        seed_dir=SEED_DIR,
+        join=os.path.join,
+        question_path=lib_question_path,
+        read_jsonl=_answer_read_jsonl,
+        find_train=_train_find,
+        fingerprint=answer_fingerprint,
+        book_path=answer_book_path,
+        teacher_slug=answer_teacher_slug,
+        basename=os.path.basename,
+    )
 
 
 # ---------------------------------------------------------------- 训练流水线
@@ -1670,6 +2187,7 @@ def answer_state(lib, teacher, persona_name):
 # 这里只保留同名薄包装：TASK、忙闲判定、spawn、log、线程工厂、HTTP、素材与答案本、
 # 基座、语音服务、工具探测、产物目录、模型出处登记、时钟都按调用时从本命名空间取，
 # 外部 monkeypatch 与拆分前完全一致。服务不 import panel / panel_events。
+
 
 def base_tag(path):
     """Qwen2.5-7B-Instruct → qwen2.5-7b，用来拼模型名。实现已迁到训练前置服务。"""
@@ -1692,8 +2210,13 @@ def train_base_list():
     缓存仍是面板这份 _TRAIN_BASE_CACHE（扫盘结果 60 秒内复用）。
     """
     return train_preflight_service.train_base_list(
-        HF_DIR, HF_BASE, check=train_base_check, cache=_TRAIN_BASE_CACHE,
-        now=time.time, tag=base_tag)
+        HF_DIR,
+        HF_BASE,
+        check=train_base_check,
+        cache=_TRAIN_BASE_CACHE,
+        now=time.time,
+        tag=base_tag,
+    )
 
 
 def online_persona():
@@ -1721,9 +2244,16 @@ def run_pipeline(name, steps, cleanup=None, on_success=None):
     都按调用时从本命名空间取，外部 monkeypatch 与拆分前完全一致。
     """
     return train_pipeline_service.run_pipeline(
-        name, steps, cleanup=cleanup, on_success=on_success,
-        task=TASK, task_busy=task_busy, spawn=_spawn, log=log,
-        thread_factory=threading.Thread)
+        name,
+        steps,
+        cleanup=cleanup,
+        on_success=on_success,
+        task=TASK,
+        task_busy=task_busy,
+        spawn=_spawn,
+        log=log,
+        thread_factory=threading.Thread,
+    )
 
 
 def unload_ollama_models():
@@ -1733,8 +2263,12 @@ def unload_ollama_models():
     外部 monkeypatch 与拆分前完全一致。
     """
     return train_pipeline_service.unload_ollama_models(
-        urlopen=urllib.request.urlopen, request_cls=urllib.request.Request,
-        dumps=json.dumps, loads=json.loads, log=log)
+        urlopen=urllib.request.urlopen,
+        request_cls=urllib.request.Request,
+        dumps=json.dumps,
+        loads=json.loads,
+        log=log,
+    )
 
 
 # 训练产物的 Modelfile。参数不再是硬编码：训练档案里那组采样参数会原样写进
@@ -1763,16 +2297,21 @@ def mf_lines(params):
 
 # 训练档案没填采样参数时的兜底，和之前硬编码的那组保持一致
 DEFAULT_MF_PARAMS = {
-    "temperature": 0.8, "top_p": 0.9, "min_p": 0.05,
-    "repeat_penalty": 1.2, "repeat_last_n": 128,
-    "num_predict": 120, "num_ctx": 16384,
+    "temperature": 0.8,
+    "top_p": 0.9,
+    "min_p": 0.05,
+    "repeat_penalty": 1.2,
+    "repeat_last_n": 128,
+    "num_predict": 120,
+    "num_ctx": 16384,
 }
 
 
 def _exe_ok(path):
     """绝对路径看文件在不在；相对名（PATH 里的 ollama）看能不能找到。"""
     return train_preflight_service.exe_ok(
-        path, isabs=os.path.isabs, isfile=os.path.isfile, which=shutil.which)
+        path, isabs=os.path.isabs, isfile=os.path.isfile, which=shutil.which
+    )
 
 
 def train_lora_go(cfg):
@@ -1782,24 +2321,49 @@ def train_lora_go(cfg):
     时钟等依赖都按调用时从本命名空间取，外部 monkeypatch 与拆分前完全一致。
     """
     return train_pipeline_service.train_lora_go(
-        cfg, task=TASK, task_busy=task_busy, log=log, sources_cfg=sources_cfg,
-        source_kinds=SOURCE_KINDS, source_dir=source_dir,
-        source_label=SOURCE_LABEL, source_questions=source_questions,
-        hf_base=HF_BASE, train_base_list=train_base_list, base_tag=base_tag,
-        quant_tags=QUANT_TAGS, train_find=_train_find,
+        cfg,
+        task=TASK,
+        task_busy=task_busy,
+        log=log,
+        sources_cfg=sources_cfg,
+        source_kinds=SOURCE_KINDS,
+        source_dir=source_dir,
+        source_label=SOURCE_LABEL,
+        source_questions=source_questions,
+        hf_base=HF_BASE,
+        train_base_list=train_base_list,
+        base_tag=base_tag,
+        quant_tags=QUANT_TAGS,
+        train_find=_train_find,
         answer_fingerprint=answer_fingerprint,
         answer_teacher_slug=answer_teacher_slug,
-        source_best_book=source_best_book, source_coverage=source_coverage,
+        source_best_book=source_best_book,
+        source_coverage=source_coverage,
         source_answer_map=source_answer_map,
-        answer_book_ensure=answer_book_ensure, port_open=port_open,
-        index_port=INDEX_PORT, stop_index=stop_index, ollama_exe=OLLAMA_EXE,
-        quantize_exe=QUANTIZE_EXE, exe_ok=_exe_ok, name_norm=_name_norm,
-        name_check=_name_check, build_dir=BUILD_DIR, adapter_dir=ADAPTER_DIR,
-        merged_dir=MERGED_DIR, gguf_dir=GGUF_DIR, train_dir=TRAIN_DIR,
-        llamacpp_dir=LLAMACPP_DIR, train_py=train_py,
-        unload_models=unload_ollama_models, model_meta_write=model_meta_write,
-        modelfile_tpl=MODELFILE_TPL, default_mf_params=DEFAULT_MF_PARAMS,
-        mf_lines=mf_lines, run_pipeline=run_pipeline, strftime=time.strftime)
+        answer_book_ensure=answer_book_ensure,
+        port_open=port_open,
+        index_port=INDEX_PORT,
+        stop_index=stop_index,
+        ollama_exe=OLLAMA_EXE,
+        quantize_exe=QUANTIZE_EXE,
+        exe_ok=_exe_ok,
+        name_norm=_name_norm,
+        name_check=_name_check,
+        build_dir=BUILD_DIR,
+        adapter_dir=ADAPTER_DIR,
+        merged_dir=MERGED_DIR,
+        gguf_dir=GGUF_DIR,
+        train_dir=TRAIN_DIR,
+        llamacpp_dir=LLAMACPP_DIR,
+        train_py=train_py,
+        unload_models=unload_ollama_models,
+        model_meta_write=model_meta_write,
+        modelfile_tpl=MODELFILE_TPL,
+        default_mf_params=DEFAULT_MF_PARAMS,
+        mf_lines=mf_lines,
+        run_pipeline=run_pipeline,
+        strftime=time.strftime,
+    )
 
 
 # ---------------------------------------------------------------- 模型重建 / 测试
@@ -1823,19 +2387,35 @@ def assemble_modelfile():
     输出约束；`style` 只可能来自旧 conf 里那两行哨兵分隔出来的尾巴（历史数据）。
     """
     return model_lifecycle_service.assemble_modelfile(
-        load_conf=load_conf, get_path=get_path, conf_fields=CONF_FIELDS,
-        split_persona=split_persona, active_chara=_active_chara,
-        default_params=DEFAULT_MF_PARAMS, num_params=_num_params,
-        coerce_param=coerce_param, write_modelfile=write_modelfile, log=log)
+        load_conf=load_conf,
+        get_path=get_path,
+        conf_fields=CONF_FIELDS,
+        split_persona=split_persona,
+        active_chara=_active_chara,
+        default_params=DEFAULT_MF_PARAMS,
+        num_params=_num_params,
+        coerce_param=coerce_param,
+        write_modelfile=write_modelfile,
+        log=log,
+    )
 
 
 def rebuild_model(model_name):
     return model_lifecycle_service.rebuild_model(
-        model_name, busy=task_busy, task=TASK, port_open=port_open,
-        assemble=assemble_modelfile, exe=OLLAMA_EXE, env=BASE_ENV,
-        modelfile_path=modelfile_path, log=log, subprocess=subprocess,
+        model_name,
+        busy=task_busy,
+        task=TASK,
+        port_open=port_open,
+        assemble=assemble_modelfile,
+        exe=OLLAMA_EXE,
+        env=BASE_ENV,
+        modelfile_path=modelfile_path,
+        log=log,
+        subprocess=subprocess,
         create_new_process_group=CREATE_NEW_PROCESS_GROUP,
-        thread_factory=threading.Thread, dirname=os.path.dirname)
+        thread_factory=threading.Thread,
+        dirname=os.path.dirname,
+    )
 
 
 def llm_warm(model=None, keep_alive=None):
@@ -1851,8 +2431,13 @@ def llm_warm(model=None, keep_alive=None):
     from prompt_stack.prompt_turn import prompt_conf_read
 
     return model_lifecycle_service.llm_warm(
-        model, keep_alive, read_conf=prompt_conf_read, base=OLLAMA_BASE,
-        open_url=no_proxy_open, time_module=time)
+        model,
+        keep_alive,
+        read_conf=prompt_conf_read,
+        base=OLLAMA_BASE,
+        open_url=no_proxy_open,
+        time_module=time,
+    )
 
 
 def llm_warm_view(body):
@@ -1860,8 +2445,15 @@ def llm_warm_view(body):
     return model_lifecycle_service.llm_warm_view(body, warm=llm_warm, log=log)
 
 
-def chat_test(prompt, model=None, history=None, record=True, sender=None,
-              prefetched_rag=None, bundle_id=None):
+def chat_test(
+    prompt,
+    model=None,
+    history=None,
+    record=True,
+    sender=None,
+    prefetched_rag=None,
+    bundle_id=None,
+):
     """一次问答。system / 消息 / 参数全部走唯一出口 `prompt_turn_build()`。
 
     history = [{"role","content"}]，只放最近几轮 —— 上下文越长越吃 KV cache，
@@ -1883,20 +2475,30 @@ def chat_test(prompt, model=None, history=None, record=True, sender=None,
     bundle_error_cls = ()
     if bundle_id:
         from prompt_stack import prompt_bundle
+
         load_bundle = prompt_bundle.prompt_bundle_load
         bundle_error_cls = prompt_bundle.PromptBundleError
     return chat_service.chat_test(
-        prompt, model, history, record, sender, prefetched_rag, bundle_id,
+        prompt,
+        model,
+        history,
+        record,
+        sender,
+        prefetched_rag,
+        bundle_id,
         build=prompt_turn.prompt_turn_build,
         answer_gate=prompt_turn.prompt_turn_answer_gate,
         snapshot=prompt_turn.prompt_turn_snapshot,
-        load_bundle=load_bundle, bundle_error_cls=bundle_error_cls,
-        open_chat=no_proxy_open, ollama_base=OLLAMA_BASE,
+        load_bundle=load_bundle,
+        bundle_error_cls=bundle_error_cls,
+        open_chat=no_proxy_open,
+        ollama_base=OLLAMA_BASE,
         events_turn=panel_events.panel_events_turn,
         events_current_trace=panel_events.panel_events_current_trace,
         events_trace_id=panel_events.panel_events_trace_id,
         md5_hex=lambda text: hashlib.md5(text.encode("utf-8")).hexdigest()[:12],
-        time_module=time)
+        time_module=time,
+    )
 
 
 # ---------------------------------------------------------------- 对话测试
@@ -1914,28 +2516,40 @@ CHAT_CTX_TURNS = 6
 
 def chat_log_read():
     return chat_service.chat_log_read(
-        log_path=CHAT_LOG, max_items=CHAT_LOG_MAX,
-        json_module=json, open_func=open)
+        log_path=CHAT_LOG, max_items=CHAT_LOG_MAX, json_module=json, open_func=open
+    )
 
 
 def chat_log_write(items):
     return chat_service.chat_log_write(
-        items, log_path=CHAT_LOG, max_items=CHAT_LOG_MAX,
-        json_module=json, os_module=os, open_func=open)
+        items,
+        log_path=CHAT_LOG,
+        max_items=CHAT_LOG_MAX,
+        json_module=json,
+        os_module=os,
+        open_func=open,
+    )
 
 
 def chat_combo():
     """卡头顶那行「现在聊的是哪套」。全部读 conf，和「上播」写的是同一份数据。"""
     return chat_service.chat_combo(
-        load_conf=load_conf, active_chara=_active_chara, get_path=get_path,
-        conf_fields=CONF_FIELDS, basename=os.path.basename,
-        splitext=os.path.splitext)
+        load_conf=load_conf,
+        active_chara=_active_chara,
+        get_path=get_path,
+        conf_fields=CONF_FIELDS,
+        basename=os.path.basename,
+        splitext=os.path.splitext,
+    )
 
 
 def chat_log_get():
     return chat_service.chat_log_get(
-        max_items=CHAT_LOG_MAX, ctx_turns=CHAT_CTX_TURNS,
-        read_items=chat_log_read, combo=chat_combo)
+        max_items=CHAT_LOG_MAX,
+        ctx_turns=CHAT_CTX_TURNS,
+        read_items=chat_log_read,
+        combo=chat_combo,
+    )
 
 
 def chat_clear():
@@ -1964,35 +2578,41 @@ def _sender_parse(raw, bench=False):
 # 显存不够，都只该让这一轮少一段设定，不该让观众听不到回复。
 # 所以这里一律吞异常 —— 但要留下 `degraded` 标记，让快照能看出「这轮没检索」。
 
-RAG_DB = os.path.join(ROOT, "..", "..", "..", "Workspaces", "World",
-                      "shenqinghan", "world.db")
-_RAG_DOWN = {"reason": None}   # 一旦挂了就不再每轮重试（重试要等 15 秒加载模型）
+RAG_DB = os.path.join(
+    ROOT, "..", "..", "..", "Workspaces", "World", "shenqinghan", "world.db"
+)
+_RAG_DOWN = {"reason": None}  # 一旦挂了就不再每轮重试（重试要等 15 秒加载模型）
 _RAG_LOCK = threading.Lock()
 
 
 def _rag_load_prompt_layers():
     """延迟导入 prompt_stack，导入异常由服务侧的 try 捕获。"""
     from prompt_stack.prompt_turn import prompt_rag_layers
+
     return prompt_rag_layers
 
 
 def _rag_load_index_build():
     from rag.rag_world import rag_index_build
+
     return rag_index_build
 
 
 def _rag_load_memory_write():
     from rag.rag_memory import rag_memory_write
+
     return rag_memory_write
 
 
 def _rag_load_memory_list():
     from rag.rag_memory import rag_memory_list
+
     return rag_memory_list
 
 
 def _rag_load_memory_forget():
     from rag.rag_memory import rag_memory_forget
+
     return rag_memory_forget
 
 
@@ -2012,9 +2632,15 @@ def _rag_for_turn(uid, prompt):
     调用时从本命名空间取，外部 monkeypatch 与拆分前一致。
     """
     return rag_console_service.rag_for_turn(
-        uid, prompt, db_path=RAG_DB, state=_RAG_DOWN, lock=_RAG_LOCK,
-        load_layers=_rag_load_prompt_layers, log_block=log_block,
-        format_exc=traceback.format_exc)
+        uid,
+        prompt,
+        db_path=RAG_DB,
+        state=_RAG_DOWN,
+        lock=_RAG_LOCK,
+        load_layers=_rag_load_prompt_layers,
+        log_block=log_block,
+        format_exc=traceback.format_exc,
+    )
 
 
 def rag_kb_status():
@@ -2023,9 +2649,15 @@ def rag_kb_status():
     逻辑在 rag_console_service，这里只注入路径、sqlite 连接与降级状态。
     """
     import sqlite3
+
     return rag_console_service.rag_kb_status(
-        db_path=RAG_DB, state=_RAG_DOWN, connect=sqlite3.connect,
-        exists=os.path.exists, dirname=os.path.dirname, join=os.path.join)
+        db_path=RAG_DB,
+        state=_RAG_DOWN,
+        connect=sqlite3.connect,
+        exists=os.path.exists,
+        dirname=os.path.dirname,
+        join=os.path.join,
+    )
 
 
 def rag_rebuild():
@@ -2036,10 +2668,16 @@ def rag_rebuild():
     实现已迁到 rag_console_service，loader 的导入异常仍在原 try 内捕获。
     """
     return rag_console_service.rag_rebuild(
-        db_path=RAG_DB, exists=os.path.exists, dirname=os.path.dirname,
-        join=os.path.join, load_index_build=_rag_load_index_build,
-        clock=time.perf_counter, log=log, log_block=log_block,
-        format_exc=traceback.format_exc)
+        db_path=RAG_DB,
+        exists=os.path.exists,
+        dirname=os.path.dirname,
+        join=os.path.join,
+        load_index_build=_rag_load_index_build,
+        clock=time.perf_counter,
+        log=log,
+        log_block=log_block,
+        format_exc=traceback.format_exc,
+    )
 
 
 def rag_retry():
@@ -2051,8 +2689,11 @@ def rag_retry():
     仍按调用时从本命名空间取。
     """
     return rag_console_service.rag_retry(
-        state=_RAG_DOWN, lock=_RAG_LOCK, rag_for_turn=_rag_for_turn,
-        clock=time.perf_counter)
+        state=_RAG_DOWN,
+        lock=_RAG_LOCK,
+        rag_for_turn=_rag_for_turn,
+        clock=time.perf_counter,
+    )
 
 
 def _memory_note_local(uid, text):
@@ -2063,19 +2704,26 @@ def _memory_note_local(uid, text):
     实现已迁到 rag_console_service，线程启动器仍从本命名空间取 threading。
     """
     return rag_console_service.memory_note_local(
-        uid, text, db_path=RAG_DB, load_write=_rag_load_memory_write,
-        log=log, start_thread=_start_daemon_thread)
+        uid,
+        text,
+        db_path=RAG_DB,
+        load_write=_rag_load_memory_write,
+        log=log,
+        start_thread=_start_daemon_thread,
+    )
 
 
 def mem_list(q):
     """看某个观众记了什么。实现已迁到 rag_console_service。"""
     return rag_console_service.mem_list(
-        q, db_path=RAG_DB, load_list=_rag_load_memory_list)
+        q, db_path=RAG_DB, load_list=_rag_load_memory_list
+    )
 
 
 def mem_forget(body):
     return rag_console_service.mem_forget(
-        body, db_path=RAG_DB, load_forget=_rag_load_memory_forget)
+        body, db_path=RAG_DB, load_forget=_rag_load_memory_forget
+    )
 
 
 def llm_warmup():
@@ -2089,9 +2737,14 @@ def llm_warmup():
     都按调用时从本命名空间取，外部 monkeypatch 与拆分前完全一致。
     """
     return chat_orchestration_service.llm_warmup(
-        load_conf=load_conf, get_path=get_path, conf_fields=CONF_FIELDS,
-        log=log, clock=time.perf_counter, json_module=json,
-        urllib_request=urllib.request)
+        load_conf=load_conf,
+        get_path=get_path,
+        conf_fields=CONF_FIELDS,
+        log=log,
+        clock=time.perf_counter,
+        json_module=json,
+        urllib_request=urllib.request,
+    )
 
 
 def rag_warmup():
@@ -2100,8 +2753,8 @@ def rag_warmup():
     实现已迁到 rag_console_service，_rag_for_turn / _RAG_DOWN 仍按调用时取。
     """
     return rag_console_service.rag_warmup(
-        rag_for_turn=_rag_for_turn, state=_RAG_DOWN,
-        clock=time.perf_counter, log=log)
+        rag_for_turn=_rag_for_turn, state=_RAG_DOWN, clock=time.perf_counter, log=log
+    )
 
 
 def chat_say(body):
@@ -2118,25 +2771,38 @@ def chat_say(body):
 
     def load_bundle_conf(bundle_id):
         from prompt_stack.prompt_bundle import pack_conf_payload, prompt_bundle_load
+
         return pack_conf_payload(prompt_bundle_load(bundle_id))
 
     return chat_orchestration_service.chat_say(
-        body, load_conf=load_conf, get_path=get_path,
-        conf_fields=CONF_FIELDS, chat_log_read=chat_log_read,
-        chat_log_write=chat_log_write, chat_log_max=CHAT_LOG_MAX,
-        ctx_turns=CHAT_CTX_TURNS, sender_parse=_sender_parse,
-        rag_for_turn=_rag_for_turn, memory_note=_memory_note_local,
-        chat_test=chat_test, chat_combo=chat_combo, index_synth=index_synth,
-        tts_text=tts_text, parse_emo_vector=parse_emo_vector,
+        body,
+        load_conf=load_conf,
+        get_path=get_path,
+        conf_fields=CONF_FIELDS,
+        chat_log_read=chat_log_read,
+        chat_log_write=chat_log_write,
+        chat_log_max=CHAT_LOG_MAX,
+        ctx_turns=CHAT_CTX_TURNS,
+        sender_parse=_sender_parse,
+        rag_for_turn=_rag_for_turn,
+        memory_note=_memory_note_local,
+        chat_test=chat_test,
+        chat_combo=chat_combo,
+        index_synth=index_synth,
+        tts_text=tts_text,
+        parse_emo_vector=parse_emo_vector,
         events_turn=panel_events.panel_events_turn,
         events_current_trace=panel_events.panel_events_current_trace,
         events_trace_id=panel_events.panel_events_trace_id,
         md5_hex=lambda text: hashlib.md5(text.encode("utf-8")).hexdigest()[:12],
-        clock=time.perf_counter, time_module=time,
-        load_bundle_conf=load_bundle_conf)
+        clock=time.perf_counter,
+        time_module=time,
+        load_bundle_conf=load_bundle_conf,
+    )
 
 
 # 文本清理要对齐直播链路的 preproc 配置，否则「（笑）」这种动作描写会被念出来。
+
 
 def tts_text(text, conf=None):
     """按 preproc 开关清理待合成文本；实现已迁到 chat_orchestration_service。
@@ -2145,8 +2811,8 @@ def tts_text(text, conf=None):
     按调用时从本命名空间取。
     """
     return chat_orchestration_service.tts_text(
-        text, conf, load_conf=load_conf, get_path=get_path,
-        conf_fields=CONF_FIELDS)
+        text, conf, load_conf=load_conf, get_path=get_path, conf_fields=CONF_FIELDS
+    )
 
 
 def parse_emo_vector(v):
@@ -2155,6 +2821,7 @@ def parse_emo_vector(v):
 
 
 # ---------------------------------------------------------------- 提示词分层（只读）
+
 
 def prompt_layers_view(_body=None):
     """只读：当前层表长什么样、每层多少预算、来源在不在。
@@ -2168,9 +2835,12 @@ def prompt_layers_view(_body=None):
         prompt_layer_source_check,
         prompt_layer_spec,
     )
+
     return prompt_view_service.prompt_layers_view(
-        spec_fn=prompt_layer_spec, budget_fn=prompt_layer_budget_total,
-        source_check_fn=prompt_layer_source_check)
+        spec_fn=prompt_layer_spec,
+        budget_fn=prompt_layer_budget_total,
+        source_check_fn=prompt_layer_source_check,
+    )
 
 
 def prompt_program_view(_body=None):
@@ -2182,9 +2852,12 @@ def prompt_program_view(_body=None):
     prompt_probe_hash，外部 monkeypatch 与拆分前一致。
     """
     from live_program import live_program_current, live_program_lib
+
     return prompt_view_service.prompt_program_view(
-        lib_fn=live_program_lib, current_fn=live_program_current,
-        probe_fn=prompt_probe_hash)
+        lib_fn=live_program_lib,
+        current_fn=live_program_current,
+        probe_fn=prompt_probe_hash,
+    )
 
 
 def prompt_probe_hash(utterance="预热"):
@@ -2193,8 +2866,8 @@ def prompt_probe_hash(utterance="预热"):
     拼装已迁到 prompt_view_service；prompt_turn 仍按调用时延迟导入并注入。
     """
     from prompt_stack.prompt_turn import prompt_turn_build
-    return prompt_view_service.prompt_probe_hash(
-        utterance, build=prompt_turn_build)
+
+    return prompt_view_service.prompt_probe_hash(utterance, build=prompt_turn_build)
 
 
 def prompt_program_switch(body):
@@ -2210,8 +2883,10 @@ def prompt_program_switch(body):
     仍按调用时解析，外部 monkeypatch 与拆分前一致。
     """
     from live_program import live_program_set
+
     return prompt_mutation_service.prompt_program_switch(
-        body, set_fn=live_program_set, probe_fn=prompt_probe_hash, log=log)
+        body, set_fn=live_program_set, probe_fn=prompt_probe_hash, log=log
+    )
 
 
 def activity_list_view(_body=None):
@@ -2228,9 +2903,13 @@ def activity_list_view(_body=None):
     """
     from live_program import live_program_current, live_program_lib
     from rag.rag_activity import rag_activity_current, rag_activity_list
+
     return prompt_view_service.activity_list_view(
-        current_fn=live_program_current, list_fn=rag_activity_list,
-        activity_current_fn=rag_activity_current, lib_fn=live_program_lib)
+        current_fn=live_program_current,
+        list_fn=rag_activity_list,
+        activity_current_fn=rag_activity_current,
+        lib_fn=live_program_lib,
+    )
 
 
 def activity_option_add(body):
@@ -2242,9 +2921,13 @@ def activity_option_add(body):
     实现在 console/services/prompt_mutation_service；live_program 仍按调用时延迟导入。
     """
     from live_program import live_program_current, live_program_subject_option_add
+
     return prompt_mutation_service.activity_option_add(
-        body, current_fn=live_program_current,
-        add_fn=live_program_subject_option_add, log=log)
+        body,
+        current_fn=live_program_current,
+        add_fn=live_program_subject_option_add,
+        log=log,
+    )
 
 
 def activity_option_delete(body):
@@ -2263,12 +2946,16 @@ def activity_option_delete(body):
 
     def _remove_source(name, sid):
         from rag.rag_activity import rag_activity_remove_source
+
         return rag_activity_remove_source(name, sid)
 
     return prompt_mutation_service.activity_option_delete(
-        body, current_fn=live_program_current,
+        body,
+        current_fn=live_program_current,
         remove_fn=live_program_subject_option_remove,
-        remove_source_fn=_remove_source, log=log)
+        remove_source_fn=_remove_source,
+        log=log,
+    )
 
 
 def activity_set_subject(body):
@@ -2280,8 +2967,10 @@ def activity_set_subject(body):
     实现在 console/services/prompt_mutation_service；live_program 仍按调用时延迟导入。
     """
     from live_program import live_program_set_subject
+
     return prompt_mutation_service.activity_set_subject(
-        body, set_subject_fn=live_program_set_subject, log=log)
+        body, set_subject_fn=live_program_set_subject, log=log
+    )
 
 
 def program_sub_add(body):
@@ -2290,8 +2979,10 @@ def program_sub_add(body):
     实现在 console/services/prompt_mutation_service；live_program 仍按调用时延迟导入。
     """
     from live_program import live_program_lib, live_program_write
+
     return prompt_mutation_service.program_sub_add(
-        body, lib_fn=live_program_lib, write_fn=live_program_write, log=log)
+        body, lib_fn=live_program_lib, write_fn=live_program_write, log=log
+    )
 
 
 def program_sub_delete(body):
@@ -2315,12 +3006,18 @@ def program_sub_delete(body):
 
     def _archive(sid):
         from rag.rag_activity import rag_activity_archive_program
+
         return rag_activity_archive_program(sid)
 
     return prompt_mutation_service.program_sub_delete(
-        body, lib_fn=live_program_lib, write_fn=live_program_write,
-        state_fn=live_program_state, set_fn=live_program_set,
-        archive_fn=_archive, log=log)
+        body,
+        lib_fn=live_program_lib,
+        write_fn=live_program_write,
+        state_fn=live_program_state,
+        set_fn=live_program_set,
+        archive_fn=_archive,
+        log=log,
+    )
 
 
 def prompt_bundle_view(_body=None):
@@ -2336,9 +3033,13 @@ def prompt_bundle_view(_body=None):
         prompt_bundle_list,
         prompt_bundle_state,
     )
+
     return prompt_view_service.prompt_bundle_view(
-        active_fn=prompt_bundle_active, state_fn=prompt_bundle_state,
-        list_fn=prompt_bundle_list, drift_fn=prompt_bundle_drift)
+        active_fn=prompt_bundle_active,
+        state_fn=prompt_bundle_state,
+        list_fn=prompt_bundle_list,
+        drift_fn=prompt_bundle_drift,
+    )
 
 
 def prompt_bundle_build_view(body):
@@ -2347,8 +3048,10 @@ def prompt_bundle_build_view(body):
     实现在 console/services/prompt_mutation_service；prompt_stack 仍按调用时延迟导入。
     """
     from prompt_stack.prompt_bundle import prompt_bundle_build
+
     return prompt_mutation_service.prompt_bundle_build_view(
-        body, build_fn=prompt_bundle_build, log=log)
+        body, build_fn=prompt_bundle_build, log=log
+    )
 
 
 def prompt_bundle_activate_view(body):
@@ -2358,8 +3061,10 @@ def prompt_bundle_activate_view(body):
     测试用假函数替换 activate_fn，**不会**触发真实包上线。
     """
     from prompt_stack.prompt_bundle import prompt_bundle_activate
+
     return prompt_mutation_service.prompt_bundle_activate_view(
-        body, activate_fn=prompt_bundle_activate, log=log)
+        body, activate_fn=prompt_bundle_activate, log=log
+    )
 
 
 # ---------------------------------------------------------------- 线上 Pack（三期）
@@ -2373,6 +3078,7 @@ def prompt_bundle_activate_view(body):
 # 都按调用时从本命名空间取，外部 monkeypatch 与拆分前完全一致。
 # 服务不 import panel / panel_events，也不顶层 import prompt_stack。
 
+
 def pack_view(_body=None):
     """线上 Pack 列表：谁能上播、现在播的是谁、原件漂没漂。**只读**。"""
     from prompt_stack.prompt_bundle import (
@@ -2382,14 +3088,22 @@ def pack_view(_body=None):
         prompt_bundle_state,
     )
     from prompt_stack.prompt_turn import prompt_conf_read
+
     return pack_broadcast_service.pack_view(
-        active_fn=prompt_bundle_active, drift_fn=prompt_bundle_drift,
-        list_fn=prompt_bundle_list, state_fn=prompt_bundle_state,
-        conf_read_fn=prompt_conf_read, persona_lib_fn=persona_lib,
+        active_fn=prompt_bundle_active,
+        drift_fn=prompt_bundle_drift,
+        list_fn=prompt_bundle_list,
+        state_fn=prompt_bundle_state,
+        conf_read_fn=prompt_conf_read,
+        persona_lib_fn=persona_lib,
         model_vram_info_fn=model_vram_info,
-        live_profile_models_fn=live_profile_models, is_proto_fn=is_proto,
-        list_voices_fn=list_voices, index_blend=INDEX_BLEND,
-        vram_total_gb=VRAM_TOTAL_GB, tts_reserve_gb=TTS_RESERVE_GB)
+        live_profile_models_fn=live_profile_models,
+        is_proto_fn=is_proto,
+        list_voices_fn=list_voices,
+        index_blend=INDEX_BLEND,
+        vram_total_gb=VRAM_TOTAL_GB,
+        tts_reserve_gb=TTS_RESERVE_GB,
+    )
 
 
 def pack_build_view(body):
@@ -2401,19 +3115,25 @@ def pack_build_view(body):
     from prompt_stack.prompt_bundle import prompt_bundle_build
     from prompt_stack.prompt_compose import prompt_short_hash
     from prompt_stack.prompt_turn import NUM_PREDICT
+
     return pack_broadcast_service.pack_build_view(
-        body, persona_for_bundle_fn=persona_for_bundle,
-        voice_file_fn=voice_file, index_blend=INDEX_BLEND,
-        is_proto_fn=is_proto, model_layer_digests_fn=model_layer_digests,
+        body,
+        persona_for_bundle_fn=persona_for_bundle,
+        voice_file_fn=voice_file,
+        index_blend=INDEX_BLEND,
+        is_proto_fn=is_proto,
+        model_layer_digests_fn=model_layer_digests,
         bundle_build_fn=prompt_bundle_build,
         prompt_short_hash_fn=prompt_short_hash,
         num_predict_default=NUM_PREDICT,
-        model_vram_info_fn=model_vram_info, log=log)
+        model_vram_info_fn=model_vram_info,
+        log=log,
+    )
 
 
 def pack_go_on_air(body):
     """上播：**唯一输入是 Pack**。不读角色存档、不读音色池、不读 conf 当来源。"""
-    log('live.pack.on_air')
+    log("live.pack.on_air")
     from prompt_stack.prompt_bundle import (
         PromptBundleError,
         pack_conf_payload,
@@ -2421,14 +3141,21 @@ def pack_go_on_air(body):
         prompt_bundle_load,
         prompt_bundle_state,
     )
+
     return pack_broadcast_service.pack_go_on_air(
-        body, bundle_error=PromptBundleError, bundle_load=prompt_bundle_load,
+        body,
+        bundle_error=PromptBundleError,
+        bundle_load=prompt_bundle_load,
         pack_conf_payload=pack_conf_payload,
         bundle_activate=prompt_bundle_activate,
         bundle_state=prompt_bundle_state,
-        model_layer_digests=model_layer_digests, apply_conf=apply_conf,
-        port_open=port_open, stop_server=stop_server,
-        start_server=start_server, log=log)
+        model_layer_digests=model_layer_digests,
+        apply_conf=apply_conf,
+        port_open=port_open,
+        stop_server=stop_server,
+        start_server=start_server,
+        log=log,
+    )
 
 
 def pack_delete(body):
@@ -2438,17 +3165,25 @@ def pack_delete(body):
     比报错难查得多。直播中删「别的包」放行 —— 桥已经把配置读进内存，不受影响。
     """
     from prompt_stack.prompt_bundle import PromptBundleError, prompt_bundle_delete
+
     return pack_broadcast_service.pack_delete(
-        body, bundle_error=PromptBundleError,
-        bundle_delete=prompt_bundle_delete, log=log)
+        body,
+        bundle_error=PromptBundleError,
+        bundle_delete=prompt_bundle_delete,
+        log=log,
+    )
 
 
 def pack_off_air(_body=None):
     """下线：停主服务，生效包和配置都不动。"""
     from prompt_stack.prompt_bundle import prompt_bundle_state
+
     return pack_broadcast_service.pack_off_air(
-        bundle_state=prompt_bundle_state, port_open=port_open,
-        stop_server=stop_server, log=log)
+        bundle_state=prompt_bundle_state,
+        port_open=port_open,
+        stop_server=stop_server,
+        log=log,
+    )
 
 
 def broadcast_start(body):
@@ -2458,13 +3193,20 @@ def broadcast_start(body):
     本函数只负责编排与**分阶段报错**：配置写没写、服务起没起、桥起没起是三件事，
     混成一句「开播失败」会让人不知道该修哪。
     """
-    log('live.on_air.start')
+    log("live.on_air.start")
     from prompt_stack.prompt_bundle import prompt_bundle_state
+
     return pack_broadcast_service.broadcast_start(
-        body, bundle_state=prompt_bundle_state, go_on_air=pack_go_on_air,
-        port_open=port_open, start_server=start_server,
-        bridge_start=live_bridge_start, warm_fn=_llm_warm_and_log,
-        thread_factory=threading.Thread, log=log)
+        body,
+        bundle_state=prompt_bundle_state,
+        go_on_air=pack_go_on_air,
+        port_open=port_open,
+        start_server=start_server,
+        bridge_start=live_bridge_start,
+        warm_fn=_llm_warm_and_log,
+        thread_factory=threading.Thread,
+        log=log,
+    )
 
 
 def _llm_warm_and_log():
@@ -2475,17 +3217,24 @@ def _llm_warm_and_log():
 def broadcast_stop(_body=None):
     """停播 = 只停弹幕桥。主服务、配置、生效包都不动。"""
     return pack_broadcast_service.broadcast_stop(
-        _body, bridge_stop=live_bridge_stop, log=log)
+        _body, bridge_stop=live_bridge_stop, log=log
+    )
 
 
 # ---------------------------------------------------------------- HTTP 服务
 
-MIME = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-        ".js": "application/javascript; charset=utf-8", ".png": "image/png",
-        ".svg": "image/svg+xml", ".ico": "image/x-icon"}
+MIME = {
+    ".html": "text/html; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".js": "application/javascript; charset=utf-8",
+    ".png": "image/png",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+}
 
 
 # ---------- 业务处理（模块级：Handler 只管收发，这里只管逻辑）
+
 
 def save_conf(body):
     """通用保存门：必须带 __kind，只放行该页签作用域内的键。
@@ -2496,7 +3245,8 @@ def save_conf(body):
     保留 panel.check_scope / panel.apply_conf 的替换点。
     """
     return http_business_service.save_conf(
-        body, check_scope=check_scope, apply_conf=apply_conf)
+        body, check_scope=check_scope, apply_conf=apply_conf
+    )
 
 
 def save_chara(body):
@@ -2535,8 +3285,11 @@ def save_bridge_conf(body):
     逻辑已迁到 http_business_service；写入、状态与 Ctl 都按调用时注入。
     """
     return http_business_service.save_bridge_conf(
-        body, live_bridge_write=live_bridge_write,
-        live_bridge_status=live_bridge_status, ctl=Ctl)
+        body,
+        live_bridge_write=live_bridge_write,
+        live_bridge_status=live_bridge_status,
+        ctl=Ctl,
+    )
 
 
 def task_route(body):
@@ -2548,7 +3301,8 @@ def task_route(body):
     逻辑已迁到 http_business_service；TASK 容器与忙闲判定按调用时注入。
     """
     return http_business_service.task_route(
-        body, task_busy=task_busy, task_state=TASK, kill_tree=kill_tree)
+        body, task_busy=task_busy, task_state=TASK, kill_tree=kill_tree
+    )
 
 
 def state_all():
@@ -2557,31 +3311,54 @@ def state_all():
     依赖项逐个按调用时注入，保持 panel.* 的 monkeypatch 替换点不变。
     """
     return http_business_service.state_all(
-        state_conf=state_conf, parse_modelfile=parse_modelfile,
-        live_bridge_parse=live_bridge_parse, ollama_status=ollama_status,
-        train_base_list=train_base_list, hf_base=HF_BASE, base_tag=base_tag,
-        modelfile_path=modelfile_path, gguf_dir=GGUF_DIR,
-        latest_adapter=latest_adapter, train_dir=TRAIN_DIR,
-        dataset_clean=DATASET_CLEAN, conf_scopes=CONF_SCOPES,
-        persona_list=persona_list, train_list=train_list,
-        train_default=train_default, live2d_dir=LIVE2D_DIR,
-        bridge_fields=BRIDGE_FIELDS, param_meta=PARAM_META,
-        num_params=NUM_PARAMS, proto_flags=proto_flags,
-        model_meta_read=model_meta_read, seeds_list=seeds_list,
-        quant_tags=QUANT_TAGS, server_status=server_status,
-        live_bridge_status=live_bridge_status, desk_status=desk_status,
-        task_status=task_status, index_status=index_status,
-        corpus_status=corpus_status, source_summary=source_summary,
-        source_label=SOURCE_LABEL, source_hint=SOURCE_HINT,
-        source_kinds=SOURCE_KINDS, emo_names=EMO_NAMES,
-        conf_path=CONF, bridge_py=BRIDGE_PY, adapter_dir=ADAPTER_DIR)
+        state_conf=state_conf,
+        parse_modelfile=parse_modelfile,
+        live_bridge_parse=live_bridge_parse,
+        ollama_status=ollama_status,
+        train_base_list=train_base_list,
+        hf_base=HF_BASE,
+        base_tag=base_tag,
+        modelfile_path=modelfile_path,
+        gguf_dir=GGUF_DIR,
+        latest_adapter=latest_adapter,
+        train_dir=TRAIN_DIR,
+        dataset_clean=DATASET_CLEAN,
+        conf_scopes=CONF_SCOPES,
+        persona_list=persona_list,
+        train_list=train_list,
+        train_default=train_default,
+        live2d_dir=LIVE2D_DIR,
+        bridge_fields=BRIDGE_FIELDS,
+        param_meta=PARAM_META,
+        num_params=NUM_PARAMS,
+        proto_flags=proto_flags,
+        model_meta_read=model_meta_read,
+        seeds_list=seeds_list,
+        quant_tags=QUANT_TAGS,
+        server_status=server_status,
+        live_bridge_status=live_bridge_status,
+        desk_status=desk_status,
+        task_status=task_status,
+        index_status=index_status,
+        corpus_status=corpus_status,
+        source_summary=source_summary,
+        source_label=SOURCE_LABEL,
+        source_hint=SOURCE_HINT,
+        source_kinds=SOURCE_KINDS,
+        emo_names=EMO_NAMES,
+        conf_path=CONF,
+        bridge_py=BRIDGE_PY,
+        adapter_dir=ADAPTER_DIR,
+    )
 
 
 def selftest_all():
     """自检：只做解析与端口探测，不启动任何服务。逻辑已迁到 http_business_service。"""
     return http_business_service.selftest_all(
         parse_modelfile=parse_modelfile,
-        live_bridge_parse=live_bridge_parse, port_open=port_open)
+        live_bridge_parse=live_bridge_parse,
+        port_open=port_open,
+    )
 
 
 # ---------- 路由表
@@ -2591,16 +3368,20 @@ def selftest_all():
 # 不需要 body/query 的处理函数用 _noarg() 包一层；只差一次 b.get("x") 的用 lambda。
 def _noarg(fn):
     """无参处理函数 → 统一成 fn(payload) 形状。"""
+
     @functools.wraps(fn)
     def call(_payload=None):
         return fn()
+
     return call
 
 
 def _audio_bytes(path):
     """读音频文件，wav 给 audio/wav，其余按 mpeg 发。"""
     with open(path, "rb") as f:
-        return f.read(), ("audio/wav" if path.lower().endswith(".wav") else "audio/mpeg")
+        return f.read(), (
+            "audio/wav" if path.lower().endswith(".wav") else "audio/mpeg"
+        )
 
 
 # ---- 下面这些是「差一点参数」的适配，让路由表里保持同一个形状
@@ -2616,28 +3397,34 @@ def open_server_page(_body=None):
 
 def open_corpus_dir(_body=None):
     return shell_open_service.open_corpus_dir(
-        status=corpus_status, fallback_dir=CORPUS_DIR,
-        os_module=os, browser=webbrowser)
+        status=corpus_status, fallback_dir=CORPUS_DIR, os_module=os, browser=webbrowser
+    )
 
 
 def source_open(body):
     """在资源管理器里打开某个素材源的目录（三个源都用这一个入口）。"""
     return shell_open_service.open_source_dir(
-        body, dir_for=source_dir, os_module=os, browser=webbrowser)
+        body, dir_for=source_dir, os_module=os, browser=webbrowser
+    )
 
 
 def reveal_voice(body):
     """在资源管理器里定位这个音色文件（混合音色在 voices 根、素材库在原包目录）；
     拿不到具体文件时才退回 voices 根目录。"""
     return shell_open_service.reveal_voice(
-        body, voice_file=voice_file, fallback_dir=INDEX_VOICES,
-        os_module=os, popen=subprocess.Popen)
+        body,
+        voice_file=voice_file,
+        fallback_dir=INDEX_VOICES,
+        os_module=os,
+        popen=subprocess.Popen,
+    )
 
 
 def refresh_voice_pool(_body=None):
     """手动刷新音色池（素材库那 1000+ 文件走 60 秒缓存，往目录里丢新文件后点这个）。"""
     return runtime_action_service.refresh_voice_pool(
-        reset_cache=_pack_cache_reset, list_voices=list_voices)
+        reset_cache=_pack_cache_reset, list_voices=list_voices
+    )
 
 
 def _pack_cache_reset():
@@ -2646,12 +3433,12 @@ def _pack_cache_reset():
 
 def rebuild_active_model(_body=None):
     return runtime_action_service.rebuild_active_model(
-        state_conf=state_conf, rebuild_model=rebuild_model)
+        state_conf=state_conf, rebuild_model=rebuild_model
+    )
 
 
 def restart_ollama(_body=None):
-    return runtime_action_service.restart_ollama(
-        stop=stop_ollama, start=start_ollama)
+    return runtime_action_service.restart_ollama(stop=stop_ollama, start=start_ollama)
 
 
 # ---------------------------------------------------------------- 直播档案（2026-11-02）
@@ -2672,7 +3459,9 @@ def restart_ollama(_body=None):
 # 档案 id 会写进 conf 的会话标识，也就是 chat_history/<id> 目录名 —— 记忆以后按它分域。
 
 LIVE_PROFILE_LIB = os.path.join(ROOT, "live_profile_lib.json")
-LIVE_PROFILE_STATE = os.path.join(ROOT, "live_profile_state.json")    # {"on_air": id, "ever": [id]}
+LIVE_PROFILE_STATE = os.path.join(
+    ROOT, "live_profile_state.json"
+)  # {"on_air": id, "ever": [id]}
 LIVE_PROFILE_ARCHIVE = os.path.join(ROOT, "live_profiles_archive")
 CHAT_HISTORY = os.path.join(ROOT, "chat_history")
 # id 会成为目录名，只允许文件名安全字符；小写是为了和模型名、库名的风格一致
@@ -2685,8 +3474,8 @@ OLLAMA_MANIFEST_DIRS = (
 )
 # 清单里的层类型 → 我们叫它什么。只有 weight 算「换人」。
 MODEL_LAYER_KINDS = {
-    "model": "weight",       # 权重本体：变了就是另一个模型
-    "params": "params",      # top_p 这类参数包：重建 Modelfile 会变，权重没动
+    "model": "weight",  # 权重本体：变了就是另一个模型
+    "params": "params",  # top_p 这类参数包：重建 Modelfile 会变，权重没动
     "template": "template",
     "system": "system",
 }
@@ -2708,17 +3497,22 @@ TTS_RESERVE_GB = 13.0
 # 从本命名空间取依赖，外部 monkeypatch 与拆分前一致；服务不 import panel /
 # panel_events，也不顶层 import prompt_stack。
 
+
 def model_weight_bytes(name):
     """模型权重那一层的字节数；读不到返回 0（不是错误，只说明算不出体积）。"""
     return live_profile_query_service.model_weight_bytes(
-        name, digests_fn=model_layer_digests, blob_dirs=OLLAMA_BLOB_DIRS)
+        name, digests_fn=model_layer_digests, blob_dirs=OLLAMA_BLOB_DIRS
+    )
 
 
 def model_vram_info(name):
     """这个模型跟 IndexTTS 能不能共存。`fits=False` 只表示「一起跑大概率 OOM」。"""
     return live_profile_query_service.model_vram_info(
-        name, weight_bytes_fn=model_weight_bytes,
-        vram_total_gb=VRAM_TOTAL_GB, tts_reserve_gb=TTS_RESERVE_GB)
+        name,
+        weight_bytes_fn=model_weight_bytes,
+        vram_total_gb=VRAM_TOTAL_GB,
+        tts_reserve_gb=TTS_RESERVE_GB,
+    )
 
 
 def model_layer_digests(name):
@@ -2729,8 +3523,8 @@ def model_layer_digests(name):
     那种误判一多，人就会开始无视这个提示。所以只认 weight 那一层。
     """
     return live_profile_query_service.model_layer_digests(
-        name, manifest_dirs=OLLAMA_MANIFEST_DIRS,
-        layer_kinds=MODEL_LAYER_KINDS, log=log)
+        name, manifest_dirs=OLLAMA_MANIFEST_DIRS, layer_kinds=MODEL_LAYER_KINDS, log=log
+    )
 
 
 def live_profile_persona_snapshot(name):
@@ -2742,7 +3536,8 @@ def live_profile_persona_snapshot(name):
     角色名、称呼、形象 —— 再加上 temperature 这类采样参数。
     """
     return live_profile_query_service.live_profile_persona_snapshot(
-        name, persona_find=_persona_find, num_params=_num_params)
+        name, persona_find=_persona_find, num_params=_num_params
+    )
 
 
 def persona_for_bundle(preferred=""):
@@ -2751,9 +3546,14 @@ def persona_for_bundle(preferred=""):
     返回 {"name", "text"}；取不到就抛 ValueError —— 出包没人设等于冻了个空身份。
     """
     return live_profile_query_service.persona_for_bundle(
-        preferred, onair_fn=live_profile_onair, lib_fn=live_profile_lib,
-        persona_lib_fn=persona_lib, persona_find=_persona_find,
-        num_params=_num_params, join_persona=join_persona)
+        preferred,
+        onair_fn=live_profile_onair,
+        lib_fn=live_profile_lib,
+        persona_lib_fn=persona_lib,
+        persona_find=_persona_find,
+        num_params=_num_params,
+        join_persona=join_persona,
+    )
 
 
 def live_profile_voice_snapshot(ref):
@@ -2763,7 +3563,8 @@ def live_profile_voice_snapshot(ref):
     永远上不了场的音色。判定用「文件在哪个目录」，不是名字前缀（踩过这个坑）。
     """
     return live_profile_query_service.live_profile_voice_snapshot(
-        ref, voice_file=voice_file, voice_emo=voice_emo, index_blend=INDEX_BLEND)
+        ref, voice_file=voice_file, voice_emo=voice_emo, index_blend=INDEX_BLEND
+    )
 
 
 def live_profile_model_snapshot(name):
@@ -2773,22 +3574,28 @@ def live_profile_model_snapshot(name):
     没有指纹这一层，「人设不随便变」就只是口号。
     """
     return live_profile_query_service.live_profile_model_snapshot(
-        name, ollama_models=ollama_models, layer_digests=model_layer_digests,
-        model_meta_read=model_meta_read)
+        name,
+        ollama_models=ollama_models,
+        layer_digests=model_layer_digests,
+        model_meta_read=model_meta_read,
+    )
 
 
 # 档案库 / 上播状态的读写与列表投影已迁到
 # console/services/live_profile_store_service.py；路径、JSON 读写、id 正则与
 # 聊天历史目录都按调用时注入，外部 monkeypatch 与拆分前一致。
 
+
 def live_profile_lib():
     return live_profile_store_service.live_profile_lib(
-        LIVE_PROFILE_LIB, read_json=_read_json)
+        LIVE_PROFILE_LIB, read_json=_read_json
+    )
 
 
 def live_profile_write(lib):
     return live_profile_store_service.live_profile_write(
-        LIVE_PROFILE_LIB, lib, write_json=_write_json)
+        LIVE_PROFILE_LIB, lib, write_json=_write_json
+    )
 
 
 def live_profile_state():
@@ -2803,8 +3610,12 @@ def live_profile_state():
 def live_profile_set_state(onair, ever=None):
     """记一次上播状态。ever 只增不减：草稿与「播过」的区别全靠它。"""
     return live_profile_store_service.live_profile_set_state(
-        LIVE_PROFILE_STATE, onair, ever,
-        read_state=live_profile_state, write_json=_write_json)
+        LIVE_PROFILE_STATE,
+        onair,
+        ever,
+        read_state=live_profile_state,
+        write_json=_write_json,
+    )
 
 
 def live_profile_onair():
@@ -2814,13 +3625,15 @@ def live_profile_onair():
 
 def live_profile_list():
     return live_profile_store_service.live_profile_list(
-        read_state=live_profile_state, read_lib=live_profile_lib)
+        read_state=live_profile_state, read_lib=live_profile_lib
+    )
 
 
 def live_profile_check_id(pid, lib):
     """id 能不能用。返回空串 = 通过，否则是给用户看的原因。"""
     return live_profile_store_service.live_profile_check_id(
-        pid, lib, id_re=LIVE_PROFILE_ID_RE, chat_history=CHAT_HISTORY)
+        pid, lib, id_re=LIVE_PROFILE_ID_RE, chat_history=CHAT_HISTORY
+    )
 
 
 def live_profile_bundle_snapshot():
@@ -2833,7 +3646,8 @@ def live_profile_bundle_snapshot():
     from prompt_stack.prompt_compose import prompt_short_hash
 
     return live_profile_query_service.live_profile_bundle_snapshot(
-        active_fn=prompt_bundle_active, short_hash_fn=prompt_short_hash)
+        active_fn=prompt_bundle_active, short_hash_fn=prompt_short_hash
+    )
 
 
 def live_profile_bundle_check(it):
@@ -2845,24 +3659,36 @@ def live_profile_bundle_check(it):
     from prompt_stack.prompt_bundle import PromptBundleError, prompt_bundle_load
 
     return live_profile_query_service.live_profile_bundle_check(
-        it, bundle_error=PromptBundleError, bundle_load=prompt_bundle_load)
+        it, bundle_error=PromptBundleError, bundle_load=prompt_bundle_load
+    )
 
 
 def live_profile_build(pid, label, note, persona, model, voice):
     """按四个选择生成一份快照记录。这里是唯一会拼记录的地方。"""
     return live_profile_lifecycle_service.live_profile_build(
-        pid, label, note, persona, model, voice,
+        pid,
+        label,
+        note,
+        persona,
+        model,
+        voice,
         persona_snapshot=live_profile_persona_snapshot,
         voice_snapshot=live_profile_voice_snapshot,
         model_snapshot=live_profile_model_snapshot,
-        bundle_snapshot=live_profile_bundle_snapshot)
+        bundle_snapshot=live_profile_bundle_snapshot,
+    )
 
 
 def live_profile_create(body):
     body = body if isinstance(body, dict) else {}
     return live_profile_lifecycle_service.live_profile_create(
-        body, lib_fn=live_profile_lib, check_id=live_profile_check_id,
-        build=live_profile_build, write_lib=live_profile_write, log=log)
+        body,
+        lib_fn=live_profile_lib,
+        check_id=live_profile_check_id,
+        build=live_profile_build,
+        write_lib=live_profile_write,
+        log=log,
+    )
 
 
 def live_profile_fork(body):
@@ -2872,8 +3698,13 @@ def live_profile_fork(body):
     所以复制出来的东西出了事可以随便删，不会牵连正在播的那份。
     """
     return live_profile_lifecycle_service.live_profile_fork(
-        body, lib_fn=live_profile_lib, check_id=live_profile_check_id,
-        build=live_profile_build, write_lib=live_profile_write, log=log)
+        body,
+        lib_fn=live_profile_lib,
+        check_id=live_profile_check_id,
+        build=live_profile_build,
+        write_lib=live_profile_write,
+        log=log,
+    )
 
 
 def live_profile_delete(body):
@@ -2883,9 +3714,15 @@ def live_profile_delete(body):
     「这个人是怎么说话的」，误删一次就没法复原，而多留几 MB 的代价基本为零。
     """
     return live_profile_lifecycle_service.live_profile_delete(
-        body, lib_fn=live_profile_lib, onair=live_profile_onair,
-        write_lib=live_profile_write, write_json=_write_json,
-        archive_dir=LIVE_PROFILE_ARCHIVE, chat_history=CHAT_HISTORY, log=log)
+        body,
+        lib_fn=live_profile_lib,
+        onair=live_profile_onair,
+        write_lib=live_profile_write,
+        write_json=_write_json,
+        archive_dir=LIVE_PROFILE_ARCHIVE,
+        chat_history=CHAT_HISTORY,
+        log=log,
+    )
 
 
 def live_profile_payload(it, bundle):
@@ -2895,8 +3732,12 @@ def live_profile_payload(it, bundle):
     返回 (payload, warnings)。warnings 是「放行但要说一句」的事，拦截直接抛 ValueError。
     """
     return live_profile_lifecycle_service.live_profile_payload(
-        it, bundle, layer_digests=model_layer_digests,
-        index_blend=INDEX_BLEND, emo_conf=emo_conf)
+        it,
+        bundle,
+        layer_digests=model_layer_digests,
+        index_blend=INDEX_BLEND,
+        emo_conf=emo_conf,
+    )
 
 
 def live_profile_go_on_air(body):
@@ -2915,9 +3756,14 @@ def live_profile_off_air(_body=None):
     要让线上换人，只能上播另一份档案。
     """
     return live_profile_lifecycle_service.live_profile_off_air(
-        _body, onair=live_profile_onair, port_open=port_open,
-        stop_server=stop_server, read_state=live_profile_state,
-        set_state=live_profile_set_state, log=log)
+        _body,
+        onair=live_profile_onair,
+        port_open=port_open,
+        stop_server=stop_server,
+        read_state=live_profile_state,
+        set_state=live_profile_set_state,
+        log=log,
+    )
 
 
 def live_profile_models():
@@ -2927,7 +3773,8 @@ def live_profile_models():
     而这只是一张「能选哪些模型」的下拉。清单目录才是真实库存，扫一遍几毫秒。
     """
     return live_profile_lifecycle_service.live_profile_models(
-        manifest_dirs=OLLAMA_MANIFEST_DIRS)
+        manifest_dirs=OLLAMA_MANIFEST_DIRS
+    )
 
 
 def live_profile_bind_bundle(body):
@@ -2938,18 +3785,27 @@ def live_profile_bind_bundle(body):
     而不是让上播「找不到包就随便用一个」。
     """
     return live_profile_lifecycle_service.live_profile_bind_bundle(
-        body, lib_fn=live_profile_lib,
+        body,
+        lib_fn=live_profile_lib,
         bundle_snapshot=live_profile_bundle_snapshot,
-        write_lib=live_profile_write, log=log)
+        write_lib=live_profile_write,
+        log=log,
+    )
 
 
 def live_profile_view(_body=None):
     from prompt_stack.prompt_bundle import prompt_bundle_list, prompt_bundle_state
+
     return live_profile_lifecycle_service.live_profile_view(
-        _body, list_fn=live_profile_list, onair_fn=live_profile_onair,
-        models_fn=live_profile_models, archive_dir=LIVE_PROFILE_ARCHIVE,
-        chat_dir=CHAT_HISTORY, bundle_list=prompt_bundle_list,
-        bundle_state=prompt_bundle_state)
+        _body,
+        list_fn=live_profile_list,
+        onair_fn=live_profile_onair,
+        models_fn=live_profile_models,
+        archive_dir=LIVE_PROFILE_ARCHIVE,
+        chat_dir=CHAT_HISTORY,
+        bundle_list=prompt_bundle_list,
+        bundle_state=prompt_bundle_state,
+    )
 
 
 # ---- GET 侧
@@ -2964,26 +3820,32 @@ def logs_since(q):
 # 标记不改原文件（jsonl 只增不改），单独写 marks.jsonl，读时 join。
 # 过滤、限流与返回结构已迁到 http_query_service；panel_events 按调用时注入。
 
+
 def turns_recent(q):
     return http_query_service.turns_recent(
-        q, turn_recent=panel_events.panel_events_turn_recent,
-        symptoms=panel_events.TURN_SYMPTOMS)
+        q,
+        turn_recent=panel_events.panel_events_turn_recent,
+        symptoms=panel_events.TURN_SYMPTOMS,
+    )
 
 
 def turn_detail(q):
     return http_query_service.turn_detail(
-        q, turn_get=panel_events.panel_events_turn_get)
+        q, turn_get=panel_events.panel_events_turn_get
+    )
 
 
 def turn_mark(body):
     return http_query_service.turn_mark(
-        body, turn_mark_fn=panel_events.panel_events_turn_mark)
+        body, turn_mark_fn=panel_events.panel_events_turn_mark
+    )
 
 
 # ---- 返回二进制的两个（不 json 化，返回 None 表示 404）
 def voice_ref_bytes(q):
     return http_query_service.voice_ref_bytes(
-        q, voice_file=voice_file, audio_bytes=_audio_bytes)
+        q, voice_file=voice_file, audio_bytes=_audio_bytes
+    )
 
 
 # ---- POST 路由：路径 → 处理函数
@@ -3005,17 +3867,14 @@ POST_ROUTES = {
     # 旧路径保留一条转发：浏览器缓存里的老页面还在打这个地址，
     # 直接 404 会让「保存训练档案」静默失败。
     "/api/save/train": train_overwrite,
-
     # 主服务（12393）
     "/api/server/start": _noarg(start_server),
     "/api/server/stop": _noarg(stop_server),
     "/api/server/open": _noarg(open_server_page),
-
     # 桌宠 / 真实语料
     "/api/desk/start": lambda b: desk_start(b.get("mode") or "pet"),
     "/api/corpus/collect": _noarg(corpus_collect),
     "/api/corpus/open": _noarg(open_corpus_dir),
-
     # 直播档案（第三层存档）：新建 / 复制 / 删除。**没有修改接口**，这是设计，不是漏了
     "/api/live/profile/create": live_profile_create,
     "/api/live/profile/fork": live_profile_fork,
@@ -3031,7 +3890,6 @@ POST_ROUTES = {
     # 上播是全系统唯一能改「线上是谁」的入口（模型 + 人设 + 音色 + 会话标识一起写）
     "/api/live/profile/onair": live_profile_go_on_air,
     "/api/live/profile/offair": _noarg(live_profile_off_air),
-
     # 弹幕桥
     "/api/bridge": save_bridge_conf,
     # 开播 / 停播：面板上唯一放观众进来的入口（旧桥开关保留为进程自检）
@@ -3039,42 +3897,37 @@ POST_ROUTES = {
     "/api/broadcast/stop": _noarg(broadcast_stop),
     "/api/bridge/start": _noarg(live_bridge_start),
     "/api/bridge/stop": _noarg(live_bridge_stop),
-
     # 模型重建 / 试跑
     "/api/model/rebuild": _noarg(rebuild_active_model),
     "/api/model/test": lambda b: chat_test(b.get("prompt", ""), b.get("model")),
     "/api/chat/say": chat_say,
     "/api/turn/mark": turn_mark,
     "/api/chat/clear": _noarg(chat_clear),
-
     # 角色存档（运行层）
     "/api/persona/save": persona_save,
     "/api/persona/load": lambda b: persona_load(b.get("name")),
-    "/api/persona/delete": lambda b: persona_delete(b.get("name"), bool(b.get("force"))),
-
+    "/api/persona/delete": lambda b: persona_delete(
+        b.get("name"), bool(b.get("force"))
+    ),
     # 训练档案（训练层，别和角色存档混）
     "/api/trainlib/save": train_save,
     "/api/trainlib/load": lambda b: train_load(b.get("name")),
     "/api/trainlib/delete": lambda b: train_delete(b.get("name")),
-
     # 语音合成（IndexTTS-2）
     "/api/index/start": _noarg(start_index),
     "/api/index/stop": _noarg(stop_index),
     "/api/index/synth": index_synth,
     "/api/index/pool/refresh": _noarg(refresh_voice_pool),
     "/api/index/reveal": reveal_voice,
-
     # 音色文件（voices/ 目录）
     "/api/index/upload": lambda b: save_voice(b.get("filename"), b.get("data")),
     "/api/index/blend": lambda b: blend_voices(b.get("items"), bool(b.get("preview"))),
     "/api/index/voice/delete": lambda b: delete_voice(b.get("name")),
     # 语音存档：每个音色自带的情感参数（只写 _voice_store.json，不碰 conf）
     "/api/index/voice/emo": set_voice_emo,
-
     # 训练训练库（seeds）
     "/api/seed/create": seeds_create,
     "/api/seed/delete": lambda b: seeds_delete((b.get("slug") or "").strip()),
-
     # 训练素材三源（训练库 / 我说的话 / 直播历史）—— 开关、增删改
     "/api/source/toggle": sources_cfg_save,
     "/api/source/import": lambda b: source_import_live(),
@@ -3085,7 +3938,6 @@ POST_ROUTES = {
     # 答案本没有「手动新建」的入口了：本名由 teacher 定，开训时自动建（answer_book_ensure）
     "/api/source/book/delete": source_book_delete,
     "/api/source/open": source_open,
-
     # Ollama
     "/api/ollama/status": _noarg(ollama_status),
     "/api/ollama/start": _noarg(start_ollama),
@@ -3093,11 +3945,9 @@ POST_ROUTES = {
     "/api/ollama/restart": _noarg(restart_ollama),
     "/api/ollama/unload": lambda b: ollama_unload(b.get("model")),
     "/api/ollama/warm": lambda b: ollama_warm(b.get("model")),
-
     # 训练流水线 / 长任务
     "/api/train/lora": lambda b: train_lora_go(b.get("args") or b),
     "/api/task": task_route,
-
     # 知识库（世界观索引）
     "/api/rag/rebuild": _noarg(rag_rebuild),
     "/api/rag/retry": _noarg(rag_retry),
@@ -3114,7 +3964,6 @@ GET_ROUTES = {
     "/api/turns/recent": turns_recent,
     "/api/turn/detail": turn_detail,
     "/api/rag/status": _noarg(rag_kb_status),
-
     # 提示词分层：只读两个是 GET；切换企划是写操作、在 POST_ROUTES 里
     "/api/prompt/layers": _noarg(prompt_layers_view),
     "/api/prompt/program": _noarg(prompt_program_view),
@@ -3129,14 +3978,14 @@ GET_ROUTES = {
     "/api/answer/state": lambda q: answer_state(
         (q.get("lib") or [""])[0],
         (q.get("teacher") or [""])[0],
-        (q.get("persona") or [""])[0]),
+        (q.get("persona") or [""])[0],
+    ),
 }
 
 # ---- GET 路由：返回音频字节流的那两个
 GET_BINARY = {
     "/api/index/ref": voice_ref_bytes,
 }
-
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -3182,11 +4031,15 @@ class Handler(BaseHTTPRequestHandler):
         if u.path in _QUIET_ROUTES:
             try:
                 if not os.path.exists(HTML):
-                    return self._send(500, "panel.html 缺失", "text/plain; charset=utf-8")
+                    return self._send(
+                        500, "panel.html 缺失", "text/plain; charset=utf-8"
+                    )
                 return self._send(200, read_text(HTML), MIME[".html"])
             except Exception as e:
                 log_block(traceback.format_exc(), "error")
-                return self._send(500, f"{type(e).__name__}: {e}", "text/plain; charset=utf-8")
+                return self._send(
+                    500, f"{type(e).__name__}: {e}", "text/plain; charset=utf-8"
+                )
         sp = None
         try:
             q = parse_qs(u.query)
@@ -3209,8 +4062,14 @@ class Handler(BaseHTTPRequestHandler):
             log_block(traceback.format_exc(), "error")
             # 失败必须把 trace_id 交回给调用方：日志里明明有这一条，
             # 但调用方手上没钥匙，事后只能靠时间戳猜是哪一轮。
-            return self._json({"ok": False, "msg": f"{type(e).__name__}: {e}",
-                               "trace_id": getattr(sp, "trace_id", None)}, 500)
+            return self._json(
+                {
+                    "ok": False,
+                    "msg": f"{type(e).__name__}: {e}",
+                    "trace_id": getattr(sp, "trace_id", None),
+                },
+                500,
+            )
 
     def do_POST(self):
         u = urlparse(self.path)
@@ -3236,8 +4095,14 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 log_block(traceback.format_exc(), "error")
                 message = f"{type(e).__name__}: {e}"
-            return self._json({"ok": False, "msg": message,
-                               "trace_id": getattr(sp, "trace_id", None)}, 500)
+            return self._json(
+                {
+                    "ok": False,
+                    "msg": message,
+                    "trace_id": getattr(sp, "trace_id", None),
+                },
+                500,
+            )
 
 
 def main():
@@ -3250,7 +4115,9 @@ def main():
         PANEL_PORT = a.port
 
     if port_open(PANEL_PORT):
-        print(f"端口 {PANEL_PORT} 已被占用，控制台可能已经在运行：http://localhost:{PANEL_PORT}")
+        print(
+            f"端口 {PANEL_PORT} 已被占用，控制台可能已经在运行：http://localhost:{PANEL_PORT}"
+        )
         if not a.no_browser:
             webbrowser.open(f"http://localhost:{PANEL_PORT}")
         return

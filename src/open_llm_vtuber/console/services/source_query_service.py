@@ -41,8 +41,9 @@ def source_want(row, *, want_default, want_max):
     return max(1, min(want_max, n))
 
 
-def source_questions(kind, lib="", *, source_dir, read_jsonl, qfile,
-                     want_default, row_id, want_of):
+def source_questions(
+    kind, lib="", *, source_dir, read_jsonl, qfile, want_default, row_id, want_of
+):
     """某源的问题清单（还没合答案）。
 
     同一个问句在这里只会出现一次 —— 多个答案挂在答案本的同一个编号下，
@@ -61,10 +62,16 @@ def source_questions(kind, lib="", *, source_dir, read_jsonl, qfile,
                 for i, row in enumerate(read_jsonl(dj)):
                     q = (row.get("text") or "").strip()
                     if q:
-                        out.append({"id": row_id(i, q), "q": q,
-                                    "at": row.get("ts") or "",
-                                    "src": row.get("conf") or "",
-                                    "want": want_default, "role": "train"})
+                        out.append(
+                            {
+                                "id": row_id(i, q),
+                                "q": q,
+                                "at": row.get("ts") or "",
+                                "src": row.get("conf") or "",
+                                "want": want_default,
+                                "role": "train",
+                            }
+                        )
                 return out
         return []
     out, seen = [], set()
@@ -81,14 +88,31 @@ def source_questions(kind, lib="", *, source_dir, read_jsonl, qfile,
         if kind == "seeds" and role == "regression":
             continue
         seen.add(pid)
-        out.append({"id": pid, "q": q, "at": row.get("at") or "",
-                    "src": row.get("src") or "", "want": want_of(row),
-                    "role": role})
+        out.append(
+            {
+                "id": pid,
+                "q": q,
+                "at": row.get("at") or "",
+                "src": row.get("src") or "",
+                "want": want_of(row),
+                "role": role,
+            }
+        )
     return out
 
 
-def source_books(kind, lib="", *, source_dir, read_jsonl, isdir, listdir,
-                 strftime, localtime, getmtime):
+def source_books(
+    kind,
+    lib="",
+    *,
+    source_dir,
+    read_jsonl,
+    isdir,
+    listdir,
+    strftime,
+    localtime,
+    getmtime,
+):
     """这个源下所有答案本（一个老师一本）。
 
     `teacher` 优先读头行记的真名（`qwen2.5:14b`），只有老本子没头行时才退回文件名
@@ -107,13 +131,15 @@ def source_books(kind, lib="", *, source_dir, read_jsonl, isdir, listdir,
         raw = read_jsonl(p)
         head = next((r for r in raw if r.get("_head")), None) or {}
         rows = [r for r in raw if not r.get("_head")]
-        out.append({
-            "book": f,
-            "teacher": (head.get("teacher") or "").strip() or f[:-6],
-            "count": len([r for r in rows if (r.get("a") or "").strip()]),
-            "at": strftime("%m-%d %H:%M", localtime(getmtime(p))),
-            "mtime": getmtime(p),
-        })
+        out.append(
+            {
+                "book": f,
+                "teacher": (head.get("teacher") or "").strip() or f[:-6],
+                "count": len([r for r in rows if (r.get("a") or "").strip()]),
+                "at": strftime("%m-%d %H:%M", localtime(getmtime(p))),
+                "mtime": getmtime(p),
+            }
+        )
     out.sort(key=lambda b: -b["mtime"])
     return out
 
@@ -188,7 +214,9 @@ def answer_matches(row, question, *, qhash):
     return rq == (question or "").strip()
 
 
-def source_coverage(kind, lib="", book="", *, questions, best_book, answer_map, matches):
+def source_coverage(
+    kind, lib="", book="", *, questions, best_book, answer_map, matches
+):
     """这个源有几条问题、其中几条已经有答案。界面上的「已答 / 总数」就是它。
 
     命中口径**必须和 answer_assemble.py 逐字一致**：编号对上、问句没被改过、答案非空。
@@ -214,12 +242,18 @@ def source_coverage(kind, lib="", book="", *, questions, best_book, answer_map, 
             hit += 1
         else:
             lack += want - good
-    return {"total": len(qs), "hit": hit, "todo": len(qs) - hit,
-            "lack": lack, "book": book}
+    return {
+        "total": len(qs),
+        "hit": hit,
+        "todo": len(qs) - hit,
+        "lack": lack,
+        "book": book,
+    }
 
 
-def source_summary(*, sources_cfg, seeds_list, kinds, source_dir, books, coverage,
-                   label, hint, isdir):
+def source_summary(
+    *, sources_cfg, seeds_list, kinds, source_dir, books, coverage, label, hint, isdir
+):
     """几个源各什么状态，塞进 /api/state 给训练页铺卡片。"""
     cfg = sources_cfg()
     libs = seeds_list()
@@ -237,32 +271,36 @@ def source_summary(*, sources_cfg, seeds_list, kinds, source_dir, books, coverag
         cov = coverage(kind, lib)
         # 统计栏要说「这本是谁写的」。只给文件名（qwen2.5-14b.jsonl）会跟下拉里的
         # 老师名（qwen2.5:14b）对不上，看着像两个东西。
-        book_teacher = next((b["teacher"] for b in book_list
-                             if b["book"] == cov["book"]), "")
-        out.append({
-            "kind": kind,
-            "label": label[kind],
-            "hint": hint[kind],
-            "on": c["on"] if d else False,
-            "lib": lib,
-            "dir": d,
-            "exists": bool(d and isdir(d)),
-            "total": cov["total"],
-            "hit": cov["hit"],
-            "todo": cov["todo"],
-            "lack": cov.get("lack", 0),
-            "book": cov["book"],
-            "book_teacher": book_teacher,
-            "books": book_list,
-        })
+        book_teacher = next(
+            (b["teacher"] for b in book_list if b["book"] == cov["book"]), ""
+        )
+        out.append(
+            {
+                "kind": kind,
+                "label": label[kind],
+                "hint": hint[kind],
+                "on": c["on"] if d else False,
+                "lib": lib,
+                "dir": d,
+                "exists": bool(d and isdir(d)),
+                "total": cov["total"],
+                "hit": cov["hit"],
+                "todo": cov["todo"],
+                "lack": cov.get("lack", 0),
+                "book": cov["book"],
+                "book_teacher": book_teacher,
+                "books": book_list,
+            }
+        )
     # 回归测试库 = 训练库里 role=regression 的题，复用训练库目录和答案本，
     # 插在「我说的话」前面。它不是训练源（on 恒 False），只负责看和改回归题。
     if seeds_lib:
         d = source_dir("regression", seeds_lib)
         book_list = books("regression", seeds_lib)
         cov = coverage("regression", seeds_lib)
-        book_teacher = next((b["teacher"] for b in book_list
-                             if b["book"] == cov["book"]), "")
+        book_teacher = next(
+            (b["teacher"] for b in book_list if b["book"] == cov["book"]), ""
+        )
         reg = {
             "kind": "regression",
             "label": label["regression"],
@@ -284,8 +322,20 @@ def source_summary(*, sources_cfg, seeds_list, kinds, source_dir, books, coverag
     return out
 
 
-def source_page(q, *, source_dir, best_book, answer_map, questions, matches, books,
-                qfile, editable, isfile, basename):
+def source_page(
+    q,
+    *,
+    source_dir,
+    best_book,
+    answer_map,
+    questions,
+    matches,
+    books,
+    qfile,
+    editable,
+    isfile,
+    basename,
+):
     """编辑器的一页。按源取条目、带上答案、按关键词过滤、分页。"""
     kind = (q.get("kind") or ["seeds"])[0] or "seeds"
     if kind not in editable:
@@ -317,13 +367,15 @@ def source_page(q, *, source_dir, best_book, answer_map, questions, matches, boo
         def _match(r):
             if low in r["q"].lower():
                 return True
-            return any(low in (a.get("a") or "").lower() for a in (am.get(r["id"]) or []))
+            return any(
+                low in (a.get("a") or "").lower() for a in (am.get(r["id"]) or [])
+            )
 
         rows = [r for r in rows if _match(r)]
     total = len(rows)
     pages = max(1, (total + size - 1) // size)
     page = min(page, pages)
-    head = rows[(page - 1) * size: page * size]
+    head = rows[(page - 1) * size : page * size]
     items = []
     for r in head:
         # 一个问题的所有答案挂在一起。界面一行一个问题，答案一人一行。
@@ -333,24 +385,41 @@ def source_page(q, *, source_dir, best_book, answer_map, questions, matches, boo
         for a in raw_answers:
             is_stale = not matches(a, r["q"])
             if is_stale:
-                stale += 1          # 问题改过、答案还是老问题的 —— 训练会判它过期
-            answers.append({
-                "aid": a.get("aid") or "",
-                "a": a.get("a") or "",
-                "edited": int(a.get("edited") or 0),
-                "from": a.get("teacher") or (book[:-6] if book else ""),
-                "at": a.get("at") or "",
-                "stale": is_stale,
-            })
-        items.append({
-            "id": r["id"], "q": r["q"], "at": r["at"] or "",
-            "src": r["src"], "want": r["want"],
-            "answers": answers, "stale": stale,
-        })
-    return {"ok": True, "kind": kind, "lib": lib, "book": book,
-            "total": total, "page": page, "pages": pages, "size": size,
-            "items": items, "books": books(kind, lib),
-            "writable": isfile(os.path.join(d, qfile))}
+                stale += 1  # 问题改过、答案还是老问题的 —— 训练会判它过期
+            answers.append(
+                {
+                    "aid": a.get("aid") or "",
+                    "a": a.get("a") or "",
+                    "edited": int(a.get("edited") or 0),
+                    "from": a.get("teacher") or (book[:-6] if book else ""),
+                    "at": a.get("at") or "",
+                    "stale": is_stale,
+                }
+            )
+        items.append(
+            {
+                "id": r["id"],
+                "q": r["q"],
+                "at": r["at"] or "",
+                "src": r["src"],
+                "want": r["want"],
+                "answers": answers,
+                "stale": stale,
+            }
+        )
+    return {
+        "ok": True,
+        "kind": kind,
+        "lib": lib,
+        "book": book,
+        "total": total,
+        "page": page,
+        "pages": pages,
+        "size": size,
+        "items": items,
+        "books": books(kind, lib),
+        "writable": isfile(os.path.join(d, qfile)),
+    }
 
 
 def source_qfile_path(kind, lib, *, source_dir, qfile, isfile):

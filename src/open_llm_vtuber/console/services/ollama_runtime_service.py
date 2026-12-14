@@ -41,31 +41,38 @@ def ps(*, base, open_url):
     for m in data.get("models", []):
         size = int(m.get("size") or 0)
         vram = int(m.get("size_vram") or 0)
-        out.append({
-            "name": m.get("name") or m.get("model") or "",
-            "size": size,
-            "vram": vram,
-            "gpu_pct": round(100 * vram / size) if size else 0,
-            "until": m.get("expires_at") or "",
-            "family": (m.get("details") or {}).get("parameter_size") or "",
-            "quant": (m.get("details") or {}).get("quantization_level") or "",
-        })
+        out.append(
+            {
+                "name": m.get("name") or m.get("model") or "",
+                "size": size,
+                "vram": vram,
+                "gpu_pct": round(100 * vram / size) if size else 0,
+                "until": m.get("expires_at") or "",
+                "family": (m.get("details") or {}).get("parameter_size") or "",
+                "quant": (m.get("details") or {}).get("quantization_level") or "",
+            }
+        )
     return out
 
 
 def version(*, base, open_url):
     try:
-        return (open_url(base + "/api/version", timeout=VERSION_TIMEOUT)
-                or {}).get("version")
+        return (open_url(base + "/api/version", timeout=VERSION_TIMEOUT) or {}).get(
+            "version"
+        )
     except Exception:
         return None
 
 
 def proc_name(pid, *, run):
     try:
-        out = run(["tasklist", "/FI", f"PID eq {int(pid)}", "/FO", "CSV", "/NH"],
-                  capture_output=True, text=True, timeout=PROC_TIMEOUT,
-                  errors="replace").stdout.strip()
+        out = run(
+            ["tasklist", "/FI", f"PID eq {int(pid)}", "/FO", "CSV", "/NH"],
+            capture_output=True,
+            text=True,
+            timeout=PROC_TIMEOUT,
+            errors="replace",
+        ).stdout.strip()
         if out.startswith('"'):
             return out.split('","')[0].strip('"')
     except Exception:
@@ -73,8 +80,22 @@ def proc_name(pid, *, run):
     return None
 
 
-def status(*, port_open, port_pid, ctl, proc_start_time, proc_name, models,
-           version, ps, proto_flags, exe, models_dir, strftime, localtime):
+def status(
+    *,
+    port_open,
+    port_pid,
+    ctl,
+    proc_start_time,
+    proc_name,
+    models,
+    version,
+    ps,
+    proto_flags,
+    exe,
+    models_dir,
+    strftime,
+    localtime,
+):
     """Ollama 状态 —— 概览卡与 /api/ollama/status 的唯一数据源。"""
     running = port_open(OLLAMA_PORT)
     pid = port_pid(OLLAMA_PORT) if running else None
@@ -95,7 +116,9 @@ def status(*, port_open, port_pid, ctl, proc_start_time, proc_name, models,
         "port": OLLAMA_PORT,
         "source": source,
         "managed": managed,
-        "proc": proc_name(pid) if (running and not mine) else ("ollama.exe" if mine else None),
+        "proc": proc_name(pid)
+        if (running and not mine)
+        else ("ollama.exe" if mine else None),
         "started": round(started, 0) if started else None,
         "started_at": strftime("%H:%M", localtime(started)) if started else None,
         "version": version() if running else None,
@@ -107,16 +130,20 @@ def status(*, port_open, port_pid, ctl, proc_start_time, proc_name, models,
     }
 
 
-def start(*, port_open, status, exists, exe, ai_root, ctl, spawn, sleep,
-          version, log, dirname):
+def start(
+    *, port_open, status, exists, exe, ai_root, ctl, spawn, sleep, version, log, dirname
+):
     if port_open(OLLAMA_PORT):
         st = status()
-        who = "本面板托管的" if st["source"] == "panel" else "已存在的（托盘程序 / 上次会话）"
+        who = (
+            "本面板托管的"
+            if st["source"] == "panel"
+            else "已存在的（托盘程序 / 上次会话）"
+        )
         return {"ok": False, "msg": f"11434 已被{who}进程占用，不用重复启动"}
     if not exists(exe):
         return {"ok": False, "msg": f"找不到 {exe}"}
-    ctl.ollama = spawn([exe, "serve"], dirname(exe) or ai_root,
-                       "ollama", detached=True)
+    ctl.ollama = spawn([exe, "serve"], dirname(exe) or ai_root, "ollama", detached=True)
     for _ in range(START_POLLS):
         sleep(POLL_INTERVAL)
         if port_open(OLLAMA_PORT):
@@ -149,8 +176,10 @@ def stop(*, port_open, port_pid, kill_tree, sleep, ctl, log):
         log(f"已停止占用 11434 的进程 PID={pid}", "ollama")
         sleep(STOP_GRACE)
     ok = not port_open(OLLAMA_PORT)
-    return {"ok": True,
-            "msg": "Ollama 已停止" if ok else "仍在运行，可能被托盘程序重新拉起"}
+    return {
+        "ok": True,
+        "msg": "Ollama 已停止" if ok else "仍在运行，可能被托盘程序重新拉起",
+    }
 
 
 def unload(model=None, *, ps, base, open_url, log):
@@ -162,8 +191,11 @@ def unload(model=None, *, ps, base, open_url, log):
     done = []
     for n in names:
         try:
-            open_url(base + "/api/generate",
-                     {"model": n, "keep_alive": 0}, timeout=UNLOAD_TIMEOUT)
+            open_url(
+                base + "/api/generate",
+                {"model": n, "keep_alive": 0},
+                timeout=UNLOAD_TIMEOUT,
+            )
             done.append(n)
         except Exception as e:
             return {"ok": False, "msg": f"{n} 卸载失败：{e}"}
@@ -180,11 +212,15 @@ def warm(model=None, *, state_conf, port_open, base, open_url, log, time_module)
         return {"ok": False, "msg": "Ollama 没启动"}
     t0 = time_module.time()
     try:
-        open_url(base + "/api/generate",
-                 {"model": name, "prompt": "", "keep_alive": -1},
-                 timeout=WARM_TIMEOUT)
+        open_url(
+            base + "/api/generate",
+            {"model": name, "prompt": "", "keep_alive": -1},
+            timeout=WARM_TIMEOUT,
+        )
     except Exception as e:
         return {"ok": False, "msg": f"预热失败：{e}"}
     log(f"已预热 {name}（{time_module.time() - t0:.1f}s）", "ollama")
-    return {"ok": True,
-            "msg": f"{name} 已加载进显存，用时 {time_module.time() - t0:.1f}s"}
+    return {
+        "ok": True,
+        "msg": f"{name} 已加载进显存，用时 {time_module.time() - t0:.1f}s",
+    }

@@ -1,12 +1,8 @@
 """训练素材源的写侧：问题 / 答案 / 答案本的增删改、语料合并、直播台账导入。
 
-从 panel.py 的「训练素材源（三源同构）」段抽出，刻意不依赖 panel / panel_events：
-
-- 目录解析、问题清单定位、jsonl 读写、汇总卡、最佳答案本、答案编号与指纹、
-  时间、文件名清理、日志全部由调用方注入；
-- 本模块只改调用方指定的目录，不 import panel、不启动训练 / 服务 / 直播。
-
-关键行为（与旧 panel 逐字一致，勿改）：
+从 panel.py 的「训练素材源（三源同构）」段抽出；目录、存储、汇总、答案元数据、
+时钟、文件名清理和日志均由调用方注入。只改指定目录，不依赖 panel / panel_events，
+不启动训练、服务或直播。关键行为（与旧 panel 一致，勿改）：
 
 - 整份重写 jsonl 永远先写 `<path>.tmp` 再替换，序列化中途失败时正式文件不动；
 - 问题与答案分开落盘：问题在 `questions.jsonl`，答案按老师分本；
@@ -46,9 +42,26 @@ def _clamp_want(value, want_default, want_max):
     return max(1, min(want_max, n))
 
 
-def source_item_save(body, *, editable, qfile_path, read_jsonl, write_jsonl,
-                     summary, row_id, want_default, want_max, now, label, tag,
-                     log):
+def _source_mutation_result(message, summary, **fields):
+    return {"ok": True, "msg": message, **fields, "sources": summary()}
+
+
+def source_item_save(
+    body,
+    *,
+    editable,
+    qfile_path,
+    read_jsonl,
+    write_jsonl,
+    summary,
+    row_id,
+    want_default,
+    want_max,
+    now,
+    label,
+    tag,
+    log,
+):
     """新增或改一条**问题**（含「答几次」）。答案不在这里写。"""
     kind = (body.get("kind") or "").strip()
     if kind not in editable:
@@ -80,19 +93,40 @@ def source_item_save(body, *, editable, qfile_path, read_jsonl, write_jsonl,
             pid = hashlib.md5(f"{pid}|{now_text}".encode()).hexdigest()[:12]
         # 在哪个 tab 里加，就归哪个角色：回归测试库里新增的题 role=regression（只存不训）
         role = "regression" if kind == "regression" else "train"
-        rows.append({"id": pid, "q": qtext, "src": "manual", "at": now_text,
-                     "want": want, "role": role})
+        question_row = {
+            "id": pid,
+            "q": qtext,
+            "src": "manual",
+            "at": now_text,
+            "want": want,
+            "role": role,
+        }
+        rows.append(question_row)
         action = "加"
     write_jsonl(qp, rows)
     log(f"{label[kind]} {action}了 1 个问题（要 {want} 个答案）", tag)
-    return {"ok": True,
-            "msg": f"已{action}：{qtext[:20]}" + ("…" if len(qtext) > 20 else ""),
-            "id": pid, "want": want, "sources": summary()}
+    message = f"已{action}：{qtext[:20]}" + ("…" if len(qtext) > 20 else "")
+    return _source_mutation_result(message, summary, id=pid, want=want)
 
 
-def source_answer_save(body, *, editable, qfile_path, read_jsonl, write_jsonl,
-                       summary, best_book, answer_aid, answer_fingerprint,
-                       answer_entry, now, basename, label, tag, log):
+def source_answer_save(
+    body,
+    *,
+    editable,
+    qfile_path,
+    read_jsonl,
+    write_jsonl,
+    summary,
+    best_book,
+    answer_aid,
+    answer_fingerprint,
+    answer_entry,
+    now,
+    basename,
+    label,
+    tag,
+    log,
+):
     """给某个问题写一条答案：不带 aid = 新增，带 aid = 改那一条。"""
     kind = (body.get("kind") or "").strip()
     if kind not in editable:
@@ -124,12 +158,15 @@ def source_answer_save(body, *, editable, qfile_path, read_jsonl, write_jsonl,
     old = read_jsonl(bp)
     aid = (body.get("aid") or "").strip()
     now_text = now()
-    ph, sh = answer_fingerprint((body.get("persona_prompt") or "").strip(),
-                                (body.get("style_system") or "").strip())
+    ph, sh = answer_fingerprint(
+        (body.get("persona_prompt") or "").strip(),
+        (body.get("style_system") or "").strip(),
+    )
     row = answer_entry(pid, qtext, atext, ph, sh)
-    row["aid"] = aid or hashlib.md5(
-        f"{pid}|{now_text}|{atext[:20]}".encode()).hexdigest()[:12]
-    row["edited"] = 1          # 手写的，重答也不许覆盖
+    row["aid"] = (
+        aid or hashlib.md5(f"{pid}|{now_text}|{atext[:20]}".encode()).hexdigest()[:12]
+    )
+    row["edited"] = 1  # 手写的，重答也不许覆盖
     row["teacher"] = "manual"  # 谁写的记谁，别记到答案本名下
 
     kept, replaced = [], False
@@ -138,25 +175,48 @@ def source_answer_save(body, *, editable, qfile_path, read_jsonl, write_jsonl,
             kept.append(r)
             continue
         # 只替换第一条命中的：同 aid 的重复行为数不多，但连带覆盖等于一次改两条
-        if (not replaced and aid and (r.get("id") or "") == pid
-                and answer_aid(r, i) == aid):
-            kept.append(dict(row, aid=aid))   # 编号沿用原来的，别改成新算的
+        if (
+            not replaced
+            and aid
+            and (r.get("id") or "") == pid
+            and answer_aid(r, i) == aid
+        ):
+            kept.append(dict(row, aid=aid))  # 编号沿用原来的，别改成新算的
             replaced = True
         else:
             kept.append(r)
     if not replaced:
         kept.append(row)
     if not any(r.get("_head") for r in kept):
-        kept.insert(0, {"_head": 1, "teacher": book[:-6],
-                        "adopted_from": "manual", "written_at": now_text})
+        book_header = {
+            "_head": 1,
+            "teacher": book[:-6],
+            "adopted_from": "manual",
+            "written_at": now_text,
+        }
+        kept.insert(0, book_header)
     write_jsonl(bp, kept)
     log(f"{label[kind]} 答案{'改' if replaced else '加'}了 1 条（{book}）", tag)
-    return {"ok": True, "msg": ("已改答案" if replaced else "已加答案"),
-            "id": pid, "aid": row["aid"], "sources": summary()}
+    message = "已改答案" if replaced else "已加答案"
+    return _source_mutation_result(message, summary, id=pid, aid=row["aid"])
 
 
-def answer_book_ensure(kind, lib, book, teacher, *, source_dir, isfile, makedirs,
-                       write_jsonl, now, basename, label, tag, log):
+def answer_book_ensure(
+    kind,
+    lib,
+    book,
+    teacher,
+    *,
+    source_dir,
+    isfile,
+    makedirs,
+    write_jsonl,
+    now,
+    basename,
+    label,
+    tag,
+    log,
+):
     """答案本不存在就先建一个只有头行的空本 —— 由训练按 teacher 建，不再手点。"""
     d = source_dir(kind, lib)
     if not d or not book:
@@ -165,15 +225,33 @@ def answer_book_ensure(kind, lib, book, teacher, *, source_dir, isfile, makedirs
     if isfile(bp):
         return bp
     makedirs(os.path.dirname(bp), exist_ok=True)
-    head = {"_head": 1, "teacher": teacher, "ph": "", "sh": "",
-            "written_at": "", "created_at": now()}
+    head = {
+        "_head": 1,
+        "teacher": teacher,
+        "ph": "",
+        "sh": "",
+        "written_at": "",
+        "created_at": now(),
+    }
     write_jsonl(bp, [head])
     log(f"{label[kind]} 按 teacher 新建答案本 {basename(book)}（{teacher}）", tag)
     return bp
 
 
-def source_book_delete(body, *, editable, source_dir, isfile, replace, read_jsonl,
-                       summary, basename, label, tag, log):
+def source_book_delete(
+    body,
+    *,
+    editable,
+    source_dir,
+    isfile,
+    replace,
+    read_jsonl,
+    summary,
+    basename,
+    label,
+    tag,
+    log,
+):
     """删掉一整本答案本（某个老师写的全部答案），改名成 `.bak` 留着。"""
     kind = (body.get("kind") or "").strip()
     if kind not in editable:
@@ -194,13 +272,27 @@ def source_book_delete(body, *, editable, source_dir, isfile, replace, read_json
     except OSError as e:
         return {"ok": False, "msg": f"改名失败：{e}"}
     log(f"{label[kind]} 删了答案本 {book}（{n} 条，改名成 .bak 留着）", tag)
-    return {"ok": True, "msg": f"已删答案本 {book}（{n} 条，文件改名 .bak 留着）",
-            "sources": summary()}
+    return _source_mutation_result(
+        f"已删答案本 {book}（{n} 条，文件改名 .bak 留着）", summary
+    )
 
 
-def source_answer_delete(body, *, editable, qfile_path, read_jsonl, write_jsonl,
-                         summary, best_book, books, answer_aid, basename,
-                         label, tag, log):
+def source_answer_delete(
+    body,
+    *,
+    editable,
+    qfile_path,
+    read_jsonl,
+    write_jsonl,
+    summary,
+    best_book,
+    books,
+    answer_aid,
+    basename,
+    label,
+    tag,
+    log,
+):
     """删一条答案。问题留着 —— 这是「这条答得不好」，不是「这个问题不要了」。"""
     kind = (body.get("kind") or "").strip()
     if kind not in editable:
@@ -240,12 +332,25 @@ def source_answer_delete(body, *, editable, qfile_path, read_jsonl, write_jsonl,
     if not n:
         return {"ok": False, "msg": "这条答案已经不在了"}
     log(f"{label[kind]} 删了 1 条答案", tag)
-    return {"ok": True, "msg": "已删这条答案", "sources": summary()}
+    return _source_mutation_result("已删这条答案", summary)
 
 
-def source_item_delete(body, *, editable, source_dir, qfile, isfile, isdir,
-                       listdir, read_jsonl, write_jsonl, summary, label, tag,
-                       log):
+def source_item_delete(
+    body,
+    *,
+    editable,
+    source_dir,
+    qfile,
+    isfile,
+    isdir,
+    listdir,
+    read_jsonl,
+    write_jsonl,
+    summary,
+    label,
+    tag,
+    log,
+):
     """删条目：问题和答案一起删，不留孤儿行。"""
     kind = (body.get("kind") or "").strip()
     if kind not in editable:
@@ -274,11 +379,22 @@ def source_item_delete(body, *, editable, source_dir, qfile, isfile, isdir,
         if len(new) != len(old):
             write_jsonl(bp, new)
     log(f"{label[kind]} 删了 {n} 条", tag)
-    return {"ok": True, "msg": f"已删 {n} 条", "sources": summary()}
+    return _source_mutation_result(f"已删 {n} 条", summary)
 
 
-def corpus_merge_questions(*, source_dir, qfile, isfile, read_jsonl, write_jsonl,
-                           summary, row_id, want_default, tag, log):
+def corpus_merge_questions(
+    *,
+    source_dir,
+    qfile,
+    isfile,
+    read_jsonl,
+    write_jsonl,
+    summary,
+    row_id,
+    want_default,
+    tag,
+    log,
+):
     """把 daily.jsonl（汇总产物）里还没进来的真人提问并进 questions.jsonl。"""
     d = source_dir("corpus")
     if not d:
@@ -295,22 +411,42 @@ def corpus_merge_questions(*, source_dir, qfile, isfile, read_jsonl, write_jsonl
             key = re.sub(r"\s+", "", q)
             if not q or key in have_q:
                 continue
-            merged.append({"id": row_id(i, q), "q": q,
-                           "src": row.get("conf") or "", "at": row.get("ts") or "",
-                           "want": want_default})
+            merged_question = {
+                "id": row_id(i, q),
+                "q": q,
+                "src": row.get("conf") or "",
+                "at": row.get("ts") or "",
+                "want": want_default,
+            }
+            merged.append(merged_question)
             have_q.add(key)
             added += 1
         if added or not isfile(qp):
             write_jsonl(qp, merged)
     if added:
         log(f"我说的话：并入 {added} 条", tag)
-    return {"ok": True, "msg": f"并入 {added} 条" if added else "没有新条目可并入",
-            "sources": summary()}
+    message = f"并入 {added} 条" if added else "没有新条目可并入"
+    return _source_mutation_result(message, summary)
 
 
-def source_import_live(*, chat_hist_dir, live_dir, qfile, isdir, listdir,
-                       makedirs, isfile, read_jsonl, write_jsonl, summary,
-                       want_default, tag, log, open_file, loads):
+def source_import_live(
+    *,
+    chat_hist_dir,
+    live_dir,
+    qfile,
+    isdir,
+    listdir,
+    makedirs,
+    isfile,
+    read_jsonl,
+    write_jsonl,
+    summary,
+    want_default,
+    tag,
+    log,
+    open_file,
+    loads,
+):
     """把 chat_history 里所有真人发言扫成一份台账。"""
     root = chat_hist_dir
     if not isdir(root):
@@ -342,16 +478,21 @@ def source_import_live(*, chat_hist_dir, live_dir, qfile, isdir, listdir,
                 text = (msg.get("content") or "").strip()
                 if len(text) < 2:
                     continue
-                pid = hashlib.md5(
-                    f"{conf_name}|{fn}|{i}".encode()).hexdigest()[:12]
+                pid = hashlib.md5(f"{conf_name}|{fn}|{i}".encode()).hexdigest()[:12]
                 if pid in have:
                     continue
                 have.add(pid)
-                merged.append({"id": pid, "q": text, "src": conf_name,
-                               "at": (msg.get("timestamp") or "")[:16],
-                               "extra": fn, "want": want_default})
+                imported_question = {
+                    "id": pid,
+                    "q": text,
+                    "src": conf_name,
+                    "at": (msg.get("timestamp") or "")[:16],
+                    "extra": fn,
+                    "want": want_default,
+                }
+                merged.append(imported_question)
                 added += 1
     write_jsonl(qp, merged)
     log(f"直播历史：扫了 {seen_files} 个记录文件，新收 {added} 条真人发言", tag)
-    return {"ok": True, "msg": f"扫了 {seen_files} 个记录文件，新收 {added} 条",
-            "sources": summary()}
+    message = f"扫了 {seen_files} 个记录文件，新收 {added} 条"
+    return _source_mutation_result(message, summary)

@@ -33,13 +33,14 @@ def ffmpeg_exe(*, ffmpeg_dir, os_module=os):
     return p if os_module.path.exists(p) else "ffmpeg"
 
 
-def preview_cleanup(*, preview_dir, keep=8, hours=6, os_module=os,
-                    time_module=time):
+def preview_cleanup(*, preview_dir, keep=8, hours=6, os_module=os, time_module=time):
     """临时试听文件别堆着：留最近 keep 个，其余或超过 hours 小时的删掉。"""
     try:
-        fs = [os_module.path.join(preview_dir, n)
-              for n in os_module.listdir(preview_dir)
-              if n.lower().endswith(".wav")]
+        fs = [
+            os_module.path.join(preview_dir, n)
+            for n in os_module.listdir(preview_dir)
+            if n.lower().endswith(".wav")
+        ]
     except OSError:
         return
     now = time_module.time()
@@ -61,10 +62,26 @@ def wav_duration_bytes(raw, *, wave_module=wave):
         return None
 
 
-def blend_voices(items, preview=False, *, voice_file, ffmpeg_exe, wav_duration,
-                 log, clean_af, env, temp_root, preview_dir, blend_dir,
-                 run, mkdtemp, time_module, os_module=os, re_module=re,
-                 shutil_module=shutil):
+def blend_voices(
+    items,
+    preview=False,
+    *,
+    voice_file,
+    ffmpeg_exe,
+    wav_duration,
+    log,
+    clean_af,
+    env,
+    temp_root,
+    preview_dir,
+    blend_dir,
+    run,
+    mkdtemp,
+    time_module,
+    os_module=os,
+    re_module=re,
+    shutil_module=shutil,
+):
     """按时长权重把多段参考音频拼成一个新音色。
 
     IndexTTS2 只吃一路参考音频，但它对整段做统计池化（CAMPPlus 的 style、
@@ -101,8 +118,11 @@ def blend_voices(items, preview=False, *, voice_file, ffmpeg_exe, wav_duration,
     # 单段时参考音频只按一段算，门槛放到 4s（本来就短的单条也能洗出来用）
     min_total = 4 if len(srcs) == 1 else 5
     if total < min_total:
-        raise ValueError(f"总时长 {total:.1f}s 太短，建议 {min_total}~15 秒" if len(srcs) == 1
-                         else "总时长太短，建议 8~15 秒")
+        raise ValueError(
+            f"总时长 {total:.1f}s 太短，建议 {min_total}~15 秒"
+            if len(srcs) == 1
+            else "总时长太短，建议 8~15 秒"
+        )
 
     ff = ffmpeg_exe()
     tmpdir = mkdtemp(prefix="blend_", dir=os_module.path.join(temp_root, "z_Temp"))
@@ -112,17 +132,41 @@ def blend_voices(items, preview=False, *, voice_file, ffmpeg_exe, wav_duration,
             dst = os_module.path.join(tmpdir, f"p{i}.wav")
             fade = 0.05 if sec > 0.8 else 0.02
             # 顺序有讲究：fade 必须放最后，否则 loudnorm 会把淡入淡出的音量再抬回来
-            af = (f"{clean_af},"
-                  f"afade=t=in:st=0:d={fade:.3f},"
-                  f"afade=t=out:st={max(0.0, sec - fade):.3f}:d={fade:.3f}")
+            af = (
+                f"{clean_af},"
+                f"afade=t=in:st=0:d={fade:.3f},"
+                f"afade=t=out:st={max(0.0, sec - fade):.3f}:d={fade:.3f}"
+            )
             r = run(
-                [ff, "-y", "-v", "error", "-i", p, "-t", f"{sec:.3f}",
-                 "-ac", "1", "-ar", "24000", "-af", af, "-c:a", "pcm_s16le", dst],
-                capture_output=True, text=True, errors="replace", env=env)
+                [
+                    ff,
+                    "-y",
+                    "-v",
+                    "error",
+                    "-i",
+                    p,
+                    "-t",
+                    f"{sec:.3f}",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "24000",
+                    "-af",
+                    af,
+                    "-c:a",
+                    "pcm_s16le",
+                    dst,
+                ],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                env=env,
+            )
             if r.returncode != 0 or not os_module.path.exists(dst):
                 raise RuntimeError(
                     f"转码失败（{os_module.path.basename(p)}）："
-                    f"{(r.stderr or '')[-300:]}")
+                    f"{(r.stderr or '')[-300:]}"
+                )
             d = wav_duration(dst) or 0
             if d <= 0.2:
                 raise RuntimeError(f"{os_module.path.basename(p)} 读不出有效音频")
@@ -138,8 +182,9 @@ def blend_voices(items, preview=False, *, voice_file, ffmpeg_exe, wav_duration,
         tail = "_".join(short) + "_" + time_module.strftime("%H%M%S")
         if preview:
             os_module.makedirs(preview_dir, exist_ok=True)
-            preview_cleanup(preview_dir=preview_dir, os_module=os_module,
-                            time_module=time_module)
+            preview_cleanup(
+                preview_dir=preview_dir, os_module=os_module, time_module=time_module
+            )
             stem = "preview_" + tail
             out = os_module.path.join(preview_dir, stem + ".wav")
         else:
@@ -148,29 +193,64 @@ def blend_voices(items, preview=False, *, voice_file, ffmpeg_exe, wav_duration,
             stem = "blend_" + tail
             out = os_module.path.join(blend_dir, stem + ".wav")
         r = run(
-            [ff, "-y", "-v", "error", "-f", "concat", "-safe", "0",
-             "-i", listfile, "-c", "copy", out],
-            capture_output=True, text=True, errors="replace", env=env)
+            [
+                ff,
+                "-y",
+                "-v",
+                "error",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                listfile,
+                "-c",
+                "copy",
+                out,
+            ],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            env=env,
+        )
         if r.returncode != 0 or not os_module.path.exists(out):
             raise RuntimeError(f"拼接失败：{(r.stderr or '')[-300:]}")
 
         dur = wav_duration(out) or 0
         kind = "混合音色" if len(actual) > 1 else "单段音色"
-        log(f"{'临时试听 ' if preview else ''}{kind} {stem}.wav  {dur:.2f}s  " +
-            " + ".join(f"{a['name']}:{a['seconds']}s" for a in actual), "indextts")
+        log(
+            f"{'临时试听 ' if preview else ''}{kind} {stem}.wav  {dur:.2f}s  "
+            + " + ".join(f"{a['name']}:{a['seconds']}s" for a in actual),
+            "indextts",
+        )
         if preview:
             msg = f"临时组合已拼好（{dur:.1f}s），没进音色池；确认好用再点「生成混合音色」"
         else:
             msg = f"已生成{kind} {stem}.wav（{dur:.1f}s）"
-        return {"ok": True, "name": stem, "key": os_module.path.abspath(out),
-                "path": out, "preview": bool(preview),
-                "duration": round(dur, 2), "parts": actual, "msg": msg}
+        return {
+            "ok": True,
+            "name": stem,
+            "key": os_module.path.abspath(out),
+            "path": out,
+            "preview": bool(preview),
+            "duration": round(dur, 2),
+            "parts": actual,
+            "msg": msg,
+        }
     finally:
         shutil_module.rmtree(tmpdir, ignore_errors=True)
 
 
-def blend_dir_migrate(*, voices_dir, blend_dir, dir_audio, voice_cache, log,
-                      os_module=os, time_module=time):
+def blend_dir_migrate(
+    *,
+    voices_dir,
+    blend_dir,
+    dir_audio,
+    voice_cache,
+    log,
+    os_module=os,
+    time_module=time,
+):
     """一次性迁移（2026-10-21）：混合音色从 voices 根搬进 voices\\blend\\。
 
     一件事：根目录的 blend_*.wav 移进子目录（目标已存在就跳过，不覆盖）。

@@ -22,8 +22,6 @@ import time
 from collections import Counter
 from datetime import datetime
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
 import jieba
 import numpy as np
 
@@ -47,6 +45,7 @@ from rag.rag_gate import (
 )
 from rag.rag_sqlite import rag_db_connect
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RRF_K = 20
 # 非扩展路径的条数早已由 `top_k` 决定（见 `rag_world_search` 的 docstring：
 # expand_chapters=False 时 top_k 是条数）。这里原来有个 FALLBACK_CHUNKS = 3 把
@@ -118,11 +117,17 @@ def rag_world_load(md_path):
                 if cur_ch is None:
                     skipped.append((cid, "不在任何章节下"))
                     continue
-                chunks.append({"chunk_id": cid, "chapter": cur_ch,
-                               "chapter_title": cur_title,
-                               "chapter_sum": cur_sum or "",
-                               "entity": cur_entity or "",
-                               "text": text, "tier": tier})
+                chunks.append(
+                    {
+                        "chunk_id": cid,
+                        "chapter": cur_ch,
+                        "chapter_title": cur_title,
+                        "chapter_sum": cur_sum or "",
+                        "entity": cur_entity or "",
+                        "text": text,
+                        "tier": tier,
+                    }
+                )
                 continue
             if line.startswith("- w"):
                 skipped.append((line[:20], "格式不匹配"))
@@ -167,18 +172,33 @@ def rag_index_build(md_path, db_path):
         for c, v in zip(chunks, vecs):
             con.execute(
                 "INSERT INTO world_chunk VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (c["chunk_id"], c["chapter"], c["chapter_title"], c["chapter_sum"],
-                 c["entity"], c["text"], c["tier"],
-                 json.dumps(_tokenize(c["text"] + c["chapter_title"]), ensure_ascii=False),
-                 int(v.shape[0]), v.tobytes()))
+                (
+                    c["chunk_id"],
+                    c["chapter"],
+                    c["chapter_title"],
+                    c["chapter_sum"],
+                    c["entity"],
+                    c["text"],
+                    c["tier"],
+                    json.dumps(
+                        _tokenize(c["text"] + c["chapter_title"]), ensure_ascii=False
+                    ),
+                    int(v.shape[0]),
+                    v.tobytes(),
+                ),
+            )
         meta = {
-            "domain": "world", "content_hash": content_hash,
-            "chunk_count": len(chunks), "model": MODEL_NAME, "dim": int(vecs.shape[1]),
+            "domain": "world",
+            "content_hash": content_hash,
+            "chunk_count": len(chunks),
+            "model": MODEL_NAME,
+            "dim": int(vecs.shape[1]),
             "built_at": datetime.now().astimezone().isoformat(timespec="seconds"),
             "source": os.path.basename(md_path),
         }
-        con.execute("INSERT INTO recall_index_meta VALUES (?,?,?,?,?,?,?)",
-                    tuple(meta.values()))
+        con.execute(
+            "INSERT INTO recall_index_meta VALUES (?,?,?,?,?,?,?)", tuple(meta.values())
+        )
         con.commit()
     finally:
         con.close()
@@ -191,7 +211,8 @@ def rag_index_build(md_path, db_path):
 def _index_meta(con):
     row = con.execute(
         "SELECT content_hash,chunk_count,model,dim,built_at FROM recall_index_meta "
-        "WHERE domain='world'").fetchone()
+        "WHERE domain='world'"
+    ).fetchone()
     if not row:
         raise RuntimeError("索引不存在或没写 meta，先跑 rag_index_build()")
     meta = dict(zip(("content_hash", "chunk_count", "model", "dim", "built_at"), row))
@@ -199,7 +220,8 @@ def _index_meta(con):
     if meta["model"] != MODEL_NAME or meta["dim"] != MODEL_DIM:
         raise RuntimeError(
             f"索引是 {meta['model']}({meta['dim']}维) 建的，当前模型 {MODEL_NAME}"
-            f"({MODEL_DIM}维)，需重建索引")
+            f"({MODEL_DIM}维)，需重建索引"
+        )
     return meta
 
 
@@ -218,7 +240,12 @@ def _bm25_scores(qtokens, docs_tokens, k1=1.5, b=0.75):
             if t not in tf:
                 continue
             idf = math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5))
-            s += idf * tf[t] * (k1 + 1) / (tf[t] + k1 * (1 - b + b * len(d) / max(avgdl, 1)))
+            s += (
+                idf
+                * tf[t]
+                * (k1 + 1)
+                / (tf[t] + k1 * (1 - b + b * len(d) / max(avgdl, 1)))
+            )
         scores.append(s)
     return scores
 
@@ -231,8 +258,10 @@ def _rrf(rank_lists, k=RRF_K):
             fused[cid] = fused.get(cid, 0.0) + 1.0 / (k + rank)
             sources.setdefault(cid, []).append(source)
     order = sorted(fused.items(), key=lambda kv: -kv[1])
-    return [{"chunk_id": cid, "rrf": round(score, 6), "sources": sources[cid]}
-            for cid, score in order]
+    return [
+        {"chunk_id": cid, "rrf": round(score, 6), "sources": sources[cid]}
+        for cid, score in order
+    ]
 
 
 def rag_rerank_scores(query, texts):
@@ -251,6 +280,7 @@ def rag_rerank_scores(query, texts):
                 ce = _RERANKER
             except NameError:
                 from sentence_transformers import CrossEncoder
+
                 _RERANKER = ce = CrossEncoder(RERANK_MODEL, device="cpu")
     return [float(x) for x in ce.predict([(query, t) for t in texts])]
 
@@ -282,9 +312,18 @@ def _expand_allowed(query, bm25_hits):
     return False, "weak"
 
 
-def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
-                     uid=None, trace_id=None, with_detail=False, encoder=None,
-                     rerank=False, expand_chapters=False):
+def rag_world_search(
+    query,
+    top_k=5,
+    db_path=None,
+    min_score=MIN_SCORE,
+    uid=None,
+    trace_id=None,
+    with_detail=False,
+    encoder=None,
+    rerank=False,
+    expand_chapters=False,
+):
     """三路召回 + RRF 融合。
 
     `min_score` 是**向量路**的阈值（0~1），只用来过滤明显不相关；
@@ -318,18 +357,27 @@ def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
         meta = _index_meta(con)
         rows = con.execute(
             "SELECT chunk_id,chapter,chapter_title,entity,text,tier,tokens,embedding "
-            "FROM world_chunk").fetchall()
+            "FROM world_chunk"
+        ).fetchall()
     finally:
         con.close()
     ids = [r[0] for r in rows]
     if not ids:  # 索引建过但没内容：不许抛异常，要能如实报「0 命中」
-        return {"query": query, "top_k": top_k, "uid": uid, "trace_id": trace_id,
-                "results": [], "meta": meta,
-                "latency": {"load_ms": round((time.perf_counter() - t0) * 1000, 2)},
-                "candidates": {"vector": 0, "bm25": 0},
-                "chapters": [], "expand_chapters": False,
-                "expand_reason": "empty_index",
-                "empty": True, "empty_reason": "empty_index"}
+        return {
+            "query": query,
+            "top_k": top_k,
+            "uid": uid,
+            "trace_id": trace_id,
+            "results": [],
+            "meta": meta,
+            "latency": {"load_ms": round((time.perf_counter() - t0) * 1000, 2)},
+            "candidates": {"vector": 0, "bm25": 0},
+            "chapters": [],
+            "expand_chapters": False,
+            "expand_reason": "empty_index",
+            "empty": True,
+            "empty_reason": "empty_index",
+        }
     docs_tokens = [json.loads(r[6]) for r in rows]
     mat = np.vstack([np.frombuffer(r[7], dtype=np.float32) for r in rows])
 
@@ -343,10 +391,15 @@ def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
     sims = mat @ qv
     vec_order = [ids[i] for i in np.argsort(-sims)]
     vec_scores = {ids[i]: round(float(sims[i]), 4) for i in range(len(ids))}
-    vec_hits = [(cid, vec_scores[cid]) for cid in vec_order if vec_scores[cid] >= min_score]
+    vec_hits = [
+        (cid, vec_scores[cid]) for cid in vec_order if vec_scores[cid] >= min_score
+    ]
     # 被阈值砍掉的要记下来：不然「没召回」和「召回了被阈值砍」分不开
-    vec_dropped = [{"chunk_id": cid, "score": vec_scores[cid]}
-                   for cid in vec_order if vec_scores[cid] < min_score]
+    vec_dropped = [
+        {"chunk_id": cid, "score": vec_scores[cid]}
+        for cid in vec_order
+        if vec_scores[cid] < min_score
+    ]
     t["vector_ms"] = round((time.perf_counter() - t2) * 1000, 2)
 
     t3 = time.perf_counter()
@@ -356,8 +409,7 @@ def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
     bm_scores = {ids[i]: round(float(bm_arr[i]), 4) for i in range(len(ids))}
     t["bm25_ms"] = round((time.perf_counter() - t3) * 1000, 2)
 
-    fused = _rrf([("vector", [c for c, _ in vec_hits]),
-                  ("bm25", bm_order)])
+    fused = _rrf([("vector", [c for c, _ in vec_hits]), ("bm25", bm_order)])
     by_id = {r[0]: r for r in rows}
     recalled_ids = {x["chunk_id"] for x in fused}
     keep_chapters, expand_reason = False, "off"
@@ -377,11 +429,11 @@ def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
         # 同章没被召回的事实也补：rrf 记 0，sources 记 chapter，方便埋点区分
         for r in sorted(rows, key=lambda r: r[0]):
             if r[1] in chapters and r[0] not in got:
-                kept.append({"chunk_id": r[0], "rrf": 0.0,
-                             "sources": ["chapter"]})
+                kept.append({"chunk_id": r[0], "rrf": 0.0, "sources": ["chapter"]})
                 got.add(r[0])
-        kept.sort(key=lambda x: (chapters.index(by_id[x["chunk_id"]][1]),
-                                 x["chunk_id"]))
+        kept.sort(
+            key=lambda x: (chapters.index(by_id[x["chunk_id"]][1]), x["chunk_id"])
+        )
         trimmed = [x for x in fused if x["chunk_id"] not in got]
     else:
         # 非扩展：`top_k` 就是条数。别在这里写死常量 —— 写死会让调用方传的
@@ -391,11 +443,21 @@ def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
     out = []
     for item in kept:
         r = by_id[item["chunk_id"]]
-        out.append({"chunk_id": r[0], "chapter": r[1], "chapter_title": r[2],
-                    "entity": r[3], "text": r[4], "tier": r[5],
-                    "rrf": item["rrf"], "sources": item["sources"],
-                    "vector": vec_scores.get(r[0]), "bm25": bm_scores.get(r[0]),
-                    "expanded": keep_chapters and item["chunk_id"] not in recalled_ids})
+        out.append(
+            {
+                "chunk_id": r[0],
+                "chapter": r[1],
+                "chapter_title": r[2],
+                "entity": r[3],
+                "text": r[4],
+                "tier": r[5],
+                "rrf": item["rrf"],
+                "sources": item["sources"],
+                "vector": vec_scores.get(r[0]),
+                "bm25": bm_scores.get(r[0]),
+                "expanded": keep_chapters and item["chunk_id"] not in recalled_ids,
+            }
+        )
 
     if rerank and out and not keep_chapters:
         t4 = time.perf_counter()
@@ -416,19 +478,29 @@ def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
     else:
         empty_reason = None
 
-    result = {"query": query, "top_k": top_k, "uid": uid, "trace_id": trace_id,
-              "results": out, "meta": meta, "latency": t,
-              "reranked": bool(rerank) and not keep_chapters,
-              "chapters": chapters, "expand_chapters": keep_chapters,
-              "expand_reason": expand_reason,
-              "candidates": {"vector": len(vec_hits), "bm25": len(bm_order)},
-              "empty": not out, "empty_reason": empty_reason,
-              # 两路各自的命中序（含被裁），排查「它凭什么排第 2」用的
-              "recall": {
-                  "vector": [{"chunk_id": c, "score": s} for c, s in vec_hits],
-                  "bm25": [{"chunk_id": c, "score": bm_scores[c]} for c in bm_order],
-                  "vector_dropped": vec_dropped,
-                  "trimmed": [x["chunk_id"] for x in trimmed]}}
+    result = {
+        "query": query,
+        "top_k": top_k,
+        "uid": uid,
+        "trace_id": trace_id,
+        "results": out,
+        "meta": meta,
+        "latency": t,
+        "reranked": bool(rerank) and not keep_chapters,
+        "chapters": chapters,
+        "expand_chapters": keep_chapters,
+        "expand_reason": expand_reason,
+        "candidates": {"vector": len(vec_hits), "bm25": len(bm_order)},
+        "empty": not out,
+        "empty_reason": empty_reason,
+        # 两路各自的命中序（含被裁），排查「它凭什么排第 2」用的
+        "recall": {
+            "vector": [{"chunk_id": c, "score": s} for c, s in vec_hits],
+            "bm25": [{"chunk_id": c, "score": bm_scores[c]} for c in bm_order],
+            "vector_dropped": vec_dropped,
+            "trimmed": [x["chunk_id"] for x in trimmed],
+        },
+    }
     if with_detail:
         result["detail"] = result["recall"]
     return result
@@ -447,10 +519,19 @@ def rag_world_search(query, top_k=5, db_path=None, min_score=MIN_SCORE,
 DEFAULT_WORLD_BUDGET = 520
 
 
-def rag_world_context(query, db_path=None, top_k=2, budget=DEFAULT_WORLD_BUDGET,
-                      trace_id=None, encoder=None, rerank=True,
-                      gate=RAG_GATE_ENABLED, gap_min=RAG_GATE_GAP_MIN,
-                      rerank_min=RAG_GATE_RERANK_MIN, expand_chapters=True):
+def rag_world_context(
+    query,
+    db_path=None,
+    top_k=2,
+    budget=DEFAULT_WORLD_BUDGET,
+    trace_id=None,
+    encoder=None,
+    rerank=True,
+    gate=RAG_GATE_ENABLED,
+    gap_min=RAG_GATE_GAP_MIN,
+    rerank_min=RAG_GATE_RERANK_MIN,
+    expand_chapters=True,
+):
     """世界观模块的唯一出口：用户输入 → prompt 片段。
 
     返回 `text` 为空串表示这一轮不注入（检索没命中 / 闸门拒绝 / 预算砍光），
@@ -468,9 +549,15 @@ def rag_world_context(query, db_path=None, top_k=2, budget=DEFAULT_WORLD_BUDGET,
     if not db_path:
         raise RuntimeError("没给 db_path，也没设 RAG_WORLD_DB")
 
-    search = rag_world_search(query, top_k=top_k, db_path=db_path,
-                              trace_id=trace_id, encoder=encoder, rerank=rerank,
-                              expand_chapters=expand_chapters)
+    search = rag_world_search(
+        query,
+        top_k=top_k,
+        db_path=db_path,
+        trace_id=trace_id,
+        encoder=encoder,
+        rerank=rerank,
+        expand_chapters=expand_chapters,
+    )
     decision = rag_gate_decide(search, gap_min=gap_min, rerank_min=rerank_min)
     if not gate:
         decision = dict(decision, inject=True, reason="gate_off")
@@ -482,14 +569,29 @@ def rag_world_context(query, db_path=None, top_k=2, budget=DEFAULT_WORLD_BUDGET,
         src = []
         # 可归因：整批被拒也要留下原因，不能静默丢
         for x in search["results"]:
-            dropped.append({"id": x["chunk_id"], "reason": "gate_rejected",
-                            "gate_reason": decision["reason"]})
+            dropped.append(
+                {
+                    "id": x["chunk_id"],
+                    "reason": "gate_rejected",
+                    "gate_reason": decision["reason"],
+                }
+            )
 
     packed, used = rag_budget_pack(
-        [{"chunk_id": x["chunk_id"], "text": x["text"],
-          "chapter_title": x.get("chapter_title"), "tier": x.get("tier"),
-          "rrf": x.get("rrf")} for x in src],
-        budget, 0, dropped)
+        [
+            {
+                "chunk_id": x["chunk_id"],
+                "text": x["text"],
+                "chapter_title": x.get("chapter_title"),
+                "tier": x.get("tier"),
+                "rrf": x.get("rrf"),
+            }
+            for x in src
+        ],
+        budget,
+        0,
+        dropped,
+    )
 
     # 按章分组：同一章的事实放一起，模型更容易看出这是「设定」不是「对话」
     # 渲染口径与全量路径共用 `_render_world_block`，两条路必须逐字一致
@@ -510,11 +612,17 @@ def rag_world_context(query, db_path=None, top_k=2, budget=DEFAULT_WORLD_BUDGET,
         "empty": not text,
         # 注入了就不该有 empty_reason。原来的三元链漏了「非空」这一支，
         # 导致成功注入的轮次也报 all_dropped，埋点里看着像全被砍了。
-        "empty_reason": (None if text
-                         else "empty_index" if search.get("empty_reason") == "empty_index"
-                         else "gate_rejected" if not decision["inject"]
-                         else "no_candidates" if not search["results"]
-                         else "all_dropped"),
+        "empty_reason": (
+            None
+            if text
+            else "empty_index"
+            if search.get("empty_reason") == "empty_index"
+            else "gate_rejected"
+            if not decision["inject"]
+            else "no_candidates"
+            if not search["results"]
+            else "all_dropped"
+        ),
         "gate": decision,
         "latency": {"search_ms": round(sum(search["latency"].values()), 2)},
     }
@@ -550,8 +658,9 @@ def _render_world_block(items):
     return "\n".join(lines)
 
 
-def rag_world_full_context(db_path=None, budget=DEFAULT_WORLD_FULL_BUDGET,
-                           with_short=True):
+def rag_world_full_context(
+    db_path=None, budget=DEFAULT_WORLD_FULL_BUDGET, with_short=True
+):
     """全量世界观：整库读出来，按章分组，交给 prompt 常驻。
 
     与 `rag_world_context` 的区别只有三点：不检索、不过闸门、不按条裁剪。
@@ -575,13 +684,24 @@ def rag_world_full_context(db_path=None, budget=DEFAULT_WORLD_FULL_BUDGET,
         meta = _index_meta(con)
         rows = con.execute(
             "SELECT chunk_id,chapter,chapter_title,chapter_sum,entity,text,tier "
-            "FROM world_chunk ORDER BY chapter, chunk_id").fetchall()
+            "FROM world_chunk ORDER BY chapter, chunk_id"
+        ).fetchall()
     finally:
         con.close()
 
-    items = [{"chunk_id": r[0], "chapter": r[1], "chapter_title": r[2],
-              "chapter_sum": r[3], "entity": r[4], "text": r[5], "tier": r[6],
-              "source": "world"} for r in rows]
+    items = [
+        {
+            "chunk_id": r[0],
+            "chapter": r[1],
+            "chapter_title": r[2],
+            "chapter_sum": r[3],
+            "entity": r[4],
+            "text": r[5],
+            "tier": r[6],
+            "source": "world",
+        }
+        for r in rows
+    ]
     text = _render_world_block(items)
     tokens = rag_estimate_tokens(text)
 
@@ -607,11 +727,15 @@ def rag_world_full_context(db_path=None, budget=DEFAULT_WORLD_FULL_BUDGET,
         short_tokens = rag_estimate_tokens(short)
 
     return {
-        "text": text, "short": short,
-        "items": items, "tokens": tokens, "short_tokens": short_tokens,
+        "text": text,
+        "short": short,
+        "items": items,
+        "tokens": tokens,
+        "short_tokens": short_tokens,
         "chapters": sorted({x["chapter"] for x in items}),
         "meta": meta,
-        "over_budget": tokens > budget, "budget": budget,
+        "over_budget": tokens > budget,
+        "budget": budget,
         "empty": not text,
         "empty_reason": None if text else "empty_index",
         "latency": {"load_ms": round((time.perf_counter() - t0) * 1000, 2)},

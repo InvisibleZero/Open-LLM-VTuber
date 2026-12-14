@@ -97,6 +97,22 @@ def test_optional_injection_can_still_be_skipped(gate):
     assert run.call_count == len(REQUIRED_STEPS)
 
 
+def test_missing_baseline_cannot_be_initialized_by_accept(gate, tmp_path, monkeypatch):
+    _, run, model_ok, _, baseline = gate
+    original = baseline.read_bytes()
+    missing = tmp_path / "new_baseline.json"
+    monkeypatch.setattr(
+        sys, "argv", ["eval_gate.py", "--baseline", str(missing), "--accept"]
+    )
+
+    assert eval_gate.main() == 2
+    run.assert_not_called()
+    model_ok.assert_not_called()
+    assert not missing.exists()
+    assert baseline.read_bytes() == original
+    assert not list(tmp_path.glob("eval_gate_*.json"))
+
+
 def test_failed_step_is_a_failure_not_a_block(gate):
     invoke, run, _, judge, _ = gate
     judge.return_value = (False, "not ok", {})

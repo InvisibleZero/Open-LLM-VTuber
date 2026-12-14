@@ -79,10 +79,9 @@ def activity_option_delete(body, *, current_fn, remove_fn, remove_source_fn, log
         res = remove_source_fn(name, sid)
         detached = 1 if res.get("removed") else 0
         archived = 1 if res.get("archived") else 0
-    except Exception as e:                                # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         log(f"摘除活动来源失败（不影响删除）：{e}", "live")
-    log(f"小类 {sid} 删对象 → {name}"
-        f"（摘来源 {detached}，整条归档 {archived}）", "live")
+    log(f"小类 {sid} 删对象 → {name}（摘来源 {detached}，整条归档 {archived}）", "live")
     return {"ok": True, **r, "detached": detached, "archived": archived}
 
 
@@ -109,10 +108,21 @@ def program_sub_add(body, *, lib_fn, write_fn, log):
     sid = cat + ".s" + hashlib.md5(label.encode("utf-8")).hexdigest()[:6]
     if any(x.get("id") == sid for x in items):
         return {"ok": False, "error": f"已存在：{label}"}
-    items.append({"id": sid, "category": cat, "sub": "s" + sid.split(".s")[-1],
-                  "label": label, "verb": "", "note": "", "task_text": "",
-                  "style_override": "", "max_chars_per_segment": 0,
-                  "rag_policy": "on", "subjects": []})
+    items.append(
+        {
+            "id": sid,
+            "category": cat,
+            "sub": "s" + sid.split(".s")[-1],
+            "label": label,
+            "verb": "",
+            "note": "",
+            "task_text": "",
+            "style_override": "",
+            "max_chars_per_segment": 0,
+            "rag_policy": "on",
+            "subjects": [],
+        }
+    )
     try:
         write_fn({"version": 2, "items": items})
     except ValueError as e:
@@ -130,11 +140,14 @@ def program_sub_delete(body, *, lib_fn, write_fn, state_fn, set_fn, archive_fn, 
     target = next((x for x in items if x.get("id") == sid), None)
     if not target or not target.get("sub"):
         return {"ok": False, "error": f"没有这个小类：{sid}"}
-    same_cat = [x for x in items if x.get("category") == target.get("category")
-                and x.get("sub")]
+    same_cat = [
+        x for x in items if x.get("category") == target.get("category") and x.get("sub")
+    ]
     if len(same_cat) <= 1:
-        return {"ok": False,
-                "error": "这是该大类唯一的小类，删了就没得切换。先加一个再删"}
+        return {
+            "ok": False,
+            "error": "这是该大类唯一的小类，删了就没得切换。先加一个再删",
+        }
     in_use = state_fn().get("on_air") == sid
     remain = [x for x in same_cat if x.get("id") != sid]
     lib["items"] = [x for x in items if x.get("id") != sid]
@@ -151,10 +164,12 @@ def program_sub_delete(body, *, lib_fn, write_fn, state_fn, set_fn, archive_fn, 
     # 这个局的活动记录一并归档：小类都没了，留着只会占召回
     try:
         archive_fn(sid)
-    except Exception as e:                                # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         log(f"归档该小类活动记录失败（不影响删除）：{e}", "live")
-    log(f"删除小类 {sid}"
-        + (f"，自动切到 {switched_to['id']}" if switched_to else ""), "live")
+    log(
+        f"删除小类 {sid}" + (f"，自动切到 {switched_to['id']}" if switched_to else ""),
+        "live",
+    )
     return {"ok": True, "id": sid, "switched_to": switched_to}
 
 
@@ -163,8 +178,12 @@ def prompt_bundle_build_view(body, *, build_fn, log):
     note = str((body or {}).get("note") or "").strip()
     b = build_fn(note=note)
     log(f"出包 {b['bundle_id']}（指纹 {b['fingerprint']}，未验）", "live")
-    return {"ok": True, "bundle_id": b["bundle_id"], "fingerprint": b["fingerprint"],
-            "next": f"python scripts/prompt_bundle_regression.py --bundle {b['bundle_id']}"}
+    return {
+        "ok": True,
+        "bundle_id": b["bundle_id"],
+        "fingerprint": b["fingerprint"],
+        "next": f"python scripts/prompt_bundle_regression.py --bundle {b['bundle_id']}",
+    }
 
 
 def prompt_bundle_activate_view(body, *, activate_fn, log):
@@ -172,7 +191,7 @@ def prompt_bundle_activate_view(body, *, activate_fn, log):
     bid = str((body or {}).get("id") or "").strip()
     try:
         r = activate_fn(bid)
-    except Exception as e:                                # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
     log(f"上线包 {bid}（下一轮生效，不重启主服务）", "live")
     return {"ok": True, **r}

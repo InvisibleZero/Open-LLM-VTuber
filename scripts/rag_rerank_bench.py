@@ -22,8 +22,9 @@ import rag.rag_world as rw
 os.environ["HF_HUB_OFFLINE"] = "0"
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
-DATA_DIR = os.path.normpath(os.path.join(ROOT, "..", "..", "..", "Workspaces",
-                                         "World", "shenqinghan"))
+DATA_DIR = os.path.normpath(
+    os.path.join(ROOT, "..", "..", "..", "Workspaces", "World", "shenqinghan")
+)
 DB = os.path.join(DATA_DIR, "world.db")
 CASES = os.path.join(DATA_DIR, "eval_cases.jsonl")
 RERANKER = "BAAI/bge-reranker-base"
@@ -35,11 +36,12 @@ def main():
     a = ap.parse_args()
 
     from sentence_transformers import CrossEncoder
+
     t0 = time.perf_counter()
     ce = CrossEncoder(RERANKER, device="cpu")
     load_ms = (time.perf_counter() - t0) * 1000
 
-    rows = [json.loads(l) for l in open(CASES, encoding="utf-8")]
+    rows = [json.loads(case_line) for case_line in open(CASES, encoding="utf-8")]
     facts = [r for r in rows if r.get("type") != "negative" and not r.get("_head")]
     negs = [r for r in rows if r.get("type") == "negative"]
 
@@ -71,9 +73,16 @@ def main():
                 leak_before += 1
             if order:
                 leak_after += 1
-        detail.append({"id": c["id"], "q": c["q"], "want": c.get("want"),
-                       "before": got, "after": order,
-                       "scores": [round(float(s), 3) for s in scores]})
+        detail.append(
+            {
+                "id": c["id"],
+                "q": c["q"],
+                "want": c.get("want"),
+                "before": got,
+                "after": order,
+                "scores": [round(float(s), 3) for s in scores],
+            }
+        )
 
     print(f"重排模型 {RERANKER} 加载 {load_ms:.0f}ms，候选 {a.cands} 条")
     print(f"重排耗时 p50 {statistics.median(lat):.0f}ms  max {max(lat):.0f}ms")
@@ -82,7 +91,9 @@ def main():
     print(f"负样本仍被注入 {leak_before}/{len(negs)} -> {leak_after}/{len(negs)}")
     for d in detail:
         if d["before"] != d["after"]:
-            print(f"  {d['id']} {d['q'][:14]} {d['before']} -> {d['after']} {d['scores']}")
+            print(
+                f"  {d['id']} {d['q'][:14]} {d['before']} -> {d['after']} {d['scores']}"
+            )
 
 
 if __name__ == "__main__":

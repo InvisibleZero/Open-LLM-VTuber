@@ -44,7 +44,7 @@ def model_layer_digests(name, *, manifest_dirs, layer_kinds, log):
         try:
             with open(p, "r", encoding="utf-8") as f:
                 man = json.load(f)
-        except Exception as e:        # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             log(f"模型清单读不了（{name}）：{e}", "error")
             return {}
         out = {}
@@ -77,14 +77,23 @@ def model_vram_info(name, *, weight_bytes_fn, vram_total_gb, tts_reserve_gb):
     """这个模型跟 IndexTTS 能不能共存。`fits=False` 只表示「一起跑大概率 OOM」。"""
     gb = weight_bytes_fn(name) / 1e9
     if not gb:
-        return {"name": name, "weight_gb": None, "fits": None,
-                "note": "读不到权重体积，无法判断显存"}
+        return {
+            "name": name,
+            "weight_gb": None,
+            "fits": None,
+            "note": "读不到权重体积，无法判断显存",
+        }
     need = gb + tts_reserve_gb
     fits = need <= vram_total_gb
-    return {"name": name, "weight_gb": round(gb, 1), "fits": fits,
-            "note": (f"权重 {gb:.1f}G + TTS 常驻 {tts_reserve_gb:.0f}G = {need:.1f}G，"
-                     f"卡上 {vram_total_gb}G" + ("，装得下" if fits else "，装不下"))
-            }
+    return {
+        "name": name,
+        "weight_gb": round(gb, 1),
+        "fits": fits,
+        "note": (
+            f"权重 {gb:.1f}G + TTS 常驻 {tts_reserve_gb:.0f}G = {need:.1f}G，"
+            f"卡上 {vram_total_gb}G" + ("，装得下" if fits else "，装不下")
+        ),
+    }
 
 
 def live_profile_persona_snapshot(name, *, persona_find, num_params):
@@ -107,8 +116,16 @@ def live_profile_persona_snapshot(name, *, persona_find, num_params):
     }
 
 
-def persona_for_bundle(preferred="", *, onair_fn, lib_fn, persona_lib_fn,
-                       persona_find, num_params, join_persona):
+def persona_for_bundle(
+    preferred="",
+    *,
+    onair_fn,
+    lib_fn,
+    persona_lib_fn,
+    persona_find,
+    num_params,
+    join_persona,
+):
     """出包时要冻的那份人设：优先用上播档案引用的角色存档，其次唯一那份。
 
     返回 {"name", "text"}；取不到就抛 ValueError —— 出包没人设等于冻了个空身份。
@@ -123,7 +140,9 @@ def persona_for_bundle(preferred="", *, onair_fn, lib_fn, persona_lib_fn,
         if len(lib) == 1:
             name = lib[0].get("name") or ""
         else:
-            raise ValueError("不知道该用哪份角色存档出包：先建一份直播档案，或在参数里指定 persona")
+            raise ValueError(
+                "不知道该用哪份角色存档出包：先建一份直播档案，或在参数里指定 persona"
+            )
     _data, rec = persona_find(name)
     if not rec:
         raise ValueError(f"角色存档里没有「{name}」")
@@ -132,12 +151,15 @@ def persona_for_bundle(preferred="", *, onair_fn, lib_fn, persona_lib_fn,
     text = join_persona(system, style) if style else system
     if not text:
         raise ValueError(f"角色存档「{name}」的正文是空的")
-    return {"name": name, "text": text,
-            "character_name": rec.get("character_name") or "",
-            "human_name": rec.get("human_name") or "",
-            "live2d": rec.get("live2d") or "",
-            "conf_uid": rec.get("conf_uid") or "",
-            "params": num_params(rec.get("params") or {})}
+    return {
+        "name": name,
+        "text": text,
+        "character_name": rec.get("character_name") or "",
+        "human_name": rec.get("human_name") or "",
+        "live2d": rec.get("live2d") or "",
+        "conf_uid": rec.get("conf_uid") or "",
+        "params": num_params(rec.get("params") or {}),
+    }
 
 
 def live_profile_voice_snapshot(ref, *, voice_file, voice_emo, index_blend):
@@ -176,7 +198,9 @@ def live_profile_model_snapshot(name, *, ollama_models, layer_digests, model_met
         raise ValueError(f"Ollama 里没有「{name}」（可能被删了或改了名）")
     layers = layer_digests(name)
     if not layers.get("weight"):
-        raise ValueError(f"读不到「{name}」的模型清单，记不了权重指纹（先确认这个模型是完整的）")
+        raise ValueError(
+            f"读不到「{name}」的模型清单，记不了权重指纹（先确认这个模型是完整的）"
+        )
     meta = model_meta_read().get(name) or {}
     return {
         "name": name,
@@ -200,13 +224,15 @@ def live_profile_bundle_snapshot(*, active_fn, short_hash_fn):
     b = active_fn()
     if not b or not (b.get("regression") or {}).get("passed"):
         return None
-    return {"bundle_id": b["bundle_id"],
-            "fingerprint": b["fingerprint"],
-            "persona_from": (b.get("static") or {}).get("persona_from") or "",
-            "persona_hash": short_hash_fn(b["static"]["persona"]),
-            "constraints_hash": short_hash_fn(b["static"]["constraints"]),
-            "passed_at": (b.get("regression") or {}).get("passed_at") or "",
-            "model": (b.get("params") or {}).get("model") or ""}
+    return {
+        "bundle_id": b["bundle_id"],
+        "fingerprint": b["fingerprint"],
+        "persona_from": (b.get("static") or {}).get("persona_from") or "",
+        "persona_hash": short_hash_fn(b["static"]["persona"]),
+        "constraints_hash": short_hash_fn(b["static"]["constraints"]),
+        "passed_at": (b.get("regression") or {}).get("passed_at") or "",
+        "model": (b.get("params") or {}).get("model") or "",
+    }
 
 
 def live_profile_bundle_check(it, *, bundle_error, bundle_load):
@@ -218,8 +244,14 @@ def live_profile_bundle_check(it, *, bundle_error, bundle_load):
     bound = it.get("prompt_bundle") or {}
     bid = (bound.get("bundle_id") or "").strip()
     if not bid:
-        return None, ("这份档案没绑提示词包（建包之前建的）。"
-                      "先在日志页出包并跑门槛，再复制一份档案重新绑定"), []
+        return (
+            None,
+            (
+                "这份档案没绑提示词包（建包之前建的）。"
+                "先在日志页出包并跑门槛，再复制一份档案重新绑定"
+            ),
+            [],
+        )
     try:
         bundle = bundle_load(bid)
     except bundle_error as e:
@@ -227,14 +259,24 @@ def live_profile_bundle_check(it, *, bundle_error, bundle_load):
     if not (bundle.get("regression") or {}).get("passed"):
         return None, f"包 {bid} 没通过回归门槛，不能上播", []
     if bound.get("fingerprint") and bound["fingerprint"] != bundle["fingerprint"]:
-        return None, "档案绑的包内容变了（指纹对不上）——包不可变，请重出包再重新绑定", []
+        return (
+            None,
+            "档案绑的包内容变了（指纹对不上）——包不可变，请重出包再重新绑定",
+            [],
+        )
 
     model = ((it.get("model") or {}).get("name") or "").strip()
     tested_with = ((bundle.get("params") or {}).get("model") or "").strip()
     if tested_with and model and tested_with != model:
-        return None, (f"包是用「{tested_with}」验的，这份档案用「{model}」——"
-                      f"测的和播的不是一个模型，不能上播。"
-                      f"要么把档案模型改成 {tested_with}，要么用 {model} 重新出包并回归"), []
+        return (
+            None,
+            (
+                f"包是用「{tested_with}」验的，这份档案用「{model}」——"
+                f"测的和播的不是一个模型，不能上播。"
+                f"要么把档案模型改成 {tested_with}，要么用 {model} 重新出包并回归"
+            ),
+            [],
+        )
 
     warnings = []
     return bundle, None, warnings

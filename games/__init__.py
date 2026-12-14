@@ -27,7 +27,8 @@ def load_adapter(prof):
         mod = importlib.import_module(f"games.{game}.adapter")
     except ImportError as e:
         raise ImportError(
-            f"找不到 games/{game}/adapter.py（profile 声明的是 {game!r}）: {e}")
+            f"找不到 games/{game}/adapter.py（profile 声明的是 {game!r}）: {e}"
+        )
     for fn in ("observe", "sane", "decide", "action_keys"):
         if not hasattr(mod, fn):
             raise ImportError(f"games/{game}/adapter.py 缺少必须实现的 {fn}()")

@@ -49,26 +49,26 @@ PID_FILE = os.path.join(PROJECT_ROOT, "logs", "bridge.pid")
 PID_HEARTBEAT = 30.0
 
 # ====== 可调参数 ======
-MIN_CHAR = 2                 # 少于这个字数忽略（单个"啊"没意义）
-MAX_CHAR = 60                # 超过这个字数忽略（防刷长文）
-USER_COOLDOWN = 20.0         # 同一用户两条弹幕的最小间隔（秒）
-DANMAKU_COOLDOWN = 6.0       # 两条对话之间的最小间隔（秒），太短会撞上服务端的会话清理竞态
-WAIT_REPLY_TIMEOUT = 30.0    # 等 AI 说完的超时（秒），超时后强制解阻塞
-QUEUE_MAX = 6                # 中优先级待处理弹幕上限（高/较高不受此限）
-DUPLICATE_WINDOW = 60.0      # 复读检测窗口（秒）
-GIFT_MIN_INTERVAL = 8.0      # 两次礼物致谢的最小间隔（秒）
+MIN_CHAR = 2  # 少于这个字数忽略（单个"啊"没意义）
+MAX_CHAR = 60  # 超过这个字数忽略（防刷长文）
+USER_COOLDOWN = 20.0  # 同一用户两条弹幕的最小间隔（秒）
+DANMAKU_COOLDOWN = 6.0  # 两条对话之间的最小间隔（秒），太短会撞上服务端的会话清理竞态
+WAIT_REPLY_TIMEOUT = 30.0  # 等 AI 说完的超时（秒），超时后强制解阻塞
+QUEUE_MAX = 6  # 中优先级待处理弹幕上限（高/较高不受此限）
+DUPLICATE_WINDOW = 60.0  # 复读检测窗口（秒）
+GIFT_MIN_INTERVAL = 8.0  # 两次礼物致谢的最小间隔（秒）
 
 # ====== 优先级与过期（2026-12-07）======
 # 原先是一条 asyncio.Queue：满了丢最旧的、不分贵贱 —— SC 被普通弹幕挤掉是常态。
 # 现在分四档，数字越小越先出队。
-PRIO_HIGH = 0     # SC / 舰长·提督·总督 / 群聊 @主播 —— 付费或明确点名，绝不能漏
+PRIO_HIGH = 0  # SC / 舰长·提督·总督 / 群聊 @主播 —— 付费或明确点名，绝不能漏
 PRIO_HIGHISH = 1  # 点名主播且带疑问词 / 付费普通礼物 —— 值得优先，但本质仍是普通弹幕
-PRIO_MID = 2     # 普通弹幕（小模型判「可以回」后也落这里）
+PRIO_MID = 2  # 普通弹幕（小模型判「可以回」后也落这里）
 
 # 过期：弹幕有时效性，排太久的「在吗」已经没有回的必要。
 # 高优先级（付费）永不过期 —— 花了钱，等多久都得回。
-EXPIRE_HIGHISH_S = 15.0   # 点名+疑问 的过期时间
-EXPIRE_MID_S = 15.0       # 普通弹幕的过期时间
+EXPIRE_HIGHISH_S = 15.0  # 点名+疑问 的过期时间
+EXPIRE_MID_S = 15.0  # 普通弹幕的过期时间
 # 15 秒是推算不是实测：按 DANMAKU_COOLDOWN 6 秒 × 2 条反推（最多容忍前面排 2 条）。
 # 做成可配就是为了在真直播里看统计再调，别写死。
 
@@ -90,8 +90,12 @@ HIGH_MAX = 3
 #   游戏/视频 silent   没视觉能力，硬说只会瞎编，先不主动开口
 #
 # 本模块只做三件事：算静默时长、按 policy 决定说不说、发信号。
-IDLE_SPEAK_DEFAULT = {"mode": "silent", "idle_after_s": 45,
-                      "min_gap_s": 60, "max_streak": 2}
+IDLE_SPEAK_DEFAULT = {
+    "mode": "silent",
+    "idle_after_s": 45,
+    "min_gap_s": 60,
+    "max_streak": 2,
+}
 
 # ====== 动态删除策略（2026-12-07，用户定的「宁删勿滥 + 动态保底」）======
 # 基调：宁可少回，不要滥回 —— 主播要有自己的节奏，不能被弹幕牵着走。
@@ -106,13 +110,25 @@ IDLE_SPEAK_DEFAULT = {"mode": "silent", "idle_after_s": 45,
 # **满了之后不再「丢最旧」**：改成先跑时间戳清理（清过期），
 # 清不掉也照样入队 —— 所以队列**可能短暂超过 QUEUE_MAX**。
 # 不会无限涨：tight 档已经把大部分弹幕挡在门外，只有高价值的能进来。
-PRESSURE_IDLE_MAX = 1        # ≤1 条算空闲
-PRESSURE_TIGHT_MIN = 5       # ≥5 条算紧张（QUEUE_MAX=6，留一格缓冲）
+PRESSURE_IDLE_MAX = 1  # ≤1 条算空闲
+PRESSURE_TIGHT_MIN = 5  # ≥5 条算紧张（QUEUE_MAX=6，留一格缓冲）
 
 # 纯刷屏判据：命中即「明确不值得回」，idle 档也只删这类
-MEME_WORDS = ("kksk", "awsl", "233", "hhh", "2333", "8888", "666",
-              "来了来了", "好耶", "泪目", "笑死", "哈哈")
-MEME_MAX_LEN = 6             # 刷屏都很短
+MEME_WORDS = (
+    "kksk",
+    "awsl",
+    "233",
+    "hhh",
+    "2333",
+    "8888",
+    "666",
+    "来了来了",
+    "好耶",
+    "泪目",
+    "笑死",
+    "哈哈",
+)
+MEME_MAX_LEN = 6  # 刷屏都很短
 # 单字刷屏词要**整句就是它**才算，不能「包含即命中」——
 # 模拟时抓到的误删：「是草食 不是食草」因为含「草」被判刷屏删掉。
 # 同理「草坪」「草木」「草稿」都会被误伤。
@@ -134,19 +150,40 @@ MEME_STANDALONE = ("草", "草草", "草草草", "笑", "啊啊", "啊啊啊", "
 #   · 「老板」会撞上游戏语境（`商店老板：买反甲吗？`），所以「老板」从点名词里删了，
 #     并把「商店老板/超管/房管」列为排除项；
 #   · 「谁能给阿夸安利下」是喊话让别人做，不是问主播 —— 加 SHOUT_PATTERNS 排除。
-AT_ME_WORDS = ("主播", "up主", "UP主")   # 通称；角色名在 LiveBridge.__init__ 里并进来
+AT_ME_WORDS = ("主播", "up主", "UP主")  # 通称；角色名在 LiveBridge.__init__ 里并进来
 # 职业/角色词：句子里出现这些时，「老板」指的是别人不是主播
 NOT_HOST_WORDS = ("商店老板", "超管", "房管", "老板娘", "老板键")
 # 喊话让别人做，不是问主播
 SHOUT_PATTERNS = ("谁能", "有没有人", "谁来", "谁去", "求个", "求求")
 # 抱怨/吐槽/建议：自言自语或对别人说
 COMPLAIN_PATTERNS = ("为什么没", "建议你", "有什么好看", "有什么好", "凭什么")
-QUESTION_WORDS = ("吗", "呢", "?", "？", "怎么", "什么", "为什么", "多少",
-                  "哪", "谁", "几", "是不是", "能不能", "好不好", "行不行",
-                  # 2026-12-07 队列测试抓出来的漏：口语疑问词
-                  # 「主播你在干嘛」含点名但「干嘛」不在表里 → 判成不是提问，
-                  # tight 档直接把这条该回的删了。这类口语变体要收全。
-                  "干嘛", "干啥", "咋", "如何", "啥", "多久", "什么时候")
+QUESTION_WORDS = (
+    "吗",
+    "呢",
+    "?",
+    "？",
+    "怎么",
+    "什么",
+    "为什么",
+    "多少",
+    "哪",
+    "谁",
+    "几",
+    "是不是",
+    "能不能",
+    "好不好",
+    "行不行",
+    # 2026-12-07 队列测试抓出来的漏：口语疑问词
+    # 「主播你在干嘛」含点名但「干嘛」不在表里 → 判成不是提问，
+    # tight 档直接把这条该回的删了。这类口语变体要收全。
+    "干嘛",
+    "干啥",
+    "咋",
+    "如何",
+    "啥",
+    "多久",
+    "什么时候",
+)
 REQUEST_WORDS = ("能不能", "可不可以", "可以吗", "帮我", "给我", "试试", "试一试")
 # 动作动词：请求词 + 这些 = 纯请求句（即使没说「你」也只可能是求主播）
 REQUEST_VERBS = ("表演", "唱", "说", "跳", "来一个", "来个", "试试", "读", "念")
@@ -160,11 +197,24 @@ IMPERATIVE_VERBS = ("点歌", "奌歌", "點歌", "点一首", "唱一首", "来
 # （以前还会追加项目根的 sensitive_words.txt，2026-11-02 取消：界面删不掉的第二来源，
 #   等于「界面上删了、直播里还在拦」）
 DEFAULT_SENSITIVE = [
-    "加微信", "加qq", "私聊", "代练", "刷单", "返利", "博彩", "赌球",
-    "网址", "http", "www.", ".com", ".cn",
+    "加微信",
+    "加qq",
+    "私聊",
+    "代练",
+    "刷单",
+    "返利",
+    "博彩",
+    "赌球",
+    "网址",
+    "http",
+    "www.",
+    ".com",
+    ".cn",
 ]
 
-URL_PATTERN = re.compile(r"(https?://|www\.|\b\w+\.(com|cn|net|top|xyz)\b)", re.IGNORECASE)
+URL_PATTERN = re.compile(
+    r"(https?://|www\.|\b\w+\.(com|cn|net|top|xyz)\b)", re.IGNORECASE
+)
 PURE_SYMBOL = re.compile(r"^[\W_]+$")
 
 
@@ -219,15 +269,20 @@ def build_lookup():
         from open_llm_vtuber.mcpp.tool_guard import tool_guard_summarize
         from open_llm_vtuber.mcpp.tool_prefetch import tool_prefetch_first_title
         from open_llm_vtuber.mcpp.tool_small_llm import tool_small_llm_rewrite
-    except Exception as e:                                # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"预查百科不可用（桥照常跑，主服务会自己兜底）：{e}")
         return None
 
     # page 未命中时返回的是「提示」不是内容，必须挡掉——
     # 否则「萌娘百科没有「X」的词条，先用 moegirl_search 找准确标题。」
     # 会被当百科内容念出来（实测压测里就出现了「…好玩吗？ moegirl_search」）。
-    _BAD_PAGE = ("萌娘百科没有", "萌娘百科取词条失败", "萌娘百科搜索失败",
-                 "没有给词条名", "没有给搜索词")
+    _BAD_PAGE = (
+        "萌娘百科没有",
+        "萌娘百科取词条失败",
+        "萌娘百科搜索失败",
+        "没有给词条名",
+        "没有给搜索词",
+    )
 
     def _lookup(entity: str, question: str):
         try:
@@ -237,6 +292,7 @@ def build_lookup():
                 # 「进击的巨人的漫画」这种多带了修饰，整句搜不到；剥掉尾部再试一次。
                 # 不重试就白查一趟（实测 1535 ms 拿到空）。
                 import re as _re
+
                 trimmed = _re.sub(
                     r"的?(漫画|动画|游戏|作品|剧情|角色|系列)$", "", entity
                 ).strip()
@@ -251,7 +307,7 @@ def build_lookup():
             # 先让 0.5B 压成能念的口语；压不了或判为编造就退回规则摘要
             out = tool_small_llm_rewrite(question, page, 40)
             return out or tool_guard_summarize(page, 80)
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"预查异常（{entity}）：{e}")
             return None
 
@@ -259,8 +315,9 @@ def build_lookup():
 
 
 class LiveBridge:
-    def __init__(self, room_ids, sessdata="", test_mode=False,
-                 character_name: str = ""):
+    def __init__(
+        self, room_ids, sessdata="", test_mode=False, character_name: str = ""
+    ):
         self.room_ids = room_ids
         self.sessdata = sessdata
         self.test_mode = test_mode
@@ -295,9 +352,15 @@ class LiveBridge:
         self.running = True
         # 队列统计：过期移出 / 三档删除 / 优先级分布，每 60 秒随抽词统计打一行。
         # 有这组数才能回答「漏了多少弹幕、按哪一档删的」，否则只能凭感觉。
-        self.stat_queue = {"high": 0, "highish": 0, "mid": 0,
-                           "expired": 0, "dropped_idle": 0,
-                           "dropped_normal": 0, "dropped_tight": 0}
+        self.stat_queue = {
+            "high": 0,
+            "highish": 0,
+            "mid": 0,
+            "expired": 0,
+            "dropped_idle": 0,
+            "dropped_normal": 0,
+            "dropped_tight": 0,
+        }
         # 旁路抽词器：入队时挂 pending，后台串行抽，等排到这条要开口时结果早就在。
         # 串行是有意的——0.5B 要和主 AI 抢（主 AI 要用它切百科），一次只跑一条，
         # 主 AI 来抢时最多等一条（约 33 ms）。
@@ -324,7 +387,9 @@ class LiveBridge:
     async def connect_proxy(self):
         while self.running:
             try:
-                self.ws = await websockets.connect(PROXY_URL, ping_interval=20, ping_timeout=10)
+                self.ws = await websockets.connect(
+                    PROXY_URL, ping_interval=20, ping_timeout=10
+                )
                 logger.info(f"已连接主服务 {PROXY_URL}")
                 asyncio.create_task(self._recv_loop())
                 return True
@@ -540,7 +605,7 @@ class LiveBridge:
     async def on_danmaku(self, uname: str, text: str, uid: str = ""):
         reason = self.should_skip(uname, text)
         if reason:
-            self.stat_skip[reason] += 1      # 计数，60 秒统计行里能看到总量
+            self.stat_skip[reason] += 1  # 计数，60 秒统计行里能看到总量
             logger.debug(f"跳过 [{uname}] {text[:20]} —— {reason}")
             # 内存计数会随进程消失，落一条事件才算「为什么这条没回」有据可查。
             self._note_intake_drop(reason, uname, text, uid)
@@ -553,9 +618,15 @@ class LiveBridge:
             payload["uid"] = str(uid).strip()
         await self._enqueue(payload)
 
-    async def on_gift(self, uname: str, gift_name: str, num: int,
-                      coin_type: str = "", total_coin: int = 0,
-                      guard_level: int = 0):
+    async def on_gift(
+        self,
+        uname: str,
+        gift_name: str,
+        num: int,
+        coin_type: str = "",
+        total_coin: int = 0,
+        guard_level: int = 0,
+    ):
         """礼物 / 舰长 / SC 统一入口。
 
         2026-12-07：加了 coin_type / total_coin / guard_level 三个形参。原先只有
@@ -584,14 +655,23 @@ class LiveBridge:
         else:
             kind = "gift"
             text = f"送出了 {gift_name} x{num}"
-        payload = {"kind": kind, "uname": uname, "text": text,
-                   "paid_yuan": paid_yuan, "guard_level": guard_level}
+        payload = {
+            "kind": kind,
+            "uname": uname,
+            "text": text,
+            "paid_yuan": paid_yuan,
+            "guard_level": guard_level,
+        }
         await self._enqueue(payload)
 
     async def on_super_chat(self, uname: str, message: str, price: int = 0):
         """醒目留言。price 直接是人民币（blivedm 的 SuperChatMessage.price）。"""
-        payload = {"kind": "sc", "uname": uname, "text": message,
-                   "paid_yuan": float(price or 0)}
+        payload = {
+            "kind": "sc",
+            "uname": uname,
+            "text": message,
+            "paid_yuan": float(price or 0),
+        }
         await self._enqueue(payload)
 
     def _note_intake(self, payload):
@@ -609,18 +689,23 @@ class LiveBridge:
             return
         try:
             import panel_events as _pe
+
             uid = str(payload.get("uid") or "").strip()
-            _pe.panel_events_write({
-                "type": "intake",
-                "sender": {"ref": "bilibili:" + uid if uid else "bilibili:",
-                           "name": str(payload.get("uname") or "")},
-                "input": {"raw": str(payload.get("text") or "")},
-                "kind": payload.get("kind"),
-                "prio": payload.get("prio"),
-                "paid_yuan": payload.get("paid_yuan"),
-                "guard_level": payload.get("guard_level"),
-            })
-        except Exception as e:                            # noqa: BLE001
+            _pe.panel_events_write(
+                {
+                    "type": "intake",
+                    "sender": {
+                        "ref": "bilibili:" + uid if uid else "bilibili:",
+                        "name": str(payload.get("uname") or ""),
+                    },
+                    "input": {"raw": str(payload.get("text") or "")},
+                    "kind": payload.get("kind"),
+                    "prio": payload.get("prio"),
+                    "paid_yuan": payload.get("paid_yuan"),
+                    "guard_level": payload.get("guard_level"),
+                }
+            )
+        except Exception as e:  # noqa: BLE001
             logger.debug(f"接入埋点失败（不影响直播）：{e}")
 
     def _note_intake_drop(self, reason, uname, text, uid=""):
@@ -636,15 +721,20 @@ class LiveBridge:
             return
         try:
             import panel_events as _pe
+
             uid = str(uid or "").strip()
-            _pe.panel_events_write({
-                "type": "intake_drop",
-                "sender": {"ref": "bilibili:" + uid if uid else "bilibili:",
-                           "name": str(uname or "")},
-                "input": {"raw": str(text or "")},
-                "drop_reason": reason,
-            })
-        except Exception as e:                            # noqa: BLE001
+            _pe.panel_events_write(
+                {
+                    "type": "intake_drop",
+                    "sender": {
+                        "ref": "bilibili:" + uid if uid else "bilibili:",
+                        "name": str(uname or ""),
+                    },
+                    "input": {"raw": str(text or "")},
+                    "drop_reason": reason,
+                }
+            )
+        except Exception as e:  # noqa: BLE001
             logger.debug(f"丢弃埋点失败（不影响直播）：{e}")
 
     async def _enqueue(self, payload):
@@ -667,8 +757,9 @@ class LiveBridge:
         self._note_intake(payload)
 
         # 统计按档位记，方便事后回答「漏了多少、漏的是哪一档」。
-        self.stat_queue[{PRIO_HIGH: "high", PRIO_HIGHISH: "highish",
-                         PRIO_MID: "mid"}[prio]] += 1
+        self.stat_queue[
+            {PRIO_HIGH: "high", PRIO_HIGHISH: "highish", PRIO_MID: "mid"}[prio]
+        ] += 1
 
         if prio == PRIO_HIGH:
             n_high = sum(1 for p in self.queue if p.get("prio") == PRIO_HIGH)
@@ -686,7 +777,7 @@ class LiveBridge:
             self._drop_expired()
             if len(self.queue) < before:
                 logger.info(f"入队前清理过期 {before}→{len(self.queue)}，腾出空间")
-            pressure = self._queue_pressure()   # 清理后压力可能变轻
+            pressure = self._queue_pressure()  # 清理后压力可能变轻
 
         # 按当前压力决定删不删
         if self._should_drop(payload, pressure):
@@ -717,13 +808,14 @@ class LiveBridge:
         try:
             from live_program import live_program_current
             from open_llm_vtuber.live.danmaku_fit import danmaku_fit_classify
+
             _kind = (live_program_current() or {}).get("subject_kind")
             payload["fit"] = danmaku_fit_classify(payload.get("text"), _kind)
             if payload["fit"] == "mismatch":
                 self.stat_fit["mismatch"] += 1
             elif payload["fit"] == "match":
                 self.stat_fit["match"] += 1
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.debug(f"企划匹配判定跳过：{e}")
         names = {PRIO_HIGH: "高", PRIO_HIGHISH: "较高", PRIO_MID: "中"}
         logger.info(
@@ -742,9 +834,9 @@ class LiveBridge:
         for p in self.queue:
             prio = p.get("prio", PRIO_MID)
             if prio == PRIO_HIGH:
-                keep.append(p)          # 付费内容永不过期
+                keep.append(p)  # 付费内容永不过期
                 continue
-            limit = (EXPIRE_HIGHISH_S if prio == PRIO_HIGHISH else EXPIRE_MID_S)
+            limit = EXPIRE_HIGHISH_S if prio == PRIO_HIGHISH else EXPIRE_MID_S
             waited = now - p.get("enqueued_at", now)
             if waited > limit:
                 self.stat_queue["expired"] += 1
@@ -782,12 +874,16 @@ class LiveBridge:
                 f"（排了 {waited:.1f}s，队列剩 {len(self.queue)}）"
             )
             # 如果刚才在主动说话，先把被打断的位置告诉主服务，并把分支主题挂起。
-            if self.last_idle_speak_at and self.last_idle_speak_at >= self.last_reply_time:
-                self.idle_streak = 0        # 被打断 = 这一轮自说自话结束
+            if (
+                self.last_idle_speak_at
+                and self.last_idle_speak_at >= self.last_reply_time
+            ):
+                self.idle_streak = 0  # 被打断 = 这一轮自说自话结束
                 try:
                     from live_topic import live_topic_save_branch
+
                     live_topic_save_branch()
-                except Exception as e:                    # noqa: BLE001
+                except Exception as e:  # noqa: BLE001
                     logger.debug(f"分支主题挂起失败：{e}")
                 await self._send_interrupt(self.last_ai_text)
             # 等上一条说完
@@ -814,7 +910,7 @@ class LiveBridge:
         prio = payload.get("prio", PRIO_MID)
         if prio == PRIO_HIGH:
             return False
-        limit = (EXPIRE_HIGHISH_S if prio == PRIO_HIGHISH else EXPIRE_MID_S)
+        limit = EXPIRE_HIGHISH_S if prio == PRIO_HIGHISH else EXPIRE_MID_S
         return (time.time() - payload.get("enqueued_at", time.time())) > limit
 
     # ---------- 分支主题：建 / 记 ----------
@@ -826,23 +922,27 @@ class LiveBridge:
         """
         try:
             from live_topic import live_topic_current, live_topic_reset
-        except Exception:                                 # noqa: BLE001
+        except Exception:  # noqa: BLE001
             return None
         st, src = live_topic_current()
         if src == "state" and (st.get("branch") or st.get("root_topic")):
             return st
         try:
             from live_program import live_program_current
+
             cur = live_program_current() or {}
-        except Exception:                                 # noqa: BLE001
+        except Exception:  # noqa: BLE001
             return None
-        root = (cur.get("subject") or "").strip() or \
-               (cur.get("task_text") or "").strip()
+        root = (cur.get("subject") or "").strip() or (
+            cur.get("task_text") or ""
+        ).strip()
         if not root:
             return None
         # 根话题是整句 task_text 时截一下，它是 prompt 里的一行
         root = root[:20]
-        logger.info(f"分支主题空着，按企划「{cur.get('label') or cur.get('id')}」建一个：{root}")
+        logger.info(
+            f"分支主题空着，按企划「{cur.get('label') or cur.get('id')}」建一个：{root}"
+        )
         return live_topic_reset(root_topic=root, branch=root)
 
     def _should_record_said(self, text: str) -> bool:
@@ -858,15 +958,16 @@ class LiveBridge:
             return False
         try:
             from live_topic import live_topic_current
+
             st, src = live_topic_current()
-        except Exception:                                 # noqa: BLE001
+        except Exception:  # noqa: BLE001
             return False
         if src != "state":
             return False
         topic = (st.get("branch") or "").strip() or (st.get("root_topic") or "").strip()
         if len(topic) < 2:
             return False
-        grams = {topic[i:i + 2] for i in range(len(topic) - 1)}
+        grams = {topic[i : i + 2] for i in range(len(topic) - 1)}
         return any(g in text for g in grams)
 
     def _flush_pending_said(self):
@@ -881,11 +982,11 @@ class LiveBridge:
         try:
             from live_topic import live_topic_add_said
             from open_llm_vtuber.mcpp.tool_small_llm import tool_small_llm_said
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.debug(f"压要点模块不可用，跳过：{e}")
             self.stat_said["failed"] += len(pending)
             return
-        for text in pending[-3:]:        # 最多压 3 条，多了没意义（said 只留 8 条）
+        for text in pending[-3:]:  # 最多压 3 条，多了没意义（said 只留 8 条）
             point = tool_small_llm_said(text)
             if not point:
                 self.stat_said["failed"] += 1
@@ -910,7 +1011,7 @@ class LiveBridge:
                 tool_small_llm_branch,
                 tool_small_llm_hint,
             )
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.debug(f"话题推进模块不可用，跳过：{e}")
             return
 
@@ -925,7 +1026,7 @@ class LiveBridge:
             new_branch = tool_small_llm_branch(root or branch, said)
             if new_branch:
                 st["branch"] = new_branch
-                st["said"] = []           # 新分支从零开始
+                st["said"] = []  # 新分支从零开始
                 st["turns"] = 0
                 st["next_hint"] = ""
                 live_topic_write(st)
@@ -952,11 +1053,12 @@ class LiveBridge:
         """当前企划的主动说话节奏。读不到就 silent（宁可不说话，也别瞎说）。"""
         try:
             from live_program import live_program_current
+
             cur = live_program_current() or {}
             pol = cur.get("idle_policy")
             if isinstance(pol, dict) and pol.get("mode"):
                 return {**IDLE_SPEAK_DEFAULT, **pol}
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.debug(f"读企划 idle_policy 失败，按 silent 处理：{e}")
         return dict(IDLE_SPEAK_DEFAULT)
 
@@ -1011,18 +1113,20 @@ class LiveBridge:
         self.busy = True
         self.reply_done.clear()
         try:
-            await self.ws.send(json.dumps(
-                {"type": "ai-speak-signal"}, ensure_ascii=False))
+            await self.ws.send(
+                json.dumps({"type": "ai-speak-signal"}, ensure_ascii=False)
+            )
             logger.info(
                 f"主动说话（连续第 {self.idle_streak} 次，"
                 f"队列空，企划 {self._idle_policy().get('mode')}）"
             )
             try:
-                await asyncio.wait_for(self.reply_done.wait(),
-                                       timeout=WAIT_REPLY_TIMEOUT)
+                await asyncio.wait_for(
+                    self.reply_done.wait(), timeout=WAIT_REPLY_TIMEOUT
+                )
             except asyncio.TimeoutError:
                 logger.warning("主动说话等回复超时")
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.error(f"主动说话发送失败：{e}")
             self.ws = None
         finally:
@@ -1032,8 +1136,9 @@ class LiveBridge:
             # 只由主动发言推进（回弹幕走 live_topic_add_said，不涨 turns）。
             try:
                 from live_topic import live_topic_advance
+
                 live_topic_advance()
-            except Exception as e:                        # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
                 logger.debug(f"分支主题推进失败：{e}")
 
     # ---------- 打断 ----------
@@ -1049,11 +1154,14 @@ class LiveBridge:
         if not self.ws:
             return
         try:
-            await self.ws.send(json.dumps(
-                {"type": "interrupt-signal", "text": heard_text or ""},
-                ensure_ascii=False))
+            await self.ws.send(
+                json.dumps(
+                    {"type": "interrupt-signal", "text": heard_text or ""},
+                    ensure_ascii=False,
+                )
+            )
             logger.info(f"已发打断信号（听到 {len(heard_text or '')} 字）")
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"打断信号发送失败：{e}")
 
     async def _speak(self, payload):
@@ -1065,17 +1173,20 @@ class LiveBridge:
         # 提示词拼装点；现在抬头由 prompt_stack 统一加，且观众原话永远只是数据。
         # 礼物致谢这类「这一轮的任务」走 task_hint，由企划层交给模型，
         # 不塞进观众原话里（塞进去就变成「数据里夹着指令」）。
-        body = {"type": "text-input", "text": payload["text"],
-                "sender": {"uid": str(payload.get("uid") or ""),
-                           "name": str(payload.get("uname") or "")}}
+        body = {
+            "type": "text-input",
+            "text": payload["text"],
+            "sender": {
+                "uid": str(payload.get("uid") or ""),
+                "name": str(payload.get("uname") or ""),
+            },
+        }
         # 旁路抽词的结果随消息带下去：主服务拿到就直接查，不用再等一次小模型。
         # 只在「抽完了且有词」时带 —— pending/failed 不带，主服务会自己兜底。
         if payload.get("extract") == DANMAKU_EXTRACT_DONE and payload.get("entity"):
             body["lookup_entity"] = payload["entity"]
         elif payload.get("extract") != DANMAKU_EXTRACT_DONE:
-            logger.info(
-                f"这条还没抽完（{payload.get('extract')}），主服务会自己兜底"
-            )
+            logger.info(f"这条还没抽完（{payload.get('extract')}），主服务会自己兜底")
         # 已经查好的百科内容直接随消息带下去：主服务拼进上下文就行，不用等网络
         if payload.get("lookup_text"):
             body["lookup_text"] = payload["lookup_text"]
@@ -1089,7 +1200,9 @@ class LiveBridge:
             await self.ws.send(json.dumps(body, ensure_ascii=False))
             logger.info(f"发送给 AI：{payload['uname']} {payload['text'][:40]}")
             try:
-                await asyncio.wait_for(self.reply_done.wait(), timeout=WAIT_REPLY_TIMEOUT)
+                await asyncio.wait_for(
+                    self.reply_done.wait(), timeout=WAIT_REPLY_TIMEOUT
+                )
             except asyncio.TimeoutError:
                 logger.warning("等待回复超时，继续下一条")
         except Exception as e:
@@ -1111,9 +1224,13 @@ class LiveBridge:
             def _on_danmaku(self, client, message: web_models.DanmakuMessage):
                 # uid 一起传：主服务用它当记忆主键（`bilibili:<uid>`）。
                 # 2026-12-09 之前这里只传 uname/msg，弹幕路径的 sender_ref 一直是空的。
-                asyncio.create_task(bridge.on_danmaku(
-                    message.uname, message.msg,
-                    uid=str(getattr(message, "uid", "") or "")))
+                asyncio.create_task(
+                    bridge.on_danmaku(
+                        message.uname,
+                        message.msg,
+                        uid=str(getattr(message, "uid", "") or ""),
+                    )
+                )
 
             def _on_gift(self, client, message):
                 try:
@@ -1122,7 +1239,9 @@ class LiveBridge:
                     # 这里只负责如实转交，别在这层先筛掉。
                     asyncio.create_task(
                         bridge.on_gift(
-                            message.uname, message.gift_name, message.num,
+                            message.uname,
+                            message.gift_name,
+                            message.num,
                             coin_type=getattr(message, "coin_type", "") or "",
                             total_coin=int(getattr(message, "total_coin", 0) or 0),
                             guard_level=int(getattr(message, "guard_level", 0) or 0),
@@ -1136,7 +1255,9 @@ class LiveBridge:
                     # 舰长/提督/总督：guard_level 1=总督 2=提督 3=舰长，走高优先级。
                     asyncio.create_task(
                         bridge.on_gift(
-                            message.username or message.uname, "舰队", 1,
+                            message.username or message.uname,
+                            "舰队",
+                            1,
                             coin_type="gold",
                             total_coin=int(getattr(message, "price", 0) or 0),
                             guard_level=int(getattr(message, "guard_level", 0) or 0),
@@ -1150,7 +1271,8 @@ class LiveBridge:
                     # SC 的 price 直接是人民币，不用换算。
                     asyncio.create_task(
                         bridge.on_super_chat(
-                            message.uname, message.message,
+                            message.uname,
+                            message.message,
                             price=int(getattr(message, "price", 0) or 0),
                         )
                     )
@@ -1181,7 +1303,9 @@ class LiveBridge:
 
     # ---------- 本地测试 ----------
     async def run_test(self):
-        logger.info("测试模式：从标准输入读弹幕，格式「昵称 内容」（留空则用默认观众名）")
+        logger.info(
+            "测试模式：从标准输入读弹幕，格式「昵称 内容」（留空则用默认观众名）"
+        )
         loop = asyncio.get_running_loop()
 
         def read_stdin():
@@ -1237,23 +1361,28 @@ class LiveBridge:
             await asyncio.sleep(60)
             fit = self.stat_fit
             q = self.stat_queue
-            logger.info("[抽词统计] " + self.extract_worker.stat_line()
-                        + f" | 企划匹配 一致{fit['match']} 不搭{fit['mismatch']}"
-                        + f" | 队列 高{q['high']} 较高{q['highish']} 中{q['mid']} "
-                          f"过期{q['expired']} "
-                          f"删(空{q['dropped_idle']}/中{q['dropped_normal']}/"
-                          f"满{q['dropped_tight']}) 现存{len(self.queue)}"
-                        + f" | 规则跳过 {sum(self.stat_skip.values())}"
-                        + (f"（{dict(self.stat_skip)}）" if self.stat_skip else "")
-                        + f" | 分支主题 记{self.stat_said['recorded']} "
-                          f"不相关{self.stat_said['skipped']} "
-                          f"压不出{self.stat_said['failed']}")
+            logger.info(
+                "[抽词统计] "
+                + self.extract_worker.stat_line()
+                + f" | 企划匹配 一致{fit['match']} 不搭{fit['mismatch']}"
+                + f" | 队列 高{q['high']} 较高{q['highish']} 中{q['mid']} "
+                f"过期{q['expired']} "
+                f"删(空{q['dropped_idle']}/中{q['dropped_normal']}/"
+                f"满{q['dropped_tight']}) 现存{len(self.queue)}"
+                + f" | 规则跳过 {sum(self.stat_skip.values())}"
+                + (f"（{dict(self.stat_skip)}）" if self.stat_skip else "")
+                + f" | 分支主题 记{self.stat_said['recorded']} "
+                f"不相关{self.stat_said['skipped']} "
+                f"压不出{self.stat_said['failed']}"
+            )
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--room", type=int, help="直播间 ID（不填则读 conf.yaml）")
-    parser.add_argument("--test", action="store_true", help="本地测试模式，从标准输入读弹幕")
+    parser.add_argument(
+        "--test", action="store_true", help="本地测试模式，从标准输入读弹幕"
+    )
     args = parser.parse_args()
 
     logger.remove()
@@ -1266,8 +1395,11 @@ def main():
     os.makedirs(_log_dir, exist_ok=True)
     logger.add(
         os.path.join(_log_dir, "bridge_{time:YYYY-MM-DD}.log"),
-        rotation="00:00", retention="7 days",
-        encoding="utf-8", enqueue=True, diagnose=False,
+        rotation="00:00",
+        retention="7 days",
+        encoding="utf-8",
+        enqueue=True,
+        diagnose=False,
     )
 
     room_ids, sessdata, character_name = [], "", ""
@@ -1289,11 +1421,14 @@ def main():
             logger.error("读取 conf.yaml 失败：{}", type(e).__name__)
 
     if not args.test and not room_ids:
-        logger.error("没有直播间 ID，请在 conf.yaml 的 live_config.bilibili_live.room_ids 填入，或用 --room 指定")
+        logger.error(
+            "没有直播间 ID，请在 conf.yaml 的 live_config.bilibili_live.room_ids 填入，或用 --room 指定"
+        )
         return
 
-    bridge = LiveBridge(room_ids, sessdata, test_mode=args.test,
-                        character_name=character_name)
+    bridge = LiveBridge(
+        room_ids, sessdata, test_mode=args.test, character_name=character_name
+    )
     write_pid_file()
     try:
         asyncio.run(bridge.main())
@@ -1311,6 +1446,7 @@ def main():
                 rag_activity_close_session,
                 rag_activity_session_stats,
             )
+
             before = rag_activity_session_stats()
             res = rag_activity_close_session()
             logger.info(
@@ -1318,7 +1454,7 @@ def main():
                 f"/ 已有长期 {res['kept']} 条"
                 f"（收尾前 临时 {before.get('live_session', 0)} 条）"
             )
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"直播收尾失败（不影响退出）：{type(e).__name__}: {e}")
 
 

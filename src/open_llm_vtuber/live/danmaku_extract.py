@@ -68,13 +68,14 @@ def _default_extract(text: str) -> str | None:
             got = (plan or {}).get("args", {}).get("query")
             if got:
                 return got
-    except Exception as e:                                # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.debug(f"规则抽参不可用，退回小模型：{e}")
 
     try:
         from ..mcpp.tool_small_llm import tool_small_llm_extract
+
         return tool_small_llm_extract(text)
-    except Exception as e:                                # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"抽词模块不可用，本条按未抽处理：{e}")
         return None
 
@@ -113,10 +114,19 @@ class DanmakuExtractWorker:
         self._idle_sleep = idle_sleep
         self._running = False
         # 可追踪：桥每隔一段会把这几个数打进日志
-        self.stat = {"submitted": 0, "done": 0, "hit": 0,
-                     "empty": 0, "failed": 0, "dropped": 0, "ms_total": 0,
-                     "lookup_hit": 0, "lookup_miss": 0, "lookup_ms": 0,
-                     "timeout": 0}
+        self.stat = {
+            "submitted": 0,
+            "done": 0,
+            "hit": 0,
+            "empty": 0,
+            "failed": 0,
+            "dropped": 0,
+            "ms_total": 0,
+            "lookup_hit": 0,
+            "lookup_miss": 0,
+            "lookup_ms": 0,
+            "timeout": 0,
+        }
 
     # ---------------- 对外 ----------------
 
@@ -178,7 +188,7 @@ class DanmakuExtractWorker:
                 self.stat["failed"] += 1
                 self.stat["timeout"] += 1
                 logger.warning(f"抽词超时 {self._extract_timeout}s，跳过：{text[:20]}")
-            except Exception as e:                        # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
                 payload["extract"] = DANMAKU_EXTRACT_FAILED
                 self.stat["failed"] += 1
                 logger.warning(f"抽词失败（这条按未抽处理）：{e}")
@@ -205,7 +215,7 @@ class DanmakuExtractWorker:
                         logger.warning(
                             f"预查超时 {self._lookup_timeout}s，跳过（{ent}）"
                         )
-                    except Exception as e:                # noqa: BLE001
+                    except Exception as e:  # noqa: BLE001
                         txt = None
                         logger.warning(f"预查百科失败（{ent}）：{e}")
                     payload["lookup_text"] = txt or ""
@@ -218,9 +228,7 @@ class DanmakuExtractWorker:
                         )
                     else:
                         self.stat["lookup_miss"] += 1
-                        logger.info(
-                            f"预查未命中「{ent}」{payload['lookup_ms']} ms"
-                        )
+                        logger.info(f"预查未命中「{ent}」{payload['lookup_ms']} ms")
             self.stat["ms_total"] += round((time.time() - t0) * 1000)
 
             if self._idle_sleep:
@@ -230,8 +238,10 @@ class DanmakuExtractWorker:
         s = self.stat
         n = max(1, s["done"])
         nl = max(1, s["lookup_hit"] + s["lookup_miss"])
-        return (f"抽词 提交{s['submitted']} 完成{s['done']} 命中{s['hit']} "
-                f"无{s['empty']} 失败{s['failed']} 超时{s['timeout']} "
-                f"丢{s['dropped']} 平均{s['ms_total'] // n}ms | 预查 "
-                f"中{s['lookup_hit']} 空{s['lookup_miss']} "
-                f"平均{s['lookup_ms'] // nl}ms 积压{self.backlog()}")
+        return (
+            f"抽词 提交{s['submitted']} 完成{s['done']} 命中{s['hit']} "
+            f"无{s['empty']} 失败{s['failed']} 超时{s['timeout']} "
+            f"丢{s['dropped']} 平均{s['ms_total'] // n}ms | 预查 "
+            f"中{s['lookup_hit']} 空{s['lookup_miss']} "
+            f"平均{s['lookup_ms'] // nl}ms 积压{self.backlog()}"
+        )

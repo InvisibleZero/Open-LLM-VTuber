@@ -71,7 +71,6 @@ class BaseInput:
     """Base class for all input types"""
 
 
-
 @dataclass
 class BatchInput(BaseInput):
     """

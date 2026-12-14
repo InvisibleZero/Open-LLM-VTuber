@@ -74,8 +74,10 @@ async def handle_conversation_trigger(
         if uid:
             # 键必须跟控制台同一种：控制台用 bilibili:12345，
             # 这里以前拼 live:12345 —— 同一个人两条键，记忆永远对不上。
-            metadata = {"sender_ref": f"bilibili:{uid}",
-                        "sender_name": str(sender.get("name") or "")}
+            metadata = {
+                "sender_ref": f"bilibili:{uid}",
+                "sender_name": str(sender.get("name") or ""),
+            }
         task_hint = str(data.get("task_hint") or "").strip()
         if task_hint:
             metadata = metadata or {}

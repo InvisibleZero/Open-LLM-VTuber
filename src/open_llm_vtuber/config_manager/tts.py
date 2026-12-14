@@ -769,12 +769,8 @@ class TTSConfig(I18nMixin):
     x_tts: XTTSConfig | None = Field(None, alias="x_tts")
     gpt_sovits_tts: GPTSoVITSConfig | None = Field(None, alias="gpt_sovits")
     fish_api_tts: FishAPITTSConfig | None = Field(None, alias="fish_api_tts")
-    sherpa_onnx_tts: SherpaOnnxTTSConfig | None = Field(
-        None, alias="sherpa_onnx_tts"
-    )
-    siliconflow_tts: SiliconFlowTTSConfig | None = Field(
-        None, alias="siliconflow_tts"
-    )
+    sherpa_onnx_tts: SherpaOnnxTTSConfig | None = Field(None, alias="sherpa_onnx_tts")
+    siliconflow_tts: SiliconFlowTTSConfig | None = Field(None, alias="siliconflow_tts")
     openai_tts: OpenAITTSConfig | None = Field(None, alias="openai_tts")
     spark_tts: SparkTTSConfig | None = Field(None, alias="spark_tts")
     minimax_tts: MinimaxTTSConfig | None = Field(None, alias="minimax_tts")

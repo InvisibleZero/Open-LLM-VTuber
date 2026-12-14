@@ -36,15 +36,17 @@ _CACHE_DB = os.path.join(_CACHE_DIR, "moegirl_cache.db")
 
 _API = "https://zh.moegirl.org.cn/api.php"
 # Cloudflare 后面必须带浏览器 UA，否则 403
-_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-       "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+_UA = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+)
 _TIMEOUT = 3.5
 # 原来 8.0，加上 429 退避重试一次，最坏 8 + 0.8 + 8 = 16.8 秒。实测压测里出现过
 # 17.3 秒的单条——整条串行队列就停在那儿。萌娘正常 869~2526 ms，3.5 秒足够，
 # 慢的本来就是抖动，早点放弃比干等划算。
-_TTL_PAGE = 7 * 86400      # 词条首段 7 天
-_TTL_SEARCH = 1 * 86400    # 搜索结果 1 天
-_MAX_CHARS = 500           # 首段硬上限（下游摘要闸还会再压到 80 字左右）
+_TTL_PAGE = 7 * 86400  # 词条首段 7 天
+_TTL_SEARCH = 1 * 86400  # 搜索结果 1 天
+_MAX_CHARS = 500  # 首段硬上限（下游摘要闸还会再压到 80 字左右）
 
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -52,6 +54,7 @@ mcp = FastMCP("moegirl")
 
 
 # ---------------------------------------------------------------- 缓存
+
 
 def _cache_conn():
     os.makedirs(_CACHE_DIR, exist_ok=True)
@@ -96,26 +99,31 @@ def _cache_set(key, value, ttl):
 
 # ---------------------------------------------------------------- HTTP
 
+
 def _api_get(params):
     """调 MediaWiki API，返回解析后的 JSON。429 退避重试一次。"""
     url = _API + "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={
-        "User-Agent": _UA,
-        "Accept": "application/json",
-    })
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": _UA,
+            "Accept": "application/json",
+        },
+    )
     for attempt in range(2):
         try:
             with _opener.open(req, timeout=_TIMEOUT) as r:
                 return json.loads(r.read().decode("utf-8", "replace"))
         except urllib.error.HTTPError as e:
             if e.code == 429 and attempt == 0:
-                time.sleep(0.8)      # 限速退避，只重试一次
+                time.sleep(0.8)  # 限速退避，只重试一次
                 continue
             raise
     raise RuntimeError("moegirl api 重试后仍失败")
 
 
 # ---------------------------------------------------------------- 工具
+
 
 @mcp.tool()
 def moegirl_search(query: str, limit: int = 5) -> str:
@@ -130,11 +138,16 @@ def moegirl_search(query: str, limit: int = 5) -> str:
         titles = cached
     else:
         try:
-            data = _api_get({
-                "action": "opensearch", "search": q, "limit": limit,
-                "namespace": 0, "format": "json",
-            })
-        except Exception as e:                      # noqa: BLE001
+            data = _api_get(
+                {
+                    "action": "opensearch",
+                    "search": q,
+                    "limit": limit,
+                    "namespace": 0,
+                    "format": "json",
+                }
+            )
+        except Exception as e:  # noqa: BLE001
             return f"萌娘百科搜索失败：{type(e).__name__}"
         # opensearch 返回 [query, [titles], [descs], [urls]]
         titles = data[1] if isinstance(data, list) and len(data) > 1 else []
@@ -162,12 +175,17 @@ def moegirl_page(title: str, max_chars: int = _MAX_CHARS) -> str:
         extract = cached
     else:
         try:
-            data = _api_get({
-                "action": "query", "titles": t,
-                "prop": "extracts", "exintro": 1, "explaintext": 1,
-                "format": "json",
-            })
-        except Exception as e:                      # noqa: BLE001
+            data = _api_get(
+                {
+                    "action": "query",
+                    "titles": t,
+                    "prop": "extracts",
+                    "exintro": 1,
+                    "explaintext": 1,
+                    "format": "json",
+                }
+            )
+        except Exception as e:  # noqa: BLE001
             return f"萌娘百科取词条失败：{type(e).__name__}"
         pages = (data.get("query") or {}).get("pages") or {}
         extract = ""

@@ -26,7 +26,9 @@ def load_conf(conf_path):
             # Parser snippets include the original line, which may be a credential.
             mark = getattr(e, "problem_mark", None)
             location = f"，第 {mark.line + 1} 行第 {mark.column + 1} 列" if mark else ""
-            raise ValueError(f"conf.yaml 解析失败（{type(e).__name__}{location}）") from None
+            raise ValueError(
+                f"conf.yaml 解析失败（{type(e).__name__}{location}）"
+            ) from None
 
 
 def get_path(conf, path, default=None):
@@ -130,8 +132,15 @@ def _fmt_scalar(value, old_raw=""):
     return "'" + s.replace("'", "''") + "'"
 
 
-INT_FIELDS = {"tts.sid", "tts.num_threads", "tts.max_num_sentences", "llm.keep_alive",
-              "index.interval_silence", "index.max_tokens", "index.timeout"}
+INT_FIELDS = {
+    "tts.sid",
+    "tts.num_threads",
+    "tts.max_num_sentences",
+    "llm.keep_alive",
+    "index.interval_silence",
+    "index.max_tokens",
+    "index.timeout",
+}
 
 
 CONF_FIELDS = {
@@ -190,6 +199,7 @@ def apply_conf(payload, conf_path, *, read_text, atomic_write, emit=None):
         raise ValueError("未知配置项: " + ", ".join(unknown))
     if not payload:
         return 0
+
     # 空值一律拒。界面上数字框清空 = 「不改」（前端根本不提交这一项），
     # 走接口手写一个 null 却会被格式化成字符串 'None' 写进 YAML，
     # 主服务读到它就不是数字了 —— 这种坏值宁可不写。
@@ -199,7 +209,9 @@ def apply_conf(payload, conf_path, *, read_text, atomic_write, emit=None):
 
     blank = [k for k, v in payload.items() if _blank(v)]
     if blank:
-        raise ValueError("这些项不能为空（清空等于不改，请填回原值）: " + ", ".join(blank))
+        raise ValueError(
+            "这些项不能为空（清空等于不改，请填回原值）: " + ", ".join(blank)
+        )
 
     lines = read_text(conf_path).split("\n")
     index = {p: (i, ind, raw) for i, p, ind, raw in _scan(lines)}
@@ -215,8 +227,11 @@ def apply_conf(payload, conf_path, *, read_text, atomic_write, emit=None):
         # 原来那一行是数字，就别让文字或空串顶上去（会写成 'None' / '' 这种坏值）。
         # 判「原来是数字」而不是维护一张类型表：清单以后增删字段也不用跟着改。
         old_raw = _split_comment(raw)[0].strip()
-        if key not in WRITE_ONLY_FIELDS and isinstance(val, str) and re.fullmatch(
-                r"-?\d+(\.\d+)?", old_raw or ""):
+        if (
+            key not in WRITE_ONLY_FIELDS
+            and isinstance(val, str)
+            and re.fullmatch(r"-?\d+(\.\d+)?", old_raw or "")
+        ):
             raise ValueError(f"「{key}」是数字项，不能填文字或留空（清空等于不改）")
         if key in INT_FIELDS and val is not None:
             try:
@@ -228,17 +243,26 @@ def apply_conf(payload, conf_path, *, read_text, atomic_write, emit=None):
 
     # 从后往前改，避免行号位移
     changes = {}
-    for is_block, i, ind, raw, val, key in sorted(edits, key=lambda e: e[1], reverse=True):
+    for is_block, i, ind, raw, val, key in sorted(
+        edits, key=lambda e: e[1], reverse=True
+    ):
         if is_block:
             j = _block_end(lines, i, ind)
             pad = " " * (ind + 2)
-            body = [(pad + ln) if ln.strip() else "" for ln in str(val).rstrip("\n").split("\n")]
-            lines[i + 1:j] = body
+            body = [
+                (pad + ln) if ln.strip() else ""
+                for ln in str(val).rstrip("\n").split("\n")
+            ]
+            lines[i + 1 : j] = body
         else:
             m = RE_KEY.match(lines[i])
             _, comment = _split_comment(m.group(3))
             # Quoted YAML scalars must not let a credential inject extra lines.
-            scalar = json.dumps(val, ensure_ascii=False) if key in WRITE_ONLY_FIELDS else _fmt_scalar(val, m.group(3))
+            scalar = (
+                json.dumps(val, ensure_ascii=False)
+                if key in WRITE_ONLY_FIELDS
+                else _fmt_scalar(val, m.group(3))
+            )
             lines[i] = f"{m.group(1)}{m.group(2)}: {scalar}{comment}"
         changes[key] = True
 
@@ -278,15 +302,23 @@ CONF_SCOPES = {
     # 语音存档（voices/_voice_store.json）；线上唯一出口是直播间页「上播」→
     # 上播时直接 apply_conf，不走这个泛型保存门。留着这作用域等于又开一个写入口。
     # 语音页：文本预处理开关
-    "preproc": {"preproc.remove_special_char", "preproc.ignore_brackets",
-                "preproc.ignore_parentheses", "preproc.ignore_asterisks",
-                "preproc.ignore_angle_brackets"},
+    "preproc": {
+        "preproc.remove_special_char",
+        "preproc.ignore_brackets",
+        "preproc.ignore_parentheses",
+        "preproc.ignore_asterisks",
+        "preproc.ignore_angle_brackets",
+    },
     # 直播间页（2026-11-02 合并了原「弹幕桥」页）：模型提供方卡
     # 两个作用域故意不合并 —— 它们写的地方不同：live 写 conf.yaml，bridge 写 live_bridge.py
     # 顶部常量。作用域名对应的是「存哪」，不是「在哪个页签」，别按页签去合并。
     # llm.model 2026-11-02 从白名单里摘掉了：模型属于直播档案，唯一写入口是「上播」。
-    "llm": {"llm.provider", "llm.keep_alive",
-            "llm.faster_first_response", "llm.unload_at_exit"},
+    "llm": {
+        "llm.provider",
+        "llm.keep_alive",
+        "llm.faster_first_response",
+        "llm.unload_at_exit",
+    },
     # 直播间页：B 站直播间（conf.yaml 的 live 段）
     "live": {"live.room_ids", "live.sessdata"},
 }
@@ -296,7 +328,9 @@ def check_scope(kind, payload):
     """校验这次要写的键是否都属于 kind 这个页签。返回不在范围内的键（空 = 通过）。"""
     allowed = CONF_SCOPES.get(kind)
     if allowed is None:
-        raise ValueError(f"未知的保存作用域 {kind!r}（可选：{', '.join(sorted(CONF_SCOPES))}）")
+        raise ValueError(
+            f"未知的保存作用域 {kind!r}（可选：{', '.join(sorted(CONF_SCOPES))}）"
+        )
     extra = sorted(k for k in payload if k not in allowed)
     if extra:
         raise ValueError(f"「{kind}」页无权修改：{', '.join(extra)}")

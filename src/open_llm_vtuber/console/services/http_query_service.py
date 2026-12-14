@@ -23,9 +23,7 @@ def turns_recent(q, *, turn_recent, symptoms):
     except (TypeError, ValueError):
         limit = 50
     limit = max(1, min(200, limit))
-    return {"ok": True,
-            "items": turn_recent(limit),
-            "symptoms": symptoms}
+    return {"ok": True, "items": turn_recent(limit), "symptoms": symptoms}
 
 
 def turn_detail(q, *, turn_get):
@@ -39,7 +37,8 @@ def turn_detail(q, *, turn_get):
 def turn_mark(body, *, turn_mark_fn):
     body = body or {}
     return turn_mark_fn(
-        body.get("trace_id") or "", body.get("symptom") or "", body.get("note") or "")
+        body.get("trace_id") or "", body.get("symptom") or "", body.get("note") or ""
+    )
 
 
 def voice_ref_bytes(q, *, voice_file, audio_bytes):

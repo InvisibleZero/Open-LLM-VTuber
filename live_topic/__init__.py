@@ -19,7 +19,13 @@ from .store import (
 
 __all__ = [
     "DEFAULT_MAX_TURNS",
-    "live_topic_add_said", "live_topic_advance", "live_topic_current",
-    "live_topic_has_paused", "live_topic_reset", "live_topic_restore_branch",
-    "live_topic_save_branch", "live_topic_should_switch", "live_topic_write",
+    "live_topic_add_said",
+    "live_topic_advance",
+    "live_topic_current",
+    "live_topic_has_paused",
+    "live_topic_reset",
+    "live_topic_restore_branch",
+    "live_topic_save_branch",
+    "live_topic_should_switch",
+    "live_topic_write",
 ]

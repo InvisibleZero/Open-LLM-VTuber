@@ -232,9 +232,14 @@ class ToolExecutor:
                     + "Z",
                 }
                 self._emit_tool_event(
-                    tool_name, tool_input,
-                    cache="skip", ms=0, ok=False, degraded=True,
-                    summary_chars=0, args_ok=False,
+                    tool_name,
+                    tool_input,
+                    cache="skip",
+                    ms=0,
+                    ok=False,
+                    degraded=True,
+                    summary_chars=0,
+                    args_ok=False,
                     fail_kind=reject_reason or "parse_error",
                 )
                 yield status_update
@@ -270,9 +275,7 @@ class ToolExecutor:
                 metadata,
                 content_items,
             ) = await self.run_single_tool(tool_name, tool_id, tool_input)
-            tool_ms = int(
-                (datetime.datetime.now() - _t_tool0).total_seconds() * 1000
-            )
+            tool_ms = int((datetime.datetime.now() - _t_tool0).total_seconds() * 1000)
 
             # 闸5 摘要：原始 JSON 不进上下文。剥 URL/括号/表情、压空白、截到
             # _TOOL_SUMMARY_CHARS。只对文本做——图片等仍走原来的块结构。
@@ -286,9 +289,7 @@ class ToolExecutor:
             if fail_kind is not None:
                 summary_text = tool_guard_fail_phrase(fail_kind)
                 degraded = True
-                logger.info(
-                    f"Tool '{tool_name}' 降级（{fail_kind}）：{summary_text}"
-                )
+                logger.info(f"Tool '{tool_name}' 降级（{fail_kind}）：{summary_text}")
 
             # Determine content for status update and LLM result format
             status_content = text_content  # Default to text content
@@ -296,7 +297,8 @@ class ToolExecutor:
 
             # 闸6 埋点：一次调用一条，字段对齐方案 B6。
             self._emit_tool_event(
-                tool_name, tool_input,
+                tool_name,
+                tool_input,
                 cache=(metadata or {}).get("cache", "skip"),
                 ms=tool_ms,
                 ok=not is_error,
@@ -381,8 +383,17 @@ class ToolExecutor:
         yield {"type": "final_tool_results", "results": tool_results_for_llm}
 
     def _emit_tool_event(
-        self, tool_name, args, cache, ms, ok, degraded, summary_chars,
-        args_ok=True, fail_kind=None, trace_id=None,
+        self,
+        tool_name,
+        args,
+        cache,
+        ms,
+        ok,
+        degraded,
+        summary_chars,
+        args_ok=True,
+        fail_kind=None,
+        trace_id=None,
     ):
         """闸6 埋点：一次工具调用一条，走 panel_events（异步攒批，不阻塞主流程）。
 
@@ -418,7 +429,7 @@ class ToolExecutor:
             if fail_kind:
                 event["fail_kind"] = fail_kind
             _pe.panel_events_write(event)
-        except Exception as e:                                # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             try:
                 logger.warning(f"tool_call 埋点失败（不影响调用）：{e}")
             except Exception:

@@ -43,8 +43,10 @@ def open_corpus_dir(*, status, fallback_dir, os_module=os, browser):
 
 def open_source_dir(body, *, dir_for, os_module=os, browser):
     """在资源管理器里打开某个素材源的目录（三个源都用这一个入口）。"""
-    d = dir_for(((body or {}).get("kind") or "").strip(),
-                ((body or {}).get("lib") or "").strip())
+    d = dir_for(
+        ((body or {}).get("kind") or "").strip(),
+        ((body or {}).get("lib") or "").strip(),
+    )
     if not d:
         return {"ok": False, "msg": "这个源还没有目录"}
     _open_dir(d, os_module=os_module, browser=browser)

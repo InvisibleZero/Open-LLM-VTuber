@@ -38,18 +38,19 @@ import time
 from datetime import datetime
 
 # 本文件在 src/open_llm_vtuber/utils/ 下，往上四层才是项目根（logs/ 在根上）
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
-    os.path.abspath(__file__)))))
+ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+)
 TIMING_DIR = os.path.join(ROOT, "logs", "timing")
 KEEP_DAYS = 14
 
 _lock = threading.Lock()
-_cur = None            # 生成中的这一轮
-_waiting = {}          # {seq: row}：生成已结束、还在等首段音频的轮次
-_incoming = None       # S1：消息到达时刻，等 begin() 来认领
+_cur = None  # 生成中的这一轮
+_waiting = {}  # {seq: row}：生成已结束、还在等首段音频的轮次
+_incoming = None  # S1：消息到达时刻，等 begin() 来认领
 _seq = 0
-_INCOMING_TTL = 2.0    # 认领有效期（秒）：超过就当它是上一条没人接的残留
-_WAITING_MAX = 8       # 最多同时等 8 轮；再多说明 TTS 出了大问题，按缺音频落盘
+_INCOMING_TTL = 2.0  # 认领有效期（秒）：超过就当它是上一条没人接的残留
+_WAITING_MAX = 8  # 最多同时等 8 轮；再多说明 TTS 出了大问题，按缺音频落盘
 _WAITING_TTL_MS = 30000.0
 
 
@@ -84,8 +85,11 @@ def turn_timing_begin(trace_id=None):
     try:
         with _lock:
             now = _now()
-            stale = [s for s, r in _waiting.items()
-                     if now - r.get("_t0", now) > _WAITING_TTL_MS]
+            stale = [
+                s
+                for s, r in _waiting.items()
+                if now - r.get("_t0", now) > _WAITING_TTL_MS
+            ]
             if len(_waiting) - len(stale) >= _WAITING_MAX:
                 rest = [s for s in sorted(_waiting) if s not in stale]
                 stale += rest[: len(_waiting) - len(stale) - _WAITING_MAX + 1]
@@ -95,13 +99,18 @@ def turn_timing_begin(trace_id=None):
                     drop.append(row)
             recv, _incoming = _incoming, None
             if recv is not None and (now - recv) > _INCOMING_TTL * 1000.0:
-                recv = None          # 太久没被认领，说明不是这条消息留下的
+                recv = None  # 太久没被认领，说明不是这条消息留下的
             _seq += 1
-            _cur = {"seq": _seq, "trace_id": trace_id, "_t0": recv if recv else now,
-                    "silent_segments": 0,   # 0 = 确无静音段（不是「没埋」）
-                    "segments": 0,          # 这一轮要送合成的段数
-                    "started_at": datetime.now().astimezone().isoformat(
-                        timespec="milliseconds")}
+            _cur = {
+                "seq": _seq,
+                "trace_id": trace_id,
+                "_t0": recv if recv else now,
+                "silent_segments": 0,  # 0 = 确无静音段（不是「没埋」）
+                "segments": 0,  # 这一轮要送合成的段数
+                "started_at": datetime.now()
+                .astimezone()
+                .isoformat(timespec="milliseconds"),
+            }
             if recv:
                 _cur["at_message"] = round(now - recv, 1)
             seq = _cur["seq"]
@@ -182,13 +191,13 @@ def turn_timing_mark(name, turn_seq=None, **fields):
         with _lock:
             waited = _waiting.get(turn_seq) if turn_seq is not None else None
             if turn_seq is None:
-                target = _cur          # 同步刻度（S1/S2/S3/S5）：永远只认正在生成的那一轮
+                target = _cur  # 同步刻度（S1/S2/S3/S5）：永远只认正在生成的那一轮
             elif waited is not None:
-                target = waited        # 异步刻度（T1）：先找「生成完、等音频」的那一轮
+                target = waited  # 异步刻度（T1）：先找「生成完、等音频」的那一轮
             elif _cur is not None and _cur.get("seq") == turn_seq:
                 target = _cur
             else:
-                target = None          # 序号对不上：这一轮的记录已经落盘或还没开始
+                target = None  # 序号对不上：这一轮的记录已经落盘或还没开始
             if target is None:
                 return
             if name in target:
@@ -228,6 +237,7 @@ def _complain(msg):
     """埋点自己的错必须看得见：「静默不落盘」比「落一版错数」更难查（第 1 条的教训）。"""
     try:
         from loguru import logger
+
         logger.warning(msg)
     except Exception:
         print(msg, file=__import__("sys").stderr)
@@ -243,7 +253,7 @@ def _flush_row(row):
         if row["to_first_audio_ms"] is None:
             row["audio_pending"] = True
         _append(row)
-    except Exception as e:                                  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         _complain(f"turn_timing 落盘失败：{type(e).__name__}: {e}｜row={row}")
 
 

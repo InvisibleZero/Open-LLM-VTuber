@@ -42,7 +42,7 @@ def _format_time_result(text: str, question: str = "") -> str:
     """
     try:
         data = json.loads(text)
-    except Exception:                                     # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return text
     if not isinstance(data, dict):
         return text
@@ -51,7 +51,7 @@ def _format_time_result(text: str, question: str = "") -> str:
         return text
     try:
         dt = datetime.datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
-    except Exception:                                     # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return text
 
     q = question or ""
@@ -70,12 +70,11 @@ def tool_prefetch_format(tool_name: str, text: str, question: str = "") -> str:
     return text
 
 
-
 def tool_prefetch_first_title(search_text: str) -> str | None:
     """从搜索结果里取第一条标题。取不到返回 None（= 这个词条不存在）。"""
     if not search_text or not search_text.startswith(_SEARCH_PREFIX):
         return None
-    body = search_text[len(_SEARCH_PREFIX):]
+    body = search_text[len(_SEARCH_PREFIX) :]
     parts = [p.strip() for p in body.split(_SEARCH_SEP) if p.strip()]
     return parts[0] if parts else None
 
@@ -122,7 +121,7 @@ async def tool_prefetch_run(
         is_error, text, _meta, _items = await executor.run_single_tool(
             tool, f"prefetch_{tool}", args
         )
-    except Exception as e:                                  # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"预取第一步失败（{tool}）：{e}")
         return None
 
@@ -140,7 +139,7 @@ async def tool_prefetch_run(
             is_error, text2, _meta2, _items2 = await executor.run_single_tool(
                 next_tool, f"prefetch_{next_tool}", {"title": title}
             )
-        except Exception as e:                              # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             logger.warning(f"预取第二步失败（{next_tool}）：{e}")
             return None
         if is_error or not (text2 or "").strip():
@@ -162,10 +161,13 @@ async def tool_prefetch_run(
         import asyncio
 
         from .tool_small_llm import tool_small_llm_rewrite
+
         # **必须放线程**：rewrite 是同步 HTTP（最长 8 秒）。直接在协程里调会把
         # 整个服务的事件循环卡住，主模型那一轮也跟着停——那就谈不上和 0.5B 并行了。
         rewritten = await asyncio.to_thread(
-            tool_small_llm_rewrite, question, text,
+            tool_small_llm_rewrite,
+            question,
+            text,
             max(24, summarize_chars // 2),
         )
         if rewritten:

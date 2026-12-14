@@ -50,44 +50,80 @@ _SUBJECT_KINDS = ("game", "video", "topic")
 LIVE_PROGRAM_DEFAULT_ITEMS = [
     # ===== 大类：游戏 =====
     {
-        "id": "game", "category": "game", "sub": "", "label": "游戏", "verb": "玩",
+        "id": "game",
+        "category": "game",
+        "sub": "",
+        "label": "游戏",
+        "verb": "玩",
         "note": "边玩边说，句子更短；世界观检索关掉（游戏问题不需要角色设定）",
         "task_text": "你在打游戏，一边打一边跟观众说话，句子要短。",
-        "style_override": "", "max_chars_per_segment": 30, "rag_policy": "world_only",
+        "style_override": "",
+        "max_chars_per_segment": 30,
+        "rag_policy": "world_only",
     },
     {
-        "id": "game.play", "category": "game", "sub": "play", "label": "玩游戏", "verb": "玩",
+        "id": "game.play",
+        "category": "game",
+        "sub": "play",
+        "label": "玩游戏",
+        "verb": "玩",
         "note": "游戏大类的默认小类；二游 / RPG / 恐怖 等类型再加小类",
         "task_text": "你在玩游戏，边玩边回应弹幕。",
-        "style_override": "", "max_chars_per_segment": 30, "rag_policy": "world_only",
+        "style_override": "",
+        "max_chars_per_segment": 30,
+        "rag_policy": "world_only",
         "subjects": [],
     },
     # ===== 大类：视频 =====
     {
-        "id": "video", "category": "video", "sub": "", "label": "视频", "verb": "看",
+        "id": "video",
+        "category": "video",
+        "sub": "",
+        "label": "视频",
+        "verb": "看",
         "note": "边看边反应，允许长一点的感叹；记忆开着（要认出老观众）",
         "task_text": "你正在和观众一起看视频，边看边评论。",
-        "style_override": "", "max_chars_per_segment": 0, "rag_policy": "on",
+        "style_override": "",
+        "max_chars_per_segment": 0,
+        "rag_policy": "on",
     },
     {
-        "id": "video.watch", "category": "video", "sub": "watch", "label": "看视频", "verb": "看",
+        "id": "video.watch",
+        "category": "video",
+        "sub": "watch",
+        "label": "看视频",
+        "verb": "看",
         "note": "视频大类的默认小类；动画 / 电影 / 鬼畜 等类型再细分时加小类",
         "task_text": "你在和观众一起看视频，边看边聊。",
-        "style_override": "", "max_chars_per_segment": 0, "rag_policy": "on",
+        "style_override": "",
+        "max_chars_per_segment": 0,
+        "rag_policy": "on",
         "subjects": [],
     },
     # ===== 大类：杂谈 =====
     {
-        "id": "chat", "category": "chat", "sub": "", "label": "杂谈", "verb": "聊",
+        "id": "chat",
+        "category": "chat",
+        "sub": "",
+        "label": "杂谈",
+        "verb": "聊",
         "note": "默认局：聊天、回应弹幕，世界观与记忆都开",
         "task_text": "现在是杂谈环节：跟观众闲聊，回应弹幕。",
-        "style_override": "", "max_chars_per_segment": 0, "rag_policy": "on",
+        "style_override": "",
+        "max_chars_per_segment": 0,
+        "rag_policy": "on",
     },
     {
-        "id": "chat.talk", "category": "chat", "sub": "talk", "label": "闲聊", "verb": "聊",
+        "id": "chat.talk",
+        "category": "chat",
+        "sub": "talk",
+        "label": "闲聊",
+        "verb": "聊",
         "note": "杂谈大类的默认小类；问答 / 复盘 等再细分时加小类",
         "task_text": "你跟观众闲聊，回应弹幕。",
-        "style_override": "", "max_chars_per_segment": 0, "rag_policy": "on",
+        "style_override": "",
+        "max_chars_per_segment": 0,
+        "rag_policy": "on",
         "subjects": [],
     },
 ]
@@ -122,15 +158,21 @@ _IDLE_MODES = ("topic_branch", "content_driven", "silent")
 
 # 大类默认。小类想不一样，就在库里写 idle_policy 覆盖。
 _IDLE_POLICY_BY_CATEGORY = {
-    "chat": {"mode": "topic_branch", "idle_after_s": 15, "min_gap_s": 30,
-             "max_streak": 3},
-    "game": {"mode": "silent", "idle_after_s": 45, "min_gap_s": 60,
-             "max_streak": 2},
-    "video": {"mode": "silent", "idle_after_s": 45, "min_gap_s": 60,
-              "max_streak": 2},
+    "chat": {
+        "mode": "topic_branch",
+        "idle_after_s": 15,
+        "min_gap_s": 30,
+        "max_streak": 3,
+    },
+    "game": {"mode": "silent", "idle_after_s": 45, "min_gap_s": 60, "max_streak": 2},
+    "video": {"mode": "silent", "idle_after_s": 45, "min_gap_s": 60, "max_streak": 2},
 }
-_IDLE_POLICY_FALLBACK = {"mode": "silent", "idle_after_s": 45, "min_gap_s": 60,
-                         "max_streak": 2}
+_IDLE_POLICY_FALLBACK = {
+    "mode": "silent",
+    "idle_after_s": 45,
+    "min_gap_s": 60,
+    "max_streak": 2,
+}
 
 
 def _idle_policy_of(raw, category):
@@ -139,15 +181,19 @@ def _idle_policy_of(raw, category):
     只认 mode / idle_after_s / min_gap_s / max_streak 四个键，
     其他键忽略（写错了不该让整条企划作废）。
     """
-    base = dict(_IDLE_POLICY_BY_CATEGORY.get(str(category or ""),
-                                             _IDLE_POLICY_FALLBACK))
+    base = dict(
+        _IDLE_POLICY_BY_CATEGORY.get(str(category or ""), _IDLE_POLICY_FALLBACK)
+    )
     if not isinstance(raw, dict):
         return base
     mode = raw.get("mode")
     if isinstance(mode, str) and mode in _IDLE_MODES:
         base["mode"] = mode
-    for key, lo, hi in (("idle_after_s", 5, 600), ("min_gap_s", 5, 900),
-                        ("max_streak", 1, 20)):
+    for key, lo, hi in (
+        ("idle_after_s", 5, 600),
+        ("min_gap_s", 5, 900),
+        ("max_streak", 1, 20),
+    ):
         v = raw.get(key)
         if isinstance(v, (int, float)) and not isinstance(v, bool):
             base[key] = max(lo, min(hi, int(v)))
@@ -161,7 +207,7 @@ def _read_json(path, fallback):
         with open(path, "r", encoding="utf-8") as f:
             data = json.load(f)
         return data if isinstance(data, dict) else fallback
-    except Exception:          # 文件写坏了按默认处理，但 current() 会标注出来
+    except Exception:  # 文件写坏了按默认处理，但 current() 会标注出来
         return fallback
 
 
@@ -207,8 +253,9 @@ def _item_check(item):
         return f"企划 {pid} 的 subject_kind 只能是 {_SUBJECT_KINDS}"
     # 候选对象挂在**小类**上（大类不需要）：不合法就让整库写入失败，别半好半坏地落盘
     subs = item.get("subjects")
-    if subs is not None and (not isinstance(subs, list)
-                             or any(not isinstance(x, str) for x in subs)):
+    if subs is not None and (
+        not isinstance(subs, list) or any(not isinstance(x, str) for x in subs)
+    ):
         return f"企划 {pid} 的 subjects 必须是字符串列表"
     return None
 
@@ -246,8 +293,12 @@ def live_program_lib():
     会被原样读出来，current() 的层级合并就落空。
     """
     lib = _read_json(LIVE_PROGRAM_LIB, None)
-    if (not lib or not isinstance(lib.get("items"), list) or not lib["items"]
-            or lib.get("version") != 2):
+    if (
+        not lib
+        or not isinstance(lib.get("items"), list)
+        or not lib["items"]
+        or lib.get("version") != 2
+    ):
         lib = {"version": 2, "items": [dict(x) for x in LIVE_PROGRAM_DEFAULT_ITEMS]}
     lib["items"] = [x for x in lib["items"] if isinstance(x, dict)]
     # 老 v2 文件里小类没有 subjects（该字段是后加的）：读时统一补空列表，
@@ -302,8 +353,7 @@ def live_program_set(program_id):
     items = live_program_lib()["items"]
     if not any(x.get("id") == pid for x in items):
         raise ValueError(f"没有这个企划：{pid!r}")
-    _write_json(LIVE_PROGRAM_STATE,
-                {"on_air": pid, "subject": "", "subject_kind": ""})
+    _write_json(LIVE_PROGRAM_STATE, {"on_air": pid, "subject": "", "subject_kind": ""})
     with _cache_lock:
         _cache.update({"state_mtime": None, "item": None})
     return {"ok": True, "on_air": pid}
@@ -327,9 +377,14 @@ def live_program_set_subject(subject, subject_kind=""):
         # 只在真有对象时推断；清空对象（subject=""）时 kind 必须一起空
         kind = _subject_kind_of((live_program_current() or {}).get("category"))
     st = live_program_state()
-    _write_json(LIVE_PROGRAM_STATE, {
-        "on_air": st["on_air"], "subject": subject, "subject_kind": kind,
-    })
+    _write_json(
+        LIVE_PROGRAM_STATE,
+        {
+            "on_air": st["on_air"],
+            "subject": subject,
+            "subject_kind": kind,
+        },
+    )
     with _cache_lock:
         _cache.update({"state_mtime": None, "item": None})
     return {"ok": True, "subject": subject, "subject_kind": kind}
@@ -389,8 +444,14 @@ def live_program_subject_option_remove(sub_id, name):
         nxt = subs[0] if subs else ""
         live_program_set_subject(nxt)
         switched = bool(nxt)
-    return {"ok": True, "id": sid, "subjects": subs, "existed": in_config,
-            "subject": live_program_state()["subject"], "switched": switched}
+    return {
+        "ok": True,
+        "id": sid,
+        "subjects": subs,
+        "existed": in_config,
+        "subject": live_program_state()["subject"],
+        "switched": switched,
+    }
 
 
 def _state_mtime():
@@ -426,8 +487,9 @@ def live_program_resolve(items, on_air):
         if item is None:
             return None, source
     if not item.get("sub"):
-        kids = [x for x in items
-                if x.get("category") == item.get("id") and x.get("sub")]
+        kids = [
+            x for x in items if x.get("category") == item.get("id") and x.get("sub")
+        ]
         if kids:
             item = kids[0]
     return item, source
@@ -447,7 +509,11 @@ def live_program_current():
     """
     smt, lmt = _state_mtime(), _lib_mtime()
     with _cache_lock:
-        if _cache["item"] is not None and _cache["state_mtime"] == smt and _cache["lib_mtime"] == lmt:
+        if (
+            _cache["item"] is not None
+            and _cache["state_mtime"] == smt
+            and _cache["lib_mtime"] == lmt
+        ):
             return dict(_cache["item"])
 
     st = live_program_state()
@@ -483,7 +549,8 @@ def live_program_current():
         # 类型由大类推断，不用操作者手填：game→game / video→video / chat→topic。
         # 没有对象时不推断（没对象就没有对象类型，空着更诚实）。
         "subject_kind": (st["subject_kind"] or _subject_kind_of(cat_id))
-                        if st["subject"] else "",
+        if st["subject"]
+        else "",
         # 候选对象挂在**当前小类**上；当前是大类（还没选小类）时没有候选
         "subjects": _subjects_clean(item.get("subjects")) if item.get("sub") else [],
         # 主动说话的节奏（2026-12-07）。**不在库里写也能用** —— 按大类给默认，
