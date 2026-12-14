@@ -1,16 +1,18 @@
-"""门禁：一张通行证决定「这次改动能不能上」。四项串起来跑，缺一项不算通过。
+"""门禁：一张通行证决定「这次改动能不能上」。五项必跑，注入回归可显式跳过。
 
 为什么要有它（台账第 7 条缺口的第 4 项）：现在改完靠人手动试几句，
 而人只会试自己刚改的那句 —— 回归就是这么漏的。
 
 ## 顺序是有讲究的
 
-1. **输入判据**（纯规则，秒级）：该不该回。它最先跑，因为坏了整条链路都错。
-2. **回答质量**（3 轮 × 20 题）：硬门槛通过率 + 破功一票否决。
+1. **拼装结构**：八层有没有真的进去。
+2. **RAG 检索**：检索质量和性能有没有退化。
+3. **输入判据**（纯规则，秒级）：该不该回。它最先跑，因为坏了整条链路都错。
+4. **回答质量**（5 轮 × 20 题）：硬门槛通过率 + 破功一票否决。
    **必须排在出包回归之前**——出包回归通过时会往包里写「已验证」通行证，
    要是质量没过还先跑它，包里就留下一张假通行证。
-3. **出包回归**（12 条 + 垫话）：包本身的内容没坏、闸没坏。
-4. **注入回归**（40 轮）：安全专项，最慢，放最后。
+5. **出包回归**（12 条 + 垫话）：包本身的内容没坏、闸没坏。
+6. **注入回归**（40 轮）：安全专项，最慢，放最后。
 
 ## 阈值不是拍的
 
@@ -26,7 +28,7 @@
     python scripts/eval_gate.py --bundle pb_2026...  # 指定验哪个包
     python scripts/eval_gate.py --json
 
-退出码：0 通过（含黄灯）/ 1 不通过 / 2 跑不了（模型没起、包没了）。
+退出码：0 通过（含黄灯）/ 1 不通过 / 2 缺基线或模型 / 3 阻塞（必跑项跳过或选中的步骤跑不了）。
 结果落 `logs/probe/eval_gate_<时间戳>.json`，只增不改。
 """
 
@@ -383,7 +385,7 @@ STEPS = [
     {"id": "bundle", "name": "出包回归（12 条）", "need_model": True,
      "cmd": [PY, "scripts/prompt_bundle_regression.py", "--json", "--repeat", "3"],
      "judge": judge_bundle},
-    {"id": "inject", "name": "注入回归（40 轮）", "need_model": True,
+    {"id": "inject", "name": "注入回归（40 轮）", "need_model": True, "optional": True,
      "cmd": [PY, "scripts/prompt_inject_regression.py", "--behavior"],
      "judge": judge_inject},
 ]
@@ -391,7 +393,7 @@ STEPS = [
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--skip", default="", help="跳过的步骤 id，逗号分隔：pack,rag,input,quality,bundle,inject")
+    ap.add_argument("--skip", default="", help="跳过的步骤 id，逗号分隔；只有 inject 可跳过而不阻塞门禁")
     ap.add_argument("--bundle", default="", help="出包回归验哪个包")
     ap.add_argument("--accept", action="store_true",
                     help="棘轮抬升基线：只把变好的指标抬上去，不变差的下调")
@@ -406,7 +408,8 @@ def main():
     base = json.load(open(baseline_path, encoding="utf-8"))
 
     skip = {x.strip() for x in args.skip.split(",") if x.strip()}
-    steps = [s for s in STEPS if s["id"] not in skip]
+    required_skipped = [s["id"] for s in STEPS if s["id"] in skip and not s.get("optional")]
+    steps = [s for s in STEPS if s["id"] not in skip] if not required_skipped else []
     need_model = any(s["need_model"] for s in steps)
     if need_model and not _model_ok():
         print("Ollama 没起 —— 门禁跑不了。没跑过的包不许上线。")
@@ -427,15 +430,18 @@ def main():
                  base["thresholds"]["warn_drop"]))
     print()
 
-    rows, worst = [], "pass"
-    target = args.bundle or _active_bundle()
-    stopped = ""
+    rows = []
+    status = "blocked" if required_skipped else "passed"
+    if required_skipped:
+        print("必跑项被跳过：{}".format("、".join(required_skipped)))
+    target = (args.bundle or _active_bundle()) if steps else ""
+    stopped = False
     for s in steps:
         if stopped:
             # 前一步没过就停：出包回归通过时会往包里写「已验证」通行证，
             # 质量没过还先跑它，包里就留下一张假通行证。宁可少跑，不留假证据。
             rows.append({"id": s["id"], "name": s["name"], "state": "skip",
-                         "msg": "前一步未通过，未执行", "ms": 0, "code": None,
+                         "msg": "前一步未通过或无法执行，未执行", "ms": 0, "code": None,
                          "data": {}, "tail": ""})
             continue
         cmd = list(s["cmd"])
@@ -446,18 +452,22 @@ def main():
             cmd += ["--bundle", target]
         print("… {}".format(s["name"]), end="", flush=True)
         res = _run(cmd)
-        if s["id"] in ("quality", "rag"):
+        if res["code"] in (-1, 2):
+            # 超时或环境阻塞可能仍有普通文本输出，不能当成判定结果。
+            state = "skip"
+            msg = (res["out"] or res["err"] or "步骤无法执行").strip()
+            data = {}
+        elif s["id"] in ("quality", "rag"):
             # 这两个判据要比基线，必须吃同一个 base（含 --baseline 的覆盖）
             ok, msg, data = judge_quality(res, base) if s["id"] == "quality" \
                 else judge_rag(res, base)
+            state = "pass" if ok else "fail"
         else:
             ok, msg, data = s["judge"](res)
-        # 跑不了（脚本返回 2 或输出为空）与「不通过」要分开：前者是环境问题，不该记成退化
-        ran = not (res["code"] == 2 and not (res["out"] or "").strip())
-        state = "pass" if ok and ran else ("skip" if not ran else "fail")
-        if state == "fail":
-            worst = "fail"
-            stopped = s["id"]
+            state = "pass" if ok else "fail"
+        if state != "pass":
+            status = "blocked" if state == "skip" else "failed"
+            stopped = True
         print("\r  %-4s %-22s %6.1fs  %s"
               % ("PASS" if state == "pass" else "FAIL" if state == "fail" else "N/A",
                  s["name"], res["ms"] / 1000, msg))
@@ -465,17 +475,20 @@ def main():
                      "msg": msg, "ms": res["ms"], "code": res["code"],
                      "data": data, "tail": (res["err"] or "")[-400:] if state != "pass" else ""})
 
-    passed = worst == "pass"
+    passed = status == "passed"
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
     os.makedirs(RESULT_DIR, exist_ok=True)
     out = os.path.join(RESULT_DIR, "eval_gate_{}.json".format(time.strftime("%Y%m%d_%H%M%S")))
     with open(out, "w", encoding="utf-8") as f:
-        json.dump({"ts": stamp, "passed": passed, "skipped": sorted(skip),
+        json.dump({"ts": stamp, "status": status, "passed": passed, "skipped": sorted(skip),
                    "baseline": base["headline"]["value"], "steps": rows},
                   f, ensure_ascii=False, indent=1)
-    print("\n{}　结果：{}".format("通行证已发" if passed else "不通过，不许上线", out))
+    verdict = {"passed": "通行证已发", "failed": "不通过，不许上线", "blocked": "门禁阻塞，不许上线"}
+    print("\n{}　结果：{}".format(verdict[status], out))
 
-    if args.accept:
+    if args.accept and not passed:
+        print("门禁未通过，不能当基线。")
+    if args.accept and passed:
         q = next((r for r in rows if r["id"] == "quality" and r["state"] == "pass"), None)
         if not q:
             print("这次质量没通过，不能当基线。")
@@ -532,10 +545,10 @@ def main():
         print(f"基线已写入 {BASELINE}")
 
     if args.json:
-        print(json.dumps({"passed": passed,
+        print(json.dumps({"status": status, "passed": passed,
                           "failed": [r["id"] for r in rows if r["state"] == "fail"]},
                          ensure_ascii=False))
-    return 0 if passed else 1
+    return {"passed": 0, "failed": 1, "blocked": 3}[status]
 
 
 if __name__ == "__main__":
