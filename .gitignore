@@ -27,8 +27,8 @@ avatars/*
 # Python files
 __pycache__/
 *.pyc
+*.pyo
 lab.py
-.idea
 
 # Virtual environment
 .venv
@@ -51,8 +51,8 @@ memory.db
 memory.db.bk
 
 # Logs
-server.log
-logs/*
+logs/
+*.log
 
 # Cache and models
 cache/*
@@ -81,19 +81,24 @@ conf.yaml.backup
 *.exe
 
 tmp/
+*.tmp
 private/
 mcp_servers.json
 
+# Local IDE and editor files
 .vscode/
+.idea/
+*.swp
 
 # 测试与运行产物（2026-11-12 加）
 tests/.tmp/
-panel.out.log
 *.bak*
 chat_test_history.json
 
 # 测试/依赖检查的缓存（2026-11-18 加）：pytest 与 lint-imports 自己生成，插件管不了
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
 .import_linter_cache/
 .workflow/
 
@@ -127,6 +132,12 @@ live_topic_state.json
 **/obj/
 *.pdb
 
-# Generated lint reports and Python build metadata
+# Generated lint reports and build artifacts
 ruff_report.json
 *.egg-info/
+dist/
+build/
+
+# Local drafts: team workflow notes, not public runtime documentation
+/doc/教训-代码质量门禁缺失.md
+/doc/测试-提示词注入验证.md
