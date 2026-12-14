@@ -49,7 +49,7 @@ def _norm(text):
 
 def audit(teacher):
     qpath = os.path.join(DATASET, "questions.jsonl")
-    apath = os.path.join(DATASET, "answers", "%s.jsonl" % teacher)
+    apath = os.path.join(DATASET, "answers", "{}.jsonl".format(teacher))
     if not (os.path.isfile(qpath) and os.path.isfile(apath)):
         return None
 
@@ -140,7 +140,7 @@ def main():
     for t in teachers:
         got = audit(t)
         if not got:
-            print("读不到：%s" % t)
+            print("读不到：{}".format(t))
             bad += 1
             continue
         s, flagged = got
@@ -161,8 +161,7 @@ def main():
         if len(flagged) > 12:
             print("   …… 另有 %d 条，见结果文件" % (len(flagged) - 12))
 
-        out = os.path.join(RESULT_DIR, "teacher_audit_%s_%s.json"
-                           % (t, time.strftime("%Y%m%d_%H%M%S")))
+        out = os.path.join(RESULT_DIR, "teacher_audit_{}_{}.json".format(t, time.strftime("%Y%m%d_%H%M%S")))
         with open(out, "w", encoding="utf-8") as f:
             json.dump({**s, "banned": banned_words()[0], "detail": flagged},
                       f, ensure_ascii=False, indent=1)

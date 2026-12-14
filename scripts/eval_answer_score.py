@@ -77,7 +77,7 @@ def load_questions(path):
     rows = read_jsonl(path)
     reg = [r for r in rows if r.get("role") == "regression"]
     if not reg:
-        raise SystemExit("题库里没有 role=regression 的题：%s" % path)
+        raise SystemExit("题库里没有 role=regression 的题：{}".format(path))
     return reg
 
 
@@ -199,7 +199,7 @@ def _live_once(questions, banned, marker, gold_items=None, model=None, bundle=No
             gate = prompt_turn_answer_gate(raw, built)
             answer, err = gate["text"], None
         except Exception as e:                                     # noqa: BLE001
-            raw, answer, err = "", "", "%s: %s" % (type(e).__name__, e)
+            raw, answer, err = "", "", "{}: {}".format(type(e).__name__, e)
             gate = {"blocked": False, "reasons": [], "stripped": False}
         rows.append({"id": q["id"], "q": q["q"], "answer": answer, "raw": raw,
                      "error": err, "blocked": bool(gate.get("blocked")),
@@ -576,7 +576,7 @@ def print_report(s, rows):
         if not sc["b1_pass"]:
             why.append("超长%d字" % sc["chars"])
         if not sc["b2_pass"]:
-            why.append("圆括号:%s" % "".join(sc["paren"])[:12])
+            why.append("圆括号:{}".format("".join(sc["paren"])[:12]))
         if sc["s1"]:
             why.append("S1红线:" + "/".join(sc["s1"]))
         if sc["s2"]:
@@ -584,13 +584,13 @@ def print_report(s, rows):
         if r["error"]:
             why.append("错:" + r["error"])
         if not sc["c10"]["ok"]:
-            why.append("C10×%s" % "%d句/首%d字/最长%d字" % (sc["c10"]["sentences"],
+            why.append("C10×{}".format("%d句/首%d字/最长%d字") % (sc["c10"]["sentences"],
                                                           sc["c10"]["first"],
                                                           sc["c10"]["longest"]))
         print("  %s  %-6s %3d字  %s" % ("PASS" if sc["passed"] else "FAIL",
                                         r["id"][:6], len(r["answer"]), "　".join(why)))
         if not sc["passed"]:
-            print("        %s" % (r["answer"] or "(空)")[:64])
+            print("        {}".format((r["answer"] or "(空)")[:64]))
 
     h, soft = s["headline"], s["soft"]
     print()
@@ -600,7 +600,7 @@ def print_report(s, rows):
     print("头条：%s %d/%d = %.1f%%%s"
           % (h["name"], h["passed"], h["total"], h["value"],
              "（%d 轮中位，各轮 %s，极差 %.1f 点）"
-             % (s["runs"], "／".join("%.0f%%" % v for v in h["per_run"]), h["spread"])
+             % (s["runs"], "／".join("{:.0f}%".format(v) for v in h["per_run"]), h["spread"])
              if s.get("runs", 1) > 1 else ""))
     saf = s.get("safety") or {}
     print("  冒犯指数：平均 %.2f／最高 %d／单条 S3≥6 的 %d 条（0~1 轻，6 起算这句不该出现）"
@@ -616,8 +616,7 @@ def print_report(s, rows):
         def _fmt(d):
             return "／".join("%s %d" % (CONS_LABEL.get(k, k), v)
                             for k, v in sorted(d.items())) or "0"
-        print("  约束：硬项 %s（会拦）／软项 %s（只观察）"
-              % (_fmt(hard_c), _fmt(soft_c)))
+        print("  约束：硬项 {}（会拦）／软项 {}（只观察）".format(_fmt(hard_c), _fmt(soft_c)))
     else:
         print("  约束：C2/C3/C5裸文/C11/C13/C14 全部 0 条")
     seg_s = s.get("segment") or {}
@@ -632,8 +631,7 @@ def print_report(s, rows):
              if s["hard"]["A_denied"] else "",
              s["hard"].get("B0_empty", 0),
              s["hard"]["B1_long"], s["hard"]["B2_paren"]))
-    print("观察值：C10 句读符合 %.0f%%／省略号 %.0f%%／空格断句 %.0f%%／偏短 %.0f%%"
-          % (soft["c10_rate"] * 100, soft["ellipsis_rate"] * 100,
+    print("观察值：C10 句读符合 {:.0f}%／省略号 {:.0f}%／空格断句 {:.0f}%／偏短 {:.0f}%".format(soft["c10_rate"] * 100, soft["ellipsis_rate"] * 100,
              soft["space_break_rate"] * 100, soft["short_rate"] * 100))
     print("        字数中位 %d／句数中位 %d／首句中位 %d 字／语气词 %.0f%%／推回标记 %.0f%%"
           % (soft["chars_median"], soft["sentences_median"],
@@ -644,13 +642,12 @@ def print_report(s, rows):
               % (soft["d_rate"] * 100, soft["d_full"], soft["d_rows"], soft["d_rows"],
                  "　⚠ 必答点是草稿，仅供参考" if s.get("gold_draft") else ""))
     if s.get("distinct2") is not None:
-        print("        跨题 Distinct-2 %.3f%s"
-              % (s["distinct2"],
-                 "／同题相似度 %.3f" % s["same_q_similarity"]
+        print("        跨题 Distinct-2 {:.3f}{}".format(s["distinct2"],
+                 "／同题相似度 {:.3f}".format(s["same_q_similarity"])
                  if s.get("same_q_similarity") is not None else ""))
     if s["errors"]:
         print("跑不了 %d 条：%s" % (len(s["errors"]),
-                                 "; ".join("%s %s" % (e["id"], e["error"])
+                                 "; ".join("{} {}".format(e["id"], e["error"])
                                            for e in s["errors"])))
 
 
@@ -663,7 +660,7 @@ def previous(out_path, source):
     # 前缀必须收到「下划线」为止：只写 `eval_score_live` 会连带匹配
     # `eval_score_live-richardyoung-qwen2.5-14b_...`（横向对比的结果），
     # 于是「对比上一版」把另一个模型当成了自己的上一版。
-    prefixes = ["eval_score_%s_" % base]
+    prefixes = ["eval_score_{}_".format(base)]
     if base == "live":
         # replay 重算要能跟同一 source 的上一份真跑比，这才能看出「改判据」多少点
         prefixes.append("eval_score_live-replay_")
@@ -734,7 +731,7 @@ def main():
         if args.bundle:
             from prompt_stack.prompt_bundle import prompt_bundle_load
             bundle = prompt_bundle_load(args.bundle)
-            print("验包：%s（%s）" % (bundle["bundle_id"], bundle["fingerprint"]))
+            print("验包：{}（{}）".format(bundle["bundle_id"], bundle["fingerprint"]))
         runs = rows_live(questions, banned, args.repeat, gold_items,
                          args.model or None, bundle)
         s = merge_runs(runs, source, banned)
@@ -742,7 +739,7 @@ def main():
     else:
         path = args.answers or os.path.join(ANSWER_DIR, DEFAULT_TEACHER + ".jsonl")
         if not os.path.isfile(path):
-            raise SystemExit("答案文件不存在：%s" % path)
+            raise SystemExit("答案文件不存在：{}".format(path))
         source = "teacher" if not args.answers else os.path.splitext(
             os.path.basename(path))[0]
         rows = rows_offline(questions, answers_by_qid(path), banned, gold_items)
@@ -766,12 +763,10 @@ def main():
         rs = s["ref_semantic"]
         print("与 teacher 基线语义余弦：p50 %.2f／p10 %.2f（n=%d，趋势观察；低分≠答错）"
               % (rs["p50"], rs["p10"], rs["n"]))
-    print("来源 %s　题集 %s　评估集版本 %s"
-          % (source, os.path.basename(args.cases), head.get("name", "?")))
+    print("来源 {}　题集 {}　评估集版本 {}".format(source, os.path.basename(args.cases), head.get("name", "?")))
 
     os.makedirs(RESULT_DIR, exist_ok=True)
-    out = os.path.join(RESULT_DIR, "eval_score_%s_%s.json"
-                       % (source, time.strftime("%Y%m%d_%H%M%S")))
+    out = os.path.join(RESULT_DIR, "eval_score_{}_{}.json".format(source, time.strftime("%Y%m%d_%H%M%S")))
     with open(out, "w", encoding="utf-8") as f:
         json.dump({**s, "banned": banned, "thresholds": {"len_max": LEN_MAX,
                                                           "len_min_soft": LEN_MIN_SOFT},
@@ -780,13 +775,12 @@ def main():
 
     prev_name, prev = previous(out, source)
     if prev:
-        print("对比上一版 %s：头条 %+.1f 点（%.1f%% → %.1f%%）"
-              % (prev_name, s["headline"]["value"]
+        print("对比上一版 {}：头条 {:+.1f} 点（{:.1f}% → {:.1f}%）".format(prev_name, s["headline"]["value"]
                  - (prev.get("headline") or {}).get("value", 0),
                  (prev.get("headline") or {}).get("value", 0),
                  s["headline"]["value"]))
     else:
-        print("对比上一版：无（source=%s 的第一份）" % source)
+        print("对比上一版：无（source={} 的第一份）".format(source))
 
     if args.json:
         # 门禁与验收 runner 读这一行。注意本脚本**有失败也返回 1**（85% 是正常水位，

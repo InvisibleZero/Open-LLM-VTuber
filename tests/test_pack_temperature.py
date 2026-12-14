@@ -175,11 +175,12 @@ class _env:
 
 
 if __name__ == "__main__":
-    for fn in (test_build_takes_temperature_from_conf,
-               test_explicit_zero_temperature_survives,
+    for fn in (test_build_takes_temperature_from_archive,
+               test_missing_temperature_rejected,
+               test_zero_temperature_survives,
                test_out_of_range_rejected,
                test_view_flags_stale_temperature,
                test_vram_arithmetic):
         fn()
         print(f"PASS {fn.__name__}")
-    print("5/5 全过")
+    print("6/6 全过")

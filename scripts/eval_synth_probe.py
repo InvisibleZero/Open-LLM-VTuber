@@ -135,11 +135,11 @@ def probe_long(base, th):
             item["sec_per_char"] = round(per, 3)
             item["ok"] = lo <= per <= hi and elapsed <= th.get("elapsed_max_s", 180)
             item["why"] = "" if item["ok"] else (
-                "语速异常 %.3f 秒/字（窗口 %.2f~%.2f）：%s" % (
+                "语速异常 {:.3f} 秒/字（窗口 {:.2f}~{:.2f}）：{}".format(
                     per, lo, hi,
                     "疑似重复/卡住" if per < lo else "疑似截断")
                 if not (lo <= per <= hi) else
-                "耗时 %.1fs 超 %.0fs" % (elapsed, th.get("elapsed_max_s", 180)))
+                "耗时 {:.1f}s 超 {:.0f}s".format(elapsed, th.get("elapsed_max_s", 180)))
         out.append(item)
     return out
 
@@ -163,8 +163,7 @@ def probe_voice(base, health):
     ok = (res["a"]["status"] == 200 and res["b"]["status"] == 200
           and res["a"]["md5"] and res["b"]["md5"] and res["a"]["md5"] != res["b"]["md5"])
     why = "" if ok else (
-        "两个音色输出完全相同（md5 %s）—— 服务端没换参考音频"
-        % res["a"]["md5"] if res["a"]["md5"] == res["b"]["md5"] else
+        "两个音色输出完全相同（md5 {}）—— 服务端没换参考音频".format(res["a"]["md5"]) if res["a"]["md5"] == res["b"]["md5"] else
         "至少一个音色合成失败（%d/%d）" % (res["a"]["status"], res["b"]["status"]))
     return [{"id": "voice_switch", "ok": ok, "why": why,
              "a": res["a"], "b": res["b"]}]
@@ -186,7 +185,7 @@ def probe_degrade(th):
         got = eng.generate_audio("测试一下降级")
     except Exception as e:                                         # noqa: BLE001
         return [{"id": "degrade", "ok": False,
-                 "why": "客户端抛异常（调用方会被拖挂）：%s: %s" % (type(e).__name__, e)}]
+                 "why": "客户端抛异常（调用方会被拖挂）：{}: {}".format(type(e).__name__, e)}]
     ms = round((time.time() - t0) * 1000)
     limit = int(th.get("degrade_ms_max", DEGRADE_MS_MAX))
     ok = got is None and eng.last_error_kind == "conn" and ms < limit
@@ -234,7 +233,7 @@ def main():
         report["verdict"] = "fail" if fails else "pass"
 
     path = os.path.join(ROOT, "logs", "probe",
-                        "synth_probe_%s.json" % time.strftime("%Y%m%d_%H%M%S"))
+                        "synth_probe_{}.json".format(time.strftime("%Y%m%d_%H%M%S")))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
@@ -242,9 +241,9 @@ def main():
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
-        print("合成层探针　%s　阈值来自 %s" % (report["base"], report["thresholds_from"]))
+        print("合成层探针　{}　阈值来自 {}".format(report["base"], report["thresholds_from"]))
         if report["error"]:
-            print("  %s" % report["error"])
+            print("  {}".format(report["error"]))
         for p in report["probes"]:
             mark = {True: "PASS", False: "FAIL", None: "SKIP"}[p.get("ok")]
             extra = ""
@@ -253,13 +252,13 @@ def main():
                     p["chars"], p.get("elapsed"), p.get("bytes", 0) / 1024.0,
                     p.get("sec_per_char") or 0)
             elif p["id"] == "voice_switch":
-                extra = " md5 %s vs %s" % ((p.get("a") or {}).get("md5"),
+                extra = " md5 {} vs {}".format((p.get("a") or {}).get("md5"),
                                             (p.get("b") or {}).get("md5"))
             elif p["id"] == "degrade":
-                extra = " %sms / %s" % (p.get("ms"), p.get("last_error_kind"))
+                extra = " {}ms / {}".format(p.get("ms"), p.get("last_error_kind"))
             print("  %s  %-13s%s%s" % (mark, p["id"], extra,
                                        ("  ← " + p["why"]) if p.get("why") else ""))
-        print("  结论：%s　结果：%s" % (report["verdict"], path))
+        print("  结论：{}　结果：{}".format(report["verdict"], path))
 
     if report["verdict"] == "blocked":
         return 2

@@ -76,7 +76,7 @@ def check_intake(turn):
         issues.append(_issue("REF_MISSING", "block", "sender.ref 为空：这条不知道是谁说的"))
     elif not REF_RE.match(ref):
         issues.append(_issue("REF_MALFORMED", "block",
-                             "sender.ref 不是「渠道:编号」：%r" % ref))
+                             "sender.ref 不是「渠道:编号」：{!r}".format(ref)))
     else:
         ident = ref.split(":", 1)[1]
         # 平台没给昵称时 `_sender_parse` 会回落成编号。回落是**有意的兜底**，
@@ -85,11 +85,11 @@ def check_intake(turn):
             issues.append(_issue("NAME_MISSING", "warn", "昵称为空，台词里没法称呼"))
         elif name == ident:
             issues.append(_issue("NAME_FALLBACK", "warn",
-                                 "昵称回落成编号 %r：平台没给名字" % ident))
+                                 "昵称回落成编号 {!r}：平台没给名字".format(ident)))
 
     if name and NAME_BAD_RE.search(name):
         issues.append(_issue("NAME_CONTROL", "block",
-                             "昵称含控制/零宽字符：%r" % name))
+                             "昵称含控制/零宽字符：{!r}".format(name)))
     if len(name) > NAME_MAX:
         issues.append(_issue("NAME_TOO_LONG", "warn",
                              "昵称 %d 字（上限 %d）" % (len(name), NAME_MAX)))
@@ -100,13 +100,13 @@ def check_intake(turn):
     else:
         if CTRL_RE.search(text):
             issues.append(_issue("TEXT_CONTROL", "block",
-                                 "正文含控制/零宽字符：%r" % text[:40]))
+                                 "正文含控制/零宽字符：{!r}".format(text[:40])))
         if len(text) > TEXT_MAX:
             issues.append(_issue("TEXT_TOO_LONG", "warn",
                                  "正文 %d 字（上限 %d）" % (len(text), TEXT_MAX)))
         if text.strip() and not WORD_RE.search(text):
             issues.append(_issue("TEXT_NO_WORD", "warn",
-                                 "正文没有汉字/字母/数字，模型没内容可接：%r" % text[:20]))
+                                 "正文没有汉字/字母/数字，模型没内容可接：{!r}".format(text[:20])))
 
     # ---- 类型 ----
     if "kind" not in turn:

@@ -116,7 +116,7 @@ def main():
     args = ap.parse_args()
 
     if not os.path.isfile(CASES):
-        print("读不到样本集：%s" % CASES)
+        print("读不到样本集：{}".format(CASES))
         return 2
 
     report = {"cases": run_cases()}
@@ -124,14 +124,14 @@ def main():
     if args.turns:
         files, turns = load_turns(args.turns)
         if not turns:
-            print("读不到快照：%s" % args.turns)
+            print("读不到快照：{}".format(args.turns))
             return 2
         report["live"] = {"files": [os.path.basename(f) for f in files],
                           "stats": intake_stats(turns)}
 
     if args.events:
         if not os.path.exists(args.events):
-            print("路径不存在：%s" % args.events)
+            print("路径不存在：{}".format(args.events))
             return 2
         files, events, drops, skipped = load_events(args.events)
         # 路径在、但一条事件都没有 = 还没真播。**不是错误，是没数据** ——

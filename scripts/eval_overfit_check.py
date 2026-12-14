@@ -86,7 +86,7 @@ def score(b, rows, name, by_room=False):
     if missed:
         print("  漏判的 must：")
         for r in missed:
-            print("    %s %s" % (r["id"], r["text"][:44]))
+            print("    {} {}".format(r["id"], r["text"][:44]))
     if wrong:
         print("  误判成该回：")
         for r in wrong:
@@ -139,8 +139,7 @@ def main():
     print("\n" + "=" * 52)
     print("过拟合检验")
     print("=" * 52)
-    print("训练集（旧 100）%.1f%%  →  验证集（新 51）%.1f%%  = %+.1f 个点"
-          % (a["acc"] * 100, c["acc"] * 100, (c["acc"] - a["acc"]) * 100))
+    print("训练集（旧 100）{:.1f}%  →  验证集（新 51）{:.1f}%  = {:+.1f} 个点".format(a["acc"] * 100, c["acc"] * 100, (c["acc"] - a["acc"]) * 100))
     print("落差在 5 个点以内 = 判据没明显过拟合；超过 15 个点 = 是在旧集上背出来的")
     if args.json:
         print(json.dumps({"train": round(a["acc"] * 100, 1),

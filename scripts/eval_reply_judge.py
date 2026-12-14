@@ -67,7 +67,7 @@ def main():
     if missed:
         print("\n漏判的 must：")
         for r in missed:
-            print("  %s %s" % (r["id"], r["text"]))
+            print("  {} {}".format(r["id"], r["text"]))
     if wrong:
         print("\n误判成该回的 must_not：")
         for r in wrong:
