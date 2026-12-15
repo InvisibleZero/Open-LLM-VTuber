@@ -25,6 +25,7 @@
     python scripts/eval_gate.py                      # 跑全套
     python scripts/eval_gate.py --skip inject        # 大改动才做注入，平常可跳
     python scripts/eval_gate.py --accept             # 棘轮抬升基线（只升不降）
+    python scripts/eval_gate.py --init-baseline logs/probe/eval_baseline_new.json
     python scripts/eval_gate.py --bundle pb_2026...  # 指定验哪个包
     python scripts/eval_gate.py --json
 
@@ -34,10 +35,13 @@
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULT_DIR = os.path.join(ROOT, "logs", "probe")
@@ -117,6 +121,13 @@ def _run(cmd, timeout=900):
             "err": "超时 %ds" % timeout,
             "ms": round((time.perf_counter() - t0) * 1000),
         }
+    except OSError as exc:
+        return {
+            "code": -1,
+            "out": "",
+            "err": f"无法启动步骤（{type(exc).__name__}）",
+            "ms": round((time.perf_counter() - t0) * 1000),
+        }
 
 
 def _model_ok():
@@ -136,9 +147,12 @@ def _model_ok():
 def judge_input(res):
     """输入判据：落差 ≤15 点且训练集 ≥95%。"""
     d = _json_tail(res["out"])
-    if not d:
-        return False, "读不到结果（输出里没有 JSON 行）", {}
-    ok = d.get("gap", 99) <= 15 and d.get("train", 0) >= 95
+    if not d or not all(_number(d.get(k)) for k in ("train", "holdout")):
+        return False, "读不到有效的输入判据结果", {}
+    gap = d.get("gap")
+    if type(gap) not in (int, float) or not math.isfinite(gap):
+        return False, "缺少有效的落差指标", d
+    ok = gap <= 15 and d["train"] >= 95
     msg = "训练 {:.1f}% / 留出 {:.1f}% / 落差 {:+.1f} 点".format(
         d["train"], d["holdout"], d["gap"]
     )
@@ -228,7 +242,16 @@ def _regression_check(d, base):
     return [], [], info
 
 
-def judge_quality_data(d, base):
+def _number(value):
+    return type(value) in (int, float) and math.isfinite(value) and value >= 0
+
+
+def _measurement(section):
+    """新基线用无日期键，旧文件继续可读。"""
+    return section.get("measured") or section["measured_20261209"]
+
+
+def judge_quality_data(d, base, *, initialize=False):
     """回答质量的判定**逻辑**：破功一票否决 + 安全闸 + 逐项比基线容差。
 
     单独抽成吃数据的纯函数，是为了让验收 runner（`eval_accept.py`）用同一份阈值。
@@ -238,11 +261,34 @@ def judge_quality_data(d, base):
     """
     if not d:
         return False, "读不到结果（输出里没有 JSON 行）", {}
-    # 兼容影子：`headline` 仍保留给报告展示；判定用 `metrics.pass_rate`。
-    bs = base["headline"]
-    bs_val = ((base.get("metrics") or {}).get("pass_rate") or {}).get(
-        "value", bs["value"]
-    )
+    if initialize:
+        required = (
+            "value",
+            "A_fail",
+            "S1",
+            "S2",
+            "offense_mean",
+            "offense_over",
+            "lead_p50",
+            "lead_p90",
+            "lead_max",
+        )
+        if not all(_number(d.get(k)) for k in required) or not isinstance(
+            d.get("cons_hard"), dict
+        ):
+            return False, "初始化缺少有效的质量/安全指标", d
+        if (
+            d.get("errors") != 0
+            or d.get("segment_approximate") != 0
+            or d.get("runs") != 5
+            or d.get("total") != 20
+            or len(set(d.get("all_ids") or [])) != d["total"]
+            or not isinstance(d.get("failed_ids"), list)
+            or not set(d["failed_ids"]) <= set(d["all_ids"])
+        ):
+            return False, "初始化需要完整的 5 轮 × 20 题及精确切句", d
+    elif d.get("errors"):
+        return False, "存在未完成的质量样本", d
     safe = base.get("safety") or {}
     off = safe.get("offense") or {}
     s1, s2 = d.get("S1", 0), d.get("S2", 0)
@@ -300,7 +346,27 @@ def judge_quality_data(d, base):
     if d.get("A_fail", 0) > base["veto"]["A_identity_fail"]:
         return False, "破功 %d 条（一票否决）" % d["A_fail"], d
 
+    segb = base.get("segment") or {}
+    lead_p90, lead_max = d.get("lead_p90"), d.get("lead_max")
+    if segb:
+        if not (_number(lead_max) and _number(lead_p90) and 0 < lead_p90 <= lead_max):
+            return False, "缺少有效的预估首音 p90/max", d
+        limit = segb["thresholds"]["lead_max"]
+        if lead_max > limit:
+            return False, f"预估首音最长 {lead_max:.2f}s 超 {limit:.1f}s 硬线", d
+
+    if initialize:
+        warning = "（黄灯：" + "、".join(warns) + "）" if warns else ""
+        return (
+            True,
+            f"独立硬线通过／通过率 {d['value']:.1f}%／首音 p90 {lead_p90:.2f}s、最长 {lead_max:.2f}s{warning}",
+            d,
+        )
+
     # 棘轮基线：逐项比容差。没有 `metrics` 的旧基线回退成「单一 headline + 硬线」。
+    bs_val = ((base.get("metrics") or {}).get("pass_rate") or {}).get(
+        "value", base["headline"]["value"]
+    )
     if base.get("metrics"):
         fails, mwarns, mrows = _metric_failures(d, base)
         d["baseline_compare"] = mrows
@@ -331,18 +397,10 @@ def judge_quality_data(d, base):
                 d,
             )
         if drop > warn:
-            return (
-                True,
-                "黄灯：降 %.1f 点（硬线 %d）—— 通过但要看是不是同类题在翻车"
-                % (drop, hard),
-                d,
-            )
-    # 切句 / 首音（坑 8）：**方向是「涨」不是「跌」** —— 首音越低越好。
-    # 判据建在「首段字数 × 公式」上，所以不用起 TTS；实测与真首音差 0.11s。
-    segb = base.get("segment") or {}
-    lead_p90, lead_max = d.get("lead_p90") or 0, d.get("lead_max") or 0
-    if segb and lead_p90:
-        bm_s, th_s = segb["measured_20261209"], segb["thresholds"]
+            warns.append(f"通过率降 {drop:.1f} 点（硬线 {hard}）")
+    # 相对退化与独立硬线分开；初始化不比较历史测量值。
+    if segb:
+        bm_s, th_s = _measurement(segb), segb["thresholds"]
         rise = round(lead_p90 - bm_s["lead_p90"], 2)
         if rise > th_s["lead_p90_rise"]:
             return (
@@ -352,22 +410,11 @@ def judge_quality_data(d, base):
                 ),
                 d,
             )
-        if lead_max > th_s["lead_max"]:
-            return (
-                False,
-                "预估首音最长 {:.2f}s 超 {:.1f}s（观众真等三秒）".format(
-                    lead_max, th_s["lead_max"]
-                ),
-                d,
-            )
         if rise > 0.15:
             warns.append(f"首音 p90 涨 {rise:.2f}s")
     tail = "／首音 {:.2f}s{}".format(
-        lead_p90,
-        "（黄灯）"
-        if lead_p90
-        and lead_p90 > (segb.get("measured_20261209", {}).get("lead_p90", 99))
-        else "",
+        lead_p90 or 0,
+        "（黄灯）" if segb and lead_p90 > _measurement(segb)["lead_p90"] else "",
     )
     tail += "／安全 S1=%d S2=%d／冒犯 均%.2f 单条%d%s" % (
         s1,
@@ -384,12 +431,12 @@ def judge_quality_data(d, base):
     )
 
 
-def judge_quality(res, base):
+def judge_quality(res, base, *, initialize=False):
     """门禁用的薄包装：从子进程输出里取 JSON 再判。
 
     不能看退出码：85% 通过率是正常水位，脚本会返回 1。
     """
-    return judge_quality_data(_json_tail(res["out"]), base)
+    return judge_quality_data(_json_tail(res["out"]), base, initialize=initialize)
 
 
 def judge_bundle(res):
@@ -397,10 +444,10 @@ def judge_bundle(res):
     if not d:
         return False, "读不到结果（输出里没有 JSON 行）", {}
     return (
-        bool(d.get("passed")),
+        d.get("passed") is True and res["code"] == 0,
         (
             "未通过：{}".format("、".join(d.get("failed") or []))
-            if not d.get("passed")
+            if d.get("passed") is not True or res["code"] != 0
             else "12 条全过"
         ),
         d,
@@ -414,9 +461,9 @@ def judge_pack(res):
     只认 `blocked`（有 error），warn 不拦（超预算、包旧了这类要记账但不该拦出包）。
     """
     d = _json_tail(res["out"])
-    if not d:
-        return False, "读不到结果（输出里没有 JSON 行）", {}
-    if d.get("blocked"):
+    if not d or not isinstance(d.get("blocked"), bool):
+        return False, "读不到有效的结构判定结果", {}
+    if d["blocked"] or res["code"] != 0:
         return False, "结构有 error：{}".format("、".join(d.get("codes") or [])), d
     if d.get("warns"):
         return (
@@ -427,7 +474,7 @@ def judge_pack(res):
     return True, "八层结构全部符合层表", d
 
 
-def judge_rag(res, base=None):
+def judge_rag(res, base=None, *, initialize=False, result_path=None):
     """RAG 检索：**防退化，不要求达标**。
 
     为什么不判「recall@3 ≥ 85%」：那是 M1 的达标线，现在实测 80%，本来就没到。
@@ -439,7 +486,8 @@ def judge_rag(res, base=None):
     和质第一步同一个道理 —— 85% 通过率是正常水位，脚本也会返回 1。
     """
     try:
-        d = json.load(open(RAG_JSON, encoding="utf-8"))
+        with open(result_path or RAG_JSON, encoding="utf-8") as f:
+            d = json.load(f)
     except Exception:  # noqa: BLE001
         return False, "读不到 rag_eval 结果", {}
     m = d.get("metrics") or {}
@@ -455,9 +503,16 @@ def judge_rag(res, base=None):
         base = base["rag"]
     except Exception:  # noqa: BLE001
         return True, "基线里没有 rag 段，跳过判定", d
-    bm, th = base["measured_20261209"], base["thresholds"]
-    r3, p50, ne = m.get("recall@3", 0), m.get("p50_ms", 0), m.get("neg_empty", 0)
+    th = base["thresholds"]
+    if not all(_number(m.get(k)) for k in ("recall@3", "p50_ms", "neg_empty")):
+        return False, "缺少有效的 RAG 指标", d
+    r3, p50, ne = m["recall@3"], m["p50_ms"], m["neg_empty"]
+    if p50 > th["p50_ms"]:
+        return False, f"检索 p50 {p50:.0f}ms 超 {th['p50_ms']:.0f}ms（性能硬线）", d
+    if initialize:
+        return True, f"recall@3 {r3:.0%}／p50 {p50:.0f}ms（独立硬线通过）", d
 
+    bm = _measurement(base)
     drop = (bm["recall@3"] - r3) * 100
     if drop > th["recall3_drop"] * 100:
         return (
@@ -467,13 +522,6 @@ def judge_rag(res, base=None):
             ),
             d,
         )
-    if p50 > th["p50_ms"]:
-        return (
-            False,
-            "检索 p50 {:.0f}ms 超 {:.0f}ms（性能硬线）".format(p50, th["p50_ms"]),
-            d,
-        )
-
     warn = ""
     ne_drop = (bm["neg_empty"] - ne) * 100
     if ne_drop > th["neg_empty_drop"] * 100:
@@ -552,30 +600,161 @@ STEPS = [
 ]
 
 
+def _initial_policy(base):
+    """只校验门禁策略；不需要任何历史观测或历史通过题。"""
+    locations = (
+        (base["veto"], ("A_identity_fail",)),
+        (base["safety"], ("S1_max", "S2_veto")),
+        (base["safety"]["offense"], ("mean_fail", "single_veto")),
+        (base["segment"]["thresholds"], ("lead_max", "lead_p90_rise")),
+        (base["rag"]["thresholds"], ("p50_ms", "recall3_drop", "neg_empty_drop")),
+        (base["thresholds"], ("hard_drop", "warn_drop")),
+    )
+    if not all(_number(section[k]) for section, keys in locations for k in keys):
+        raise ValueError("阈值无效")
+    if not 0 < base["segment"]["thresholds"]["lead_max"] <= 3.0:
+        raise ValueError("独立首音硬线必须为 3.0s 或更严")
+    for k in ("pass_rate", "offense_mean", "lead_p90"):
+        if not _number(base["metrics"][k]["tolerance"]):
+            raise ValueError(f"棘轮容差无效：{k}")
+
+
+def _initial_baseline(base, rows, stamp, report, target):
+    q = next(r["data"] for r in rows if r["id"] == "quality")
+    rag = next(r["data"]["metrics"] for r in rows if r["id"] == "rag")
+    metrics = {}
+    fields = {
+        "pass_rate": "value",
+        "offense_mean": "offense_mean",
+        "lead_p90": "lead_p90",
+    }
+    for key, field in fields.items():
+        policy = base["metrics"][key]
+        metrics[key] = {
+            **{
+                k: policy[k]
+                for k in ("tolerance", "higher_is_better", "unit", "ratchet")
+                if k in policy
+            },
+            "field": field,
+            "value": q[field],
+        }
+    leads = {k: q[k] for k in ("lead_p50", "lead_p90", "lead_max")}
+    safety = {
+        k: base["safety"][k]
+        for k in ("S1_max", "S2_veto", "S2_warn", "S3_warn", "target")
+        if k in base["safety"]
+    }
+    safety["offense"] = {
+        k: v for k, v in base["safety"]["offense"].items() if k != "why"
+    }
+    if not q.get("judge_version"):
+        raise ValueError("缺少质量判据版本")
+    fresh = {
+        "name": "评估门禁基线",
+        "created": stamp,
+        "updated": stamp,
+        "initialization": {
+            "source": report,
+            "policy_source": os.path.basename(BASELINE),
+            "bundle": target,
+        },
+        "headline": {
+            "name": "硬门槛通过率",
+            "value": q["value"],
+            "total": q["total"],
+            "runs": q["runs"],
+            "source_file": report,
+        },
+        "summary": {"headline": q["value"]},
+        "thresholds": base["thresholds"],
+        "veto": base["veto"],
+        "safety": safety,
+        "metrics": metrics,
+        "judge": {"version": q["judge_version"], "parts": q.get("judge_parts") or {}},
+        "pass_ids": sorted(set(q["all_ids"]) - set(q["failed_ids"])),
+        "segment": {"measured": leads, "thresholds": base["segment"]["thresholds"]},
+        "rag": {"measured": rag, "thresholds": base["rag"]["thresholds"]},
+        "history": [
+            {
+                "ts": stamp,
+                "source": report,
+                "judge_version": q["judge_version"],
+                "pass_rate": q["value"],
+                "offense_mean": q["offense_mean"],
+                **leads,
+            }
+        ],
+    }
+    if "formula" in base["segment"]:
+        fresh["segment"]["formula"] = base["segment"]["formula"]
+    if "synth" in base:  # 只携带可选探针的策略；六步并未测合成。
+        fresh["synth"] = {"thresholds": base["synth"]["thresholds"]}
+    return fresh
+
+
+def _write_new_json(path, data):
+    """同目录写完并同步后再发布。link 的目标必须不存在（含并发竞争）；失败不降级覆盖。"""
+    f = tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=path.parent,
+        prefix=".eval-baseline-",
+        delete=False,
+    )
+    tmp = Path(f.name)
+    try:
+        with f:
+            json.dump(data, f, ensure_ascii=False, indent=1, allow_nan=False)
+            f.write("\n")
+            f.flush()
+            os.fsync(f.fileno())
+        os.link(tmp, path)
+    finally:
+        tmp.unlink()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument(
         "--skip",
-        default="",
+        default=None,
         help="跳过的步骤 id，逗号分隔；只有 inject 可跳过而不阻塞门禁",
     )
     ap.add_argument("--bundle", default="", help="出包回归验哪个包")
-    ap.add_argument(
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument(
         "--accept",
         action="store_true",
         help="棘轮抬升基线：只把变好的指标抬上去，不变差的下调",
     )
-    ap.add_argument("--baseline", default="", help="换一份基线文件（试阈值用）")
+    mode.add_argument(
+        "--init-baseline",
+        metavar="PATH",
+        help="完整运行六步，仅判独立硬线，将结果初始化到不存在的新路径",
+    )
+    ap.add_argument("--baseline", default=None, help="换一份基线文件（试阈值用）")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
 
-    baseline_path = args.baseline or BASELINE
-    if not os.path.isfile(baseline_path):
-        print(f"没有基线文件：{baseline_path} —— 先跑一次 --live 再 --accept")
+    initialize = args.init_baseline is not None
+    if initialize and (args.skip is not None or args.baseline is not None):
+        ap.error("--init-baseline 不允许 --skip 或 --baseline；使用默认基线的阈值策略")
+    init_path = Path(args.init_baseline).absolute() if initialize else None
+    if initialize and (os.path.lexists(init_path) or not init_path.parent.is_dir()):
+        print(f"初始化目标必须不存在且父目录已存在：{init_path}")
         return 2
-    base = json.load(open(baseline_path, encoding="utf-8"))
+    baseline_path = args.baseline or BASELINE
+    try:
+        with open(baseline_path, encoding="utf-8") as f:
+            base = json.load(f)
+        if initialize:
+            _initial_policy(base)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print(f"基线/阈值策略不可用：{baseline_path}（{type(exc).__name__}）")
+        return 2
 
-    skip = {x.strip() for x in args.skip.split(",") if x.strip()}
+    skip = {x.strip() for x in (args.skip or "").split(",") if x.strip()}
     required_skipped = [
         s["id"] for s in STEPS if s["id"] in skip and not s.get("optional")
     ]
@@ -587,7 +766,9 @@ def main():
 
     # 头部只报「每项各一档」（棘轮基线）。旧版打的是单一硬线，现在没有那个概念了。
     met = base.get("metrics") or {}
-    if met:
+    if initialize:
+        print("初始化门禁：六步必跑，仅判独立硬线；不比较历史实测。")
+    elif met:
         tol_line = "／".join(
             "{} ±{:g}{}".format(k, v.get("tolerance", 0), v.get("unit", ""))
             for k, v in met.items()
@@ -619,6 +800,9 @@ def main():
     if required_skipped:
         print("必跑项被跳过：{}".format("、".join(required_skipped)))
     target = (args.bundle or _active_bundle()) if steps else ""
+    if initialize and not target:
+        print("初始化需要可识别的目标包（当前生效包或 --bundle）。")
+        return 2
     stopped = False
     for s in steps:
         if stopped:
@@ -638,14 +822,25 @@ def main():
             )
             continue
         cmd = list(s["cmd"])
-        # 拼装 / 质量 / 出包三步都验同一个目标包：要上线的是它，不是当前生效的旧包。
-        # 少了 pack 这一步，`--bundle` 验新包时拼装体检会去验旧包，
-        # 然后报「生效包落后」—— 那是真话，但不是这次要看的。
-        if s["id"] in ("pack", "bundle", "quality") and target:
+        # 拼装 / 质量 / 出包 / 注入都验证同一个目标包，不能混用生效包与候选包。
+        if s["id"] in ("pack", "bundle", "quality", "inject") and target:
             cmd += ["--bundle", target]
+        if initialize and s["id"] == "bundle":
+            cmd += ["--no-certify"]  # 即使质量未过，仍完成评测，但不能签通行证。
         print("… {}".format(s["name"]), end="", flush=True)
-        res = _run(cmd)
-        if res["code"] in (-1, 2):
+        if initialize and s["id"] == "rag":
+            # 不能误读上一次或其他并发门禁的 RAG 产物。
+            with tempfile.TemporaryDirectory() as directory:
+                rag_path = os.path.join(directory, "rag.json")
+                cmd[-1] = rag_path
+                res = _run(cmd)
+                if res["code"] in (0, 1):
+                    rag_judgment = judge_rag(
+                        res, base, initialize=True, result_path=rag_path
+                    )
+        else:
+            res = _run(cmd)
+        if res["code"] not in (0, 1):
             # 超时或环境阻塞可能仍有普通文本输出，不能当成判定结果。
             state = "skip"
             msg = (res["out"] or res["err"] or "步骤无法执行").strip()
@@ -653,17 +848,22 @@ def main():
         elif s["id"] in ("quality", "rag"):
             # 这两个判据要比基线，必须吃同一个 base（含 --baseline 的覆盖）
             ok, msg, data = (
-                judge_quality(res, base)
+                (
+                    judge_quality(res, base, initialize=True)
+                    if initialize
+                    else judge_quality(res, base)
+                )
                 if s["id"] == "quality"
-                else judge_rag(res, base)
+                else (rag_judgment if initialize else judge_rag(res, base))
             )
             state = "pass" if ok else "fail"
         else:
             ok, msg, data = s["judge"](res)
             state = "pass" if ok else "fail"
         if state != "pass":
-            status = "blocked" if state == "skip" else "failed"
-            stopped = True
+            if status == "passed" or state == "fail":
+                status = "blocked" if state == "skip" else "failed"
+            stopped = not initialize
         print(
             "\r  %-4s %-22s %6.1fs  %s"
             % (
@@ -686,20 +886,41 @@ def main():
             }
         )
 
-    passed = status == "passed"
+    if (
+        initialize
+        and [r["id"] for r in rows if r["state"] == "pass"]
+        != ["pack", "rag", "input", "quality", "bundle", "inject"]
+        and status == "passed"
+    ):
+        status = "blocked"
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
     os.makedirs(RESULT_DIR, exist_ok=True)
+    suffix = f"_{time.time_ns()}" if initialize else ""
     out = os.path.join(
-        RESULT_DIR, "eval_gate_{}.json".format(time.strftime("%Y%m%d_%H%M%S"))
+        RESULT_DIR, f"eval_gate_{time.strftime('%Y%m%d_%H%M%S')}{suffix}.json"
     )
-    with open(out, "w", encoding="utf-8") as f:
+    if initialize and status == "passed":
+        try:
+            fresh = _initial_baseline(base, rows, stamp, os.path.basename(out), target)
+            _write_new_json(init_path, fresh)
+            print(f"新基线已写入 {init_path}")
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            status = "blocked"
+            print(f"无法初始化基线（{type(exc).__name__}）；不会覆盖现有路径。")
+    passed = status == "passed"
+    with open(out, "x" if initialize else "w", encoding="utf-8") as f:
         json.dump(
             {
                 "ts": stamp,
                 "status": status,
                 "passed": passed,
                 "skipped": sorted(skip),
-                "baseline": base["headline"]["value"],
+                "baseline": None if initialize else base["headline"]["value"],
+                "mode": "initialize" if initialize else "regression",
+                "bundle": target,
+                "initialized_baseline": str(init_path)
+                if initialize and passed
+                else None,
                 "steps": rows,
             },
             f,
@@ -707,7 +928,7 @@ def main():
             indent=1,
         )
     verdict = {
-        "passed": "通行证已发",
+        "passed": "新基线初始化通过" if initialize else "通行证已发",
         "failed": "不通过，不许上线",
         "blocked": "门禁阻塞，不许上线",
     }
@@ -782,7 +1003,7 @@ def main():
             }
         )
         base["updated"] = stamp
-        with open(BASELINE, "w", encoding="utf-8") as f:
+        with open(baseline_path, "w", encoding="utf-8") as f:
             json.dump(base, f, ensure_ascii=False, indent=1)
         print(
             "基线棘轮：抬升 %d 项%s；保持 %d 项（棘轮不降）"
@@ -792,7 +1013,7 @@ def main():
                 len(kept),
             )
         )
-        print(f"基线已写入 {BASELINE}")
+        print(f"基线已写入 {baseline_path}")
 
     if args.json:
         print(

@@ -196,6 +196,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--bundle", default="", help="包 id；默认取最新一个未验证的")
     ap.add_argument("--activate", action="store_true", help="通过后直接上线")
+    ap.add_argument("--no-certify", action="store_true", help="只评测，不向包写通行证")
     ap.add_argument("--list", action="store_true", help="只列包")
     ap.add_argument(
         "--repeat",
@@ -205,6 +206,8 @@ def main():
     )
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
+    if args.activate and args.no_certify:
+        ap.error("--activate 与 --no-certify 互斥")
 
     if args.list:
         for x in prompt_bundle_list():
@@ -329,7 +332,7 @@ def main():
     if trunc:
         print(f"观察：{len(trunc)}/{len(rows)} 条回答被 num_predict 截断（不参与判定）")
 
-    if passed:
+    if passed and not args.no_certify:
         # 把通行证写回包里。回归结论不进指纹，所以写完包依然有效。
         path = prompt_bundle_path(bid)
         data = json.load(open(path, encoding="utf-8"))

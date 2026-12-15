@@ -155,6 +155,21 @@ def test_repeat_makes_runs():
     assert all(len(x) == 1 for x in runs)
 
 
+def test_gate_data_uses_longest_lead_and_includes_later_errors():
+    banned, _ = eas.banned_words()
+    runs = eas.rows_live(_questions(2), banned, repeat=3, chat_fn=_fake("哼。"))
+    runs[1][0]["score"]["segment"] = {
+        "first_chars": 18,
+        "lead_time": 3.14,
+        "segments": 1,
+        "approximate": False,
+    }
+    runs[2][0]["error"] = "test: incomplete request"
+    gate = eas.to_gate_data(eas.merge_runs(runs, "test", banned))
+    assert gate["lead_max"] == 3.14 and gate["lead_p90"] < gate["lead_max"]
+    assert gate["errors"] == 1
+
+
 if __name__ == "__main__":
     import pytest
 

@@ -422,6 +422,7 @@ def to_gate_data(s):
     """
     return {
         "judge_version": s.get("judge_version"),
+        "judge_parts": s.get("judge_parts"),
         "value": s["headline"]["value"],
         "passed": s["headline"]["passed"],
         "total": s["headline"]["total"],
@@ -445,6 +446,9 @@ def to_gate_data(s):
         # 切句与预估首音（坑 8）：门禁用它判「首音有没有变慢」
         "lead_p50": (s.get("segment") or {}).get("lead_p50"),
         "lead_p90": (s.get("segment") or {}).get("lead_p90"),
+        "lead_max": (s.get("segment") or {}).get("lead_max"),
+        "segment_approximate": (s.get("segment") or {}).get("approximate"),
+        "errors": len(s.get("errors") or []),
         "runs": s.get("runs", 1),
     }
 
@@ -606,6 +610,7 @@ def merge_runs(runs, source, banned):
     # 逐题明细只存第一轮；全轮明细另存 run_details，replay 按轮取得到。
     base["detail"] = runs[0]
     base["run_details"] = runs
+    base["errors"] = [error for p in per for error in p["errors"]]
     base["hard"] = {
         # A 破功同样是一票否决 —— 取 max。取中位会让「5 轮里 2 轮各破功 1 次」
         # 变成中位 0，门禁就放行了。否决类指标只认「出现过没有」。
