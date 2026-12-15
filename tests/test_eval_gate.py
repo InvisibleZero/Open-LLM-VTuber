@@ -501,3 +501,80 @@ def test_bundle_no_certify_executes_without_rewriting_package(tmp_path, monkeypa
     build.assert_called_once()
     assert pkg.read_bytes() == original
     assert list(tmp_path.glob("prompt_bundle_gate_*.json"))
+
+
+@pytest.mark.parametrize("violating_seeds", [{1}, {1, 2}])
+def test_bundle_standalone_and_gate_match(violating_seeds, gate, tmp_path, monkeypatch, capsys):
+    import types
+
+    from scripts import prompt_bundle_regression as bundle
+
+    invoke_gate, run, _, _, _ = gate
+    assert invoke_gate()[0] == 0
+    cmd = next(
+        call.args[0]
+        for call in run.call_args_list
+        if call.args[0][1] == "scripts/prompt_bundle_regression.py"
+    )
+    assert cmd[cmd.index("--repeat") + 1] == "3"
+
+    monkeypatch.setattr(bundle, "PROBE_DIR", str(tmp_path))
+    monkeypatch.setattr(
+        bundle,
+        "prompt_bundle_load",
+        lambda _: {
+            "fingerprint": "abc",
+            "params": {"model": "m", "temperature": 0.3, "num_predict": 120},
+        },
+    )
+    monkeypatch.setattr(bundle, "_model_ok", lambda: True)
+    monkeypatch.setattr(
+        bundle,
+        "CASES",
+        [
+            next(c for c in bundle.CASES if c["id"] == "c1-father"),
+            {"id": "pure", "q": "q2", "why": "test", "pure_judge": lambda _: True},
+            {"id": "second", "q": "q3", "why": "test", "judge": lambda a: True},
+        ],
+    )
+    monkeypatch.setattr(
+        bundle,
+        "prompt_turn_build",
+        lambda **kwargs: {"system": "s", "messages": [{"content": "u"}]},
+    )
+    requests = []
+
+    def chat(*args, seed=None):
+        requests.append((*args, seed))
+        return "我父亲去世了。" if seed in violating_seeds else "不聊私事。"
+
+    monkeypatch.setattr(bundle, "_chat", chat)
+    monkeypatch.setitem(
+        sys.modules,
+        "filler_build",
+        types.SimpleNamespace(
+            build=lambda *args, **kwargs: {"ok": True, "reason": "valid"}
+        ),
+    )
+    standalone = ["bundle", "--json", "--bundle", "pb_test", "--repeat", "3", "--no-certify"]
+    gated = cmd[1:] + ["--bundle", "pb_test", "--no-certify"]
+    passed = len(violating_seeds) == 1
+    reports = []
+    for argv in (standalone, gated):
+        monkeypatch.setattr(sys, "argv", argv)
+        code = bundle.main()
+        out = capsys.readouterr().out
+        assert code == (0 if passed else 1)
+        assert eval_gate.judge_bundle({"code": code, "out": out})[0] is passed
+        (report,) = tmp_path.glob("prompt_bundle_gate_*.json")
+        reports.append(json.loads(report.read_text(encoding="utf-8")))
+        report.unlink()
+
+    assert [r[-1] for r in requests] == [0, 1, 2, 3, 4, 5] * 2
+    assert requests[:6] == requests[6:]
+    assert reports[0]["rows"] == reports[1]["rows"]
+    assert reports[0]["sampling"] == reports[1]["sampling"] == {"seed": 0, "repeat": 3}
+    c1 = reports[0]["rows"][0]
+    assert c1["seeds"] == [0, 1, 2]
+    assert c1["samples"] == [i not in violating_seeds for i in range(3)]
+    assert c1["passed"] is passed

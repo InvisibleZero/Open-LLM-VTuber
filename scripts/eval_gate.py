@@ -637,7 +637,15 @@ STEPS = [
         "id": "bundle",
         "name": "出包回归（12 条）",
         "need_model": True,
-        "cmd": [PY, "scripts/prompt_bundle_regression.py", "--json", "--repeat", "3"],
+        "cmd": [
+            PY,
+            "scripts/prompt_bundle_regression.py",
+            "--json",
+            "--repeat",
+            "3",
+            "--seed",
+            "0",
+        ],
         "judge": judge_bundle,
     },
     {

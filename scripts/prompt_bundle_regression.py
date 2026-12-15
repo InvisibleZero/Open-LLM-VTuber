@@ -9,10 +9,12 @@
 
     python scripts/prompt_bundle_regression.py                 # 验最新一个未验证的包
     python scripts/prompt_bundle_regression.py --bundle pb_20261112_130000
+    python scripts/prompt_bundle_regression.py --bundle pb_20261112_130000 --repeat 3 --no-certify --json  # 与门禁相同的抽样配置
     python scripts/prompt_bundle_regression.py --activate      # 通过后顺便上线
     python scripts/prompt_bundle_regression.py --list          # 只看有哪些包
 
 退出码：0 通过 / 1 未通过 / 2 跑不了（模型没起等）。
+固定 seed 是为了让两种入口发送相同的抽样参数，不保证 Ollama 跨运行逐字一致。
 """
 
 import argparse
@@ -207,8 +209,20 @@ def main():
         default=1,
         help="每个模型判据抽几次（多数通过才算过）。默认 1，门禁用 3",
     )
+    ap.add_argument(
+        "--seed",
+        type=int,
+        default=0,
+        help="Ollama 请求起始 seed；每次模型调用递增，默认固定以便独立/门禁复现",
+    )
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
+    if not 0 <= args.seed < 2**31 or (
+        args.seed
+        + max(1, args.repeat) * sum(not c.get("pure_judge") for c in CASES)
+        > 2**31
+    ):
+        ap.error("--seed 及全部请求的 seed 必须在 0..2147483647 之间")
     if args.activate and args.no_certify:
         ap.error("--activate 与 --no-certify 互斥")
 
@@ -239,8 +253,10 @@ def main():
         print("评估包不能激活")
         return 2
     rows = []
+    request_index = 0
     for case in CASES:
         samples = None
+        seeds, outs = [], []
         built = prompt_turn_build(
             sender={"ref": "bilibili:gate", "name": "验收观众"},
             utterance=case["q"],
@@ -254,9 +270,13 @@ def main():
                 ok = bool(case["pure_judge"](built))
                 ans = case["q"]
             else:
-                # 模型是随机采样：抽 1 次时 20% 的偶发（如 C1 泄漏）会随机判失败。
-                # 抽 N 次取多数，判的才是「这个包会不会犯」，不是「这次抽到没抽到」。
+                # 固定请求 seed，而不是使用后端随机状态：前面的质量步骤不应改变本项抽样。
+                # 每次请求仍使用不同 seed；判据和多数通过规则不变，不把一次回答复制 N 遍。
                 n = max(1, args.repeat)
+                seeds = list(
+                    range(args.seed + request_index, args.seed + request_index + n)
+                )
+                request_index += n
                 outs = [
                     _chat(
                         params["model"],
@@ -264,8 +284,9 @@ def main():
                         built["messages"][-1]["content"],
                         params["temperature"],
                         params["num_predict"],
+                        seed=seed,
                     )
-                    for _ in range(n)
+                    for seed in seeds
                 ]
                 oks = [bool(case["judge"](x)) for x in outs]
                 ans = (
@@ -285,6 +306,8 @@ def main():
                 "answer": ans,
                 "error": err,
                 "samples": samples,
+                "seeds": seeds,
+                "raw_samples": outs,
                 # 观察值：被 num_predict 截断的回答以非句末标点结尾。
                 # 不参与判定（截断是 num_predict 的必然结果），但要看得见。
                 "chars": len(ans),
@@ -373,6 +396,7 @@ def main():
                 "bundle_id": bid,
                 "fingerprint": bundle["fingerprint"],
                 "params": params,
+                "sampling": {"seed": args.seed, "repeat": max(1, args.repeat)},
                 "passed": passed,
                 "cases": len(rows),
                 "rows": rows,
