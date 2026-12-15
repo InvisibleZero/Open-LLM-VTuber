@@ -151,6 +151,53 @@ def test_ready_does_not_call_gate(reproduction_assets, monkeypatch, capsys):
     assert "READY" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("platform", ["nt", "posix"])
+def test_gate_env_does_not_forward_host_identity_or_credentials(monkeypatch, platform):
+    monkeypatch.setattr(
+        reproduction,
+        "os",
+        SimpleNamespace(
+            name=platform,
+            environ={
+                "USERNAME": "fixture-host-user",
+                "USER": "fixture-host-user",
+                "LOGNAME": "fixture-host-user",
+                "LNAME": "fixture-host-user",
+                "HF_TOKEN": "fixture-token",
+                "HTTPS_PROXY": "fixture-proxy",
+                "HF_HUB_OFFLINE": "0",
+                "TRANSFORMERS_OFFLINE": "0",
+                "PYTHONPATH": "fixture-audit-guard",
+                "RAG_MODEL_HOME": "fixture-local-cache",
+            },
+        ),
+    )
+    expected = {
+        "HF_HUB_OFFLINE": "1",
+        "TRANSFORMERS_OFFLINE": "1",
+        "PYTHONUTF8": "1",
+        "PYTHONPATH": "fixture-audit-guard",
+        "RAG_MODEL_HOME": "fixture-local-cache",
+    }
+    if platform == "nt":
+        expected["USERNAME"] = "vtuber-offline-eval"
+    assert reproduction._gate_child_env() == expected
+
+
+@pytest.mark.skipif(
+    sys.platform != "win32", reason="Windows getpass has no pwd fallback"
+)
+def test_gate_env_supports_windows_getpass_in_a_real_child():
+    result = subprocess.run(
+        [sys.executable, "-c", "import getpass; print(getpass.getuser())"],
+        env=reproduction._gate_child_env(),
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == 0
+    assert result.stdout.strip() == b"vtuber-offline-eval"
+
+
 @pytest.mark.parametrize(
     ("gate_rc", "status", "last_state", "exit_code"),
     [(0, "passed", "pass", 0), (1, "failed", "fail", 1), (0, "passed", "skip", 2)],

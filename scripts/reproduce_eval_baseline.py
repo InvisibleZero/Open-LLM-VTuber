@@ -176,8 +176,7 @@ def _check_rag_assets(rag_manifest):
         )
 
 
-def _run_gate(baseline, origin, manifest):
-    bundle_id, steps = origin["bundle"], manifest["steps"]
+def _gate_child_env():
     child_env = {
         name: os.environ[name]
         for name in (
@@ -199,6 +198,15 @@ def _run_gate(baseline, origin, manifest):
         if name in os.environ
     }
     child_env.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONUTF8="1")
+    if os.name == "nt":
+        # Torch's import chain calls getpass.getuser(), whose pwd fallback is
+        # unavailable on Windows. Use a fixed label, not the host account name.
+        child_env["USERNAME"] = "vtuber-offline-eval"
+    return child_env
+
+
+def _run_gate(baseline, origin, manifest):
+    bundle_id, steps = origin["bundle"], manifest["steps"]
     proc = subprocess.run(
         [
             sys.executable,
@@ -210,7 +218,7 @@ def _run_gate(baseline, origin, manifest):
             "--json",
         ],
         cwd=_ROOT,
-        env=child_env,
+        env=_gate_child_env(),
         capture_output=True,
         encoding="utf-8",
         errors="replace",
