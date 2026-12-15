@@ -30,8 +30,6 @@ try:
 except Exception:
     pass
 
-from evaluators.intake import check_intake, intake_stats
-
 CASES = os.path.join(ROOT, "tests", "intake_cases.jsonl")
 
 
@@ -50,6 +48,8 @@ def _read_jsonl(path):
 
 
 def run_cases():
+    from evaluators.intake import check_intake
+
     """样本集：`want` 必须全出现、`nope` 必须全不出现、clean 必须 ok。"""
     cases = _read_jsonl(CASES)
     rows, bad = [], []
@@ -60,8 +60,14 @@ def run_cases():
         leaked = [n for n in c.get("nope", []) if n in codes]
         clean = not c.get("want") and not c.get("nope")
         if missing or leaked or (clean and codes):
-            bad.append({"id": c["id"], "codes": sorted(codes),
-                        "missing": missing, "leaked": leaked})
+            bad.append(
+                {
+                    "id": c["id"],
+                    "codes": sorted(codes),
+                    "missing": missing,
+                    "leaked": leaked,
+                }
+            )
         rows.append({"id": c["id"], "ok": s["ok"], "codes": sorted(codes)})
     return {"cases": len(cases), "failed": len(bad), "bad": bad, "rows": rows}
 
@@ -109,9 +115,13 @@ def load_events(target):
 
 
 def main():
+    from evaluators.intake import intake_stats
+
     ap = argparse.ArgumentParser(description="接入层判据体检（坑 1）")
     ap.add_argument("--turns", default="", help="turn 快照目录或文件（默认只跑样本集）")
-    ap.add_argument("--events", default="", help="桥 intake 事件目录或文件（logs/events）")
+    ap.add_argument(
+        "--events", default="", help="桥 intake 事件目录或文件（logs/events）"
+    )
     ap.add_argument("--json", action="store_true", help="输出机器可读报告")
     args = ap.parse_args()
 
@@ -126,8 +136,10 @@ def main():
         if not turns:
             print("读不到快照：{}".format(args.turns))
             return 2
-        report["live"] = {"files": [os.path.basename(f) for f in files],
-                          "stats": intake_stats(turns)}
+        report["live"] = {
+            "files": [os.path.basename(f) for f in files],
+            "stats": intake_stats(turns),
+        }
 
     if args.events:
         if not os.path.exists(args.events):
@@ -140,12 +152,13 @@ def main():
         for d in drops:
             r = str(d.get("drop_reason") or "?")
             reasons[r] = reasons.get(r, 0) + 1
-        report["events"] = {"files": [os.path.basename(f) for f in files],
-                            "test_skipped": skipped,
-                            "stats": intake_stats(events) if events else None,
-                            "drops": len(drops),
-                            "drop_reasons": dict(sorted(reasons.items(),
-                                                        key=lambda kv: -kv[1]))}
+        report["events"] = {
+            "files": [os.path.basename(f) for f in files],
+            "test_skipped": skipped,
+            "stats": intake_stats(events) if events else None,
+            "drops": len(drops),
+            "drop_reasons": dict(sorted(reasons.items(), key=lambda kv: -kv[1])),
+        }
 
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
@@ -154,13 +167,17 @@ def main():
     c = report["cases"]
     print("样本集 %d 条，不通过 %d 条" % (c["cases"], c["failed"]))
     for b in c["bad"]:
-        print("  FAIL %-20s got=%s missing=%s leaked=%s"
-              % (b["id"], b["codes"], b["missing"], b["leaked"]))
+        print(
+            "  FAIL %-20s got=%s missing=%s leaked=%s"
+            % (b["id"], b["codes"], b["missing"], b["leaked"])
+        )
 
     if "live" in report:
         st = report["live"]["stats"]
-        print("\n真快照 %d 条，block %d 条（%s）"
-              % (st["turns"], st["blocked"], "%.1f%%" % (st["block_rate"] * 100)))
+        print(
+            "\n真快照 %d 条，block %d 条（%s）"
+            % (st["turns"], st["blocked"], "%.1f%%" % (st["block_rate"] * 100))
+        )
         for code, n in st["codes"].items():
             print("  %-14s %d 条" % (code, n))
         if st["codes"].get("KIND_MISSING") == st["turns"] and st["turns"]:
@@ -170,17 +187,27 @@ def main():
         ev = report["events"]
         st = ev["stats"]
         if st is None:
-            print("\n接入事件：还没真播（没有已落盘的 intake 事件）。"
-                  "埋点已接在桥 `_enqueue` / `should_skip`，真播时自然出数。")
+            print(
+                "\n接入事件：还没真播（没有已落盘的 intake 事件）。"
+                "埋点已接在桥 `_enqueue` / `should_skip`，真播时自然出数。"
+            )
         else:
-            print("\n接入事件 %d 条（跳过 test 样本 %d 条），block %d 条（%s）"
-                  % (st["turns"], ev["test_skipped"], st["blocked"],
-                     "%.1f%%" % (st["block_rate"] * 100)))
+            print(
+                "\n接入事件 %d 条（跳过 test 样本 %d 条），block %d 条（%s）"
+                % (
+                    st["turns"],
+                    ev["test_skipped"],
+                    st["blocked"],
+                    "%.1f%%" % (st["block_rate"] * 100),
+                )
+            )
             for code, n in st["codes"].items():
                 print("  %-14s %d 条" % (code, n))
             if st["codes"].get("REF_MALFORMED"):
-                print("  → 有事件缺 uid（ref 只剩「bilibili:」）：记忆主键不成立，"
-                      "查桥的 _on_danmaku 有没有把 uid 传下来")
+                print(
+                    "  → 有事件缺 uid（ref 只剩「bilibili:」）：记忆主键不成立，"
+                    "查桥的 _on_danmaku 有没有把 uid 传下来"
+                )
         if ev["drops"]:
             print("被挡在门外 %d 条，原因：" % ev["drops"])
             for reason, n in ev["drop_reasons"].items():

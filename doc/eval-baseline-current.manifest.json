@@ -1,0 +1,65 @@
+{
+  "bundle": "pb_20261215_104527",
+  "fingerprint": "fc8fc8f26b75d482",
+  "model": "lora_shenqinghan_question-v1-pacing3_qwen2.5-14b-abliterated:latest",
+  "model_digest": "500a140b45d5a1c610ea9e370e4de1d247d100ea1a1eee60ccf8f659613144c6",
+  "baseline_commit": "f5a0507484cb0cf4cf684a9890f6cc23679cba7a",
+  "bundle_source_commit": "12194ff4617c792ebab0bb203c1d656d5ec89992",
+  "judge_version": "j17cd8ad1d9",
+  "baseline_sha256": "1091aedd3eeffaa5092b985cd4846a835ff4621131a9150b5897849f27d9de0f",
+  "question_digest": "adc5c1e48ba973fff0966a4482e5eb21d05ae176ebb774e38965076e0853d1f1",
+  "created": "2026-12-15T03:37:59Z",
+  "steps": [
+    "pack",
+    "rag",
+    "input",
+    "quality",
+    "bundle",
+    "inject"
+  ],
+  "recorded_metrics": {
+    "questions": 20,
+    "rounds": 5,
+    "pass_rate_percent": 90.0,
+    "offense_mean": 1.35,
+    "identity_failures": 0,
+    "S1": 0,
+    "S2": 0,
+    "estimated_first_audio_p90_s": 2.31,
+    "estimated_first_audio_max_s": 2.78,
+    "rag_recall_at_3": 0.8,
+    "rag_p50_ms": 5.43
+  },
+  "rag_assets": {
+    "index_sha256": "016a38870c26dac5debfb45226d915c32fef11ffee7d2e69ba390543525c830b",
+    "cases_sha256": "6c9e8492478011069937876430126d1a07a294f8766265a66d92c0218186a8e3",
+    "embedding_revision": "7999e1d3359715c523056ef9478215996d62a620",
+    "embedding_files": [
+      "config.json",
+      "modules.json",
+      "model.safetensors",
+      "tokenizer.json",
+      "tokenizer_config.json",
+      "vocab.txt"
+    ],
+    "reranker_revision": "2cfc18c9415c912f9d8155881c133215df768a70",
+    "reranker_files": [
+      "config.json",
+      "model.safetensors",
+      "sentencepiece.bpe.model",
+      "special_tokens_map.json",
+      "tokenizer_config.json",
+      "tokenizer.json"
+    ]
+  },
+  "required_assets": [
+    "private baseline JSON",
+    "candidate bundle JSON and referenced voice",
+    "compatible filler metadata and WAV files",
+    "private regression questions and world constraints",
+    "private world SQLite index and RAG evaluation cases",
+    "local BAAI/bge-small-zh-v1.5 cache",
+    "local BAAI/bge-reranker-base cache",
+    "local Ollama model matching tag, digest and sampling defaults"
+  ]
+}

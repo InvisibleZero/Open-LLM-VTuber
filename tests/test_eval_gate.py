@@ -126,6 +126,34 @@ def test_failed_step_is_a_failure_not_a_block(gate):
     run.assert_called_once()
 
 
+def test_evaluation_regression_isolates_artifacts_and_runs_all_steps(gate, monkeypatch):
+    invoke, run, _, judge, baseline = gate
+    original = baseline.read_bytes()
+    shared_result = baseline.with_name("_rag_gate.json")
+    shared_result.write_text("stale", encoding="utf-8")
+    monkeypatch.setattr(eval_gate, "RAG_JSON", str(shared_result))
+    monkeypatch.setattr(
+        eval_gate, "_target_identity", lambda _, **kw: {"evaluation": {}}
+    )
+    monkeypatch.setattr(eval_gate, "_step_has_identity", lambda *_: True)
+
+    rc, summary, report = invoke("--bundle", "pb_fixture", "--baseline", str(baseline))
+
+    assert rc == 0 and summary["passed"]
+    assert report["mode"] == "regression"
+    assert run.call_count == 6
+    commands = {row["id"]: row["command"] for row in report["steps"]}
+    assert "--no-conf" in commands["pack"]
+    assert "--no-history" in commands["quality"]
+    assert (
+        "--no-certify" in commands["bundle"] and "--activate" not in commands["bundle"]
+    )
+    assert commands["rag"][-1] != str(shared_result)
+    assert judge.call_args_list[1].kwargs["result_path"] == commands["rag"][-1]
+    assert shared_result.read_text(encoding="utf-8") == "stale"
+    assert baseline.read_bytes() == original
+
+
 @pytest.fixture
 def init_gate(tmp_path, monkeypatch, capsys):
     base_path = tmp_path / "eval_baseline.json"

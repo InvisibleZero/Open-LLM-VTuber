@@ -70,11 +70,12 @@ LOG_DIR = os.path.join(_PROJECT_ROOT, "logs", "game_agent")
 OLLAMA = "http://127.0.0.1:11434"
 _OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-SHOT_WIDTH = 960          # 640 能读数、320 会读错；960 更稳
+SHOT_WIDTH = 960  # 640 能读数、320 会读错；960 更稳
 
 
 # ================================================================ 底层工具
 # 这些是「能力」，不是「游戏逻辑」：换游戏全都有用。
+
 
 def profile_load(name):
     """按 id 读配置。也允许直接给文件路径。缺关键字段直接报错。"""
@@ -100,6 +101,7 @@ def window_find(keyword):
     """
     import win32con
     import win32gui
+
     shown, iconic = [], []
 
     def _cb(hwnd, _):
@@ -108,17 +110,17 @@ def window_find(keyword):
         title = win32gui.GetWindowText(hwnd)
         if not title or keyword.lower() not in title.lower():
             return
-        l, t, r, b = win32gui.GetWindowRect(hwnd)
-        area = max(1, (r - l) * (b - t))
+        left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+        area = max(1, (right - left) * (bottom - top))
         (iconic if win32gui.IsIconic(hwnd) else shown).append((hwnd, title, area))
 
     win32gui.EnumWindows(_cb, None)
     pool = shown or iconic
     if not pool:
         return None, None
-    pool.sort(key=lambda x: -x[2])           # 面积最大的那个才是游戏主窗口
+    pool.sort(key=lambda x: -x[2])  # 面积最大的那个才是游戏主窗口
     hwnd, title, area = pool[0]
-    if not shown:                             # 全是最小化的 → 恢复一个
+    if not shown:  # 全是最小化的 → 恢复一个
         logger.info(f"游戏窗口最小化了，恢复它：{title!r}")
         win32gui.ShowWindow(hwnd, win32con.SW_RESTORE)
         time.sleep(0.5)
@@ -133,6 +135,7 @@ def grab_window(hwnd=None, width=SHOT_WIDTH):
     窗口被挡就抓到遮挡物；PrintWindow 直接问窗口内容，不受遮挡影响。
     """
     from PIL import Image
+
     im = _print_window(hwnd) if hwnd else _grab_rect(None)
     w, h = im.size
     if w > width:
@@ -151,10 +154,10 @@ def _print_window(hwnd):
     import win32ui
     from PIL import Image
 
-    l, t, r, b = win32gui.GetWindowRect(hwnd)
-    w, h = r - l, b - t
+    left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+    w, h = right - left, bottom - top
     if w <= 0 or h <= 0:
-        raise RuntimeError(f"窗口尺寸非法：{(l, t, r, b)}")
+        raise RuntimeError(f"窗口尺寸非法：{(left, top, right, bottom)}")
 
     hwnd_dc = win32gui.GetWindowDC(hwnd)
     mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
@@ -173,7 +176,7 @@ def _print_window(hwnd):
 
     if not ok or np.asarray(im).mean() < 3:
         logger.warning("PrintWindow 抓不到内容，退回抓桌面")
-        return _grab_rect((l, t, r, b))
+        return _grab_rect((left, top, right, bottom))
     return im
 
 
@@ -206,47 +209,67 @@ def _grab_rect(rect=None):
     return im
 
 
-def _chat(model, system, user, images=None, num_predict=200, timeout=180,
-          num_gpu=99):
+def _chat(model, system, user, images=None, num_predict=200, timeout=180, num_gpu=99):
     """调 Ollama。返回 (content, 耗时 ms)。"""
     body = {
-        "model": model, "stream": False, "keep_alive": "10m",
-        "options": {"temperature": 0, "num_predict": num_predict,
-                    "num_ctx": 4096, "num_gpu": num_gpu, "num_thread": 8},
-        "messages": [{"role": "system", "content": system},
-                     {"role": "user", "content": user}],
+        "model": model,
+        "stream": False,
+        "keep_alive": "10m",
+        "options": {
+            "temperature": 0,
+            "num_predict": num_predict,
+            "num_ctx": 4096,
+            "num_gpu": num_gpu,
+            "num_thread": 8,
+        },
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
     }
     if images:
         body["messages"][1]["images"] = images
     req = urllib.request.Request(
-        OLLAMA + "/api/chat", data=json.dumps(body).encode("utf-8"),
-        headers={"Content-Type": "application/json"})
+        OLLAMA + "/api/chat",
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
     t0 = time.time()
     with _OPENER.open(req, timeout=timeout) as r:
         d = json.loads(r.read().decode("utf-8"))
-    return ((d.get("message") or {}).get("content") or "").strip(), \
-        (time.time() - t0) * 1000
+    return ((d.get("message") or {}).get("content") or "").strip(), (
+        time.time() - t0
+    ) * 1000
 
 
 def _json_from(text):
     """从模型输出里抠 JSON。模型爱包 ```json 或前后带话。"""
     if not text:
         return None
-    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL) \
-        or re.search(r"\{.*\}", text, re.DOTALL)
+    m = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL) or re.search(
+        r"\{.*\}", text, re.DOTALL
+    )
     if not m:
         return None
     try:
         obj = json.loads(m.group(0) if m.group(0).startswith("{") else m.group(1))
         return obj if isinstance(obj, dict) else None
-    except Exception:                                     # noqa: BLE001
+    except Exception:  # noqa: BLE001
         return None
 
 
 _VK_CODES = {
-    "left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28,
-    "enter": 0x0D, "return": 0x0D, "esc": 0x1B, "escape": 0x1B,
-    "space": 0x20, "tab": 0x09, "backspace": 0x08,
+    "left": 0x25,
+    "up": 0x26,
+    "right": 0x27,
+    "down": 0x28,
+    "enter": 0x0D,
+    "return": 0x0D,
+    "esc": 0x1B,
+    "escape": 0x1B,
+    "space": 0x20,
+    "tab": 0x09,
+    "backspace": 0x08,
 }
 
 
@@ -271,6 +294,7 @@ def _post_keys(hwnd, keys):
     """
     import win32api
     import win32con
+
     for k in keys:
         vk = _vk_of(k)
         win32api.PostMessage(hwnd, win32con.WM_KEYDOWN, vk, 0x001E0001)
@@ -289,6 +313,7 @@ def _ensure_focus(hwnd):
         return True
     import win32con
     import win32gui
+
     try:
         if win32gui.GetForegroundWindow() == hwnd:
             return True
@@ -298,14 +323,14 @@ def _ensure_focus(hwnd):
         time.sleep(0.12)
         try:
             win32gui.SetForegroundWindow(hwnd)
-        except Exception:                                 # noqa: BLE001
+        except Exception:  # noqa: BLE001
             pass
         time.sleep(0.15)
         ok = win32gui.GetForegroundWindow() == hwnd
         if not ok:
             logger.warning("切前台失败，本期不按键（防止按键打到别的窗口）")
         return ok
-    except Exception as e:                                # noqa: BLE001
+    except Exception as e:  # noqa: BLE001
         logger.warning(f"切前台异常：{e}")
         return False
 
@@ -326,13 +351,18 @@ def _step_line(rec):
         m = re.search(r"(\d+\s*/\s*\d+)", s2)
         return m.group(1) if m else s2[:8]
 
-    return ("[轮%d] %s act=%s keys=%s changed=%s hp=%s en=%s 敌=%s%s%s" % (
-        rec.get("round"), st.get("scene") or rec.get("stage"),
-        rec.get("action"), ",".join(rec.get("keys") or []) or "-",
-        rec.get("changed"), st.get("hp"), st.get("energy"),
+    return "[轮%d] %s act=%s keys=%s changed=%s hp=%s en=%s 敌=%s%s%s" % (
+        rec.get("round"),
+        st.get("scene") or rec.get("stage"),
+        rec.get("action"),
+        ",".join(rec.get("keys") or []) or "-",
+        rec.get("changed"),
+        st.get("hp"),
+        st.get("energy"),
         "|".join(_enemy_short(e) for e in enemies[:3]) or "-",
         " [选牌待确认]" if st.get("target_arrow") else "",
-        " [地图覆盖层]" if st.get("map_overlay") else ""))
+        " [地图覆盖层]" if st.get("map_overlay") else "",
+    )
 
 
 def _log_write(rec, im=None):
@@ -346,7 +376,7 @@ def _log_write(rec, im=None):
         try:
             im.save(fn)
             rec["image"] = fn
-        except Exception:                                 # noqa: BLE001
+        except Exception:  # noqa: BLE001
             rec["image"] = None
     with open(os.path.join(LOG_DIR, f"{day}.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
@@ -366,10 +396,10 @@ class _Host:
     def __init__(self):
         self.log = logger
 
-    def chat(self, model, system, user, images=None, num_predict=200,
-             timeout=180):
-        return _chat(model, system, user, images=images,
-                     num_predict=num_predict, timeout=timeout)
+    def chat(self, model, system, user, images=None, num_predict=200, timeout=180):
+        return _chat(
+            model, system, user, images=images, num_predict=num_predict, timeout=timeout
+        )
 
     @staticmethod
     def json_from(text):
@@ -394,18 +424,18 @@ class GameRunner:
 
         self.prof = profile_load(profile)
         self.live = bool(live)
-        self.image = image            # 用现成截图跑（测配置用），不抓屏
+        self.image = image  # 用现成截图跑（测配置用），不抓屏
         self.adapter = load_adapter(self.prof)
         self.host = _Host()
 
         self.hwnd = None
-        self.rounds = 0               # 已跑轮数
-        self.last = None              # 最近一条记录 dict
-        self._prev_state = None       # 上一轮读到的状态（用来判断「动作有没有生效」）
-        self._unchanged = 0           # 连续多少轮状态没变
+        self.rounds = 0  # 已跑轮数
+        self.last = None  # 最近一条记录 dict
+        self._prev_state = None  # 上一轮读到的状态（用来判断「动作有没有生效」）
+        self._unchanged = 0  # 连续多少轮状态没变
         self._thread = None
         self._stop = threading.Event()
-        self._live_guard = False      # 实模式下的安全开关（见 start）
+        self._live_guard = False  # 实模式下的安全开关（见 start）
 
     # ------------------------------------------------------------ 对外
 
@@ -423,16 +453,18 @@ class GameRunner:
         if not self.hwnd:
             raise RuntimeError(
                 f"找不到游戏窗口 {self.prof['window_title']!r}"
-                "（标题变了 / 被隐藏 / 游戏没启动）——拒绝用全屏截图顶替")
+                "（标题变了 / 被隐藏 / 游戏没启动）——拒绝用全屏截图顶替"
+            )
         try:
             import win32con
             import win32gui
+
             if win32gui.IsIconic(self.hwnd):
                 win32gui.ShowWindow(self.hwnd, win32con.SW_RESTORE)
                 time.sleep(0.6)
                 self.hwnd, rect = window_find(self.prof["window_title"])
             win32gui.SetForegroundWindow(self.hwnd)
-        except Exception as exc:            # 前台的锁（Windows 允许拒绝）不该致命
+        except Exception as exc:  # 前台的锁（Windows 允许拒绝）不该致命
             logger.warning(f"把游戏顶到前台失败（{exc}），按键可能送不进游戏")
         return self.hwnd
 
@@ -467,8 +499,10 @@ class GameRunner:
             return False
         self._stop.clear()
         self._thread = threading.Thread(
-            target=self.run, kwargs={"interval": interval, "on_step": on_step},
-            daemon=True)
+            target=self.run,
+            kwargs={"interval": interval, "on_step": on_step},
+            daemon=True,
+        )
         self._thread.start()
         return True
 
@@ -496,6 +530,7 @@ class GameRunner:
     def reset_run(self):
         """重建当局账本（初始值）。返回提示文字。"""
         import run_state as rsm
+
         try:
             os.remove(os.path.join(rsm.RUN_DIR, "current.json"))
         except FileNotFoundError:
@@ -516,19 +551,25 @@ class GameRunner:
             "profile": self.prof["id"],
             "round": self.rounds,
             "stage": "ok",
-            "shot_ms": 0, "obs_ms": 0, "dec_ms": 0,
-            "action": None, "state": None,
-            "executed": False, "dry_run": not self.live,
+            "shot_ms": 0,
+            "obs_ms": 0,
+            "dec_ms": 0,
+            "action": None,
+            "state": None,
+            "executed": False,
+            "dry_run": not self.live,
         }
         im = None
         try:
             if self.image:
                 from PIL import Image
+
                 im = Image.open(self.image).convert("RGB")
                 w, h = im.size
                 if w > SHOT_WIDTH:
-                    im = im.resize((SHOT_WIDTH, int(h * SHOT_WIDTH / w)),
-                                   Image.Resampling.LANCZOS)
+                    im = im.resize(
+                        (SHOT_WIDTH, int(h * SHOT_WIDTH / w)), Image.Resampling.LANCZOS
+                    )
                 buf = io.BytesIO()
                 im.save(buf, format="JPEG", quality=90)
                 b64 = base64.b64encode(buf.getvalue()).decode()
@@ -536,7 +577,7 @@ class GameRunner:
                 t0 = time.time()
                 im, b64 = grab_window(self.hwnd)
                 rec["shot_ms"] = round((time.time() - t0) * 1000)
-        except Exception as e:                            # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
             rec["stage"] = "shot_failed"
             logger.warning(f"截图失败：{e}")
             return rec
@@ -548,7 +589,9 @@ class GameRunner:
 
         # 读屏结果不物理可能 → 重新截图重读（不是重读同一张：多半还是同样答案）
         for attempt in range(2):
-            ok, why = self.adapter.sane(self.prof, state) if state else (False, "读屏失败")
+            ok, why = (
+                self.adapter.sane(self.prof, state) if state else (False, "读屏失败")
+            )
             if ok:
                 break
             logger.info(f"读屏不合理（{why}），重新截图重读 {attempt + 1}/2")
@@ -557,7 +600,9 @@ class GameRunner:
             time.sleep(0.9)
             im, b64 = grab_window(self.hwnd)
             rec["_im"] = im
-            state, obs_ms2, obs_raw = self.adapter.observe(self.host, self.prof, im, b64)
+            state, obs_ms2, obs_raw = self.adapter.observe(
+                self.host, self.prof, im, b64
+            )
             rec["obs_ms"] = round(rec["obs_ms"] + obs_ms2)
 
         rec["state"] = state
@@ -571,12 +616,20 @@ class GameRunner:
         prev = self._prev_state
         self._prev_state = state
         if prev is None:
-            rec["changed"] = None          # 首轮没有比较对象（空值三分：省掉）
+            rec["changed"] = None  # 首轮没有比较对象（空值三分：省掉）
         else:
-            truth = ("scene", "hp", "energy", "gold", "hand", "enemies",
-                     "selected_node")
-            same = (json.dumps([prev.get(k) for k in truth], ensure_ascii=False) ==
-                    json.dumps([state.get(k) for k in truth], ensure_ascii=False))
+            truth = (
+                "scene",
+                "hp",
+                "energy",
+                "gold",
+                "hand",
+                "enemies",
+                "selected_node",
+            )
+            same = json.dumps(
+                [prev.get(k) for k in truth], ensure_ascii=False
+            ) == json.dumps([state.get(k) for k in truth], ensure_ascii=False)
             rec["changed"] = not same
             self._unchanged = self._unchanged + 1 if same else 0
             rec["unchanged_streak"] = self._unchanged or None
@@ -589,7 +642,8 @@ class GameRunner:
                     f"pending={state.get('pending_card')} "
                     f"arrow={state.get('target_arrow')} "
                     f"endbtn={state.get('end_turn_button')} "
-                    f"options={len(state.get('options') or [])}")
+                    f"options={len(state.get('options') or [])}"
+                )
 
         prompt_fn = getattr(self.adapter, "last_prompt_info", None)
         if prompt_fn:
@@ -640,7 +694,7 @@ class GameRunner:
             try:
                 _post_keys(self.hwnd, keys)
                 sent = True
-            except Exception as exc:                      # noqa: BLE001
+            except Exception as exc:  # noqa: BLE001
                 logger.warning(f"后台发键失败（{exc}），退回前台按键")
 
         if not sent:
@@ -660,6 +714,6 @@ class GameRunner:
         if after:
             try:
                 after(self.host, self.prof, action, state)
-            except Exception as e:                        # noqa: BLE001
+            except Exception as e:  # noqa: BLE001
                 logger.warning(f"after_input 记账失败（不影响继续玩）：{e}")
         return True, keys, why

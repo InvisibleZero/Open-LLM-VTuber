@@ -954,14 +954,14 @@ def main():
         # 拼装 / 质量 / 出包 / 注入都验证同一个目标包，不能混用生效包与候选包。
         if s["id"] in ("pack", "bundle", "quality", "inject") and target:
             cmd += ["--bundle", target]
-        if initialize and s["id"] in ("pack", "quality"):
+        if (initialize or evaluation) and s["id"] in ("pack", "quality"):
             cmd += ["--no-conf" if s["id"] == "pack" else "--no-history"]
         if initialize and s["id"] == "bundle":
             cmd += ["--check-filler"]  # 按包只读核验，不从部署配置加载或启动 TTS。
         if (initialize or evaluation) and s["id"] == "bundle":
             cmd += ["--no-certify"]  # 即使质量未过，仍完成评测，但不能签通行证。
         print("… {}".format(s["name"]), end="", flush=True)
-        if initialize and s["id"] == "rag":
+        if (initialize or evaluation) and s["id"] == "rag":
             # 不能误读上一次或其他并发门禁的 RAG 产物。
             with tempfile.TemporaryDirectory() as directory:
                 rag_path = os.path.join(directory, "rag.json")
@@ -969,7 +969,7 @@ def main():
                 res = _run(cmd)
                 if res["code"] in (0, 1):
                     rag_judgment = judge_rag(
-                        res, base, initialize=True, result_path=rag_path
+                        res, base, initialize=initialize, result_path=rag_path
                     )
         else:
             res = _run(cmd)
@@ -987,7 +987,9 @@ def main():
                     else judge_quality(res, base)
                 )
                 if s["id"] == "quality"
-                else (rag_judgment if initialize else judge_rag(res, base))
+                else (
+                    rag_judgment if initialize or evaluation else judge_rag(res, base)
+                )
             )
             state = "pass" if ok else "fail"
         else:
@@ -1093,7 +1095,8 @@ def main():
         else time.strftime("%Y-%m-%dT%H:%M:%S")
     )
     os.makedirs(RESULT_DIR, exist_ok=True)
-    suffix = f"_{time.time_ns()}" if initialize else ""
+    isolated = initialize or evaluation
+    suffix = f"_{time.time_ns()}" if isolated else ""
     out = os.path.join(
         RESULT_DIR, f"eval_gate_{time.strftime('%Y%m%d_%H%M%S')}{suffix}.json"
     )
@@ -1108,7 +1111,7 @@ def main():
             status = "blocked"
             print(f"无法初始化基线（{type(exc).__name__}）；不会覆盖现有路径。")
     passed = status == "passed"
-    with open(out, "x" if initialize else "w", encoding="utf-8") as f:
+    with open(out, "x" if isolated else "w", encoding="utf-8") as f:
         json.dump(
             {
                 "ts": stamp,

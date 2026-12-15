@@ -13,11 +13,7 @@ import os
 import sys
 from collections import defaultdict
 
-ROOT = r"E:\_AI\Projects\VTuber\Open-LLM-VTuber"
-sys.path.insert(0, os.path.join(ROOT, "src"))
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
-
-import live_bridge as lb
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 OLD = os.path.join(ROOT, "tests", "eval_cases.jsonl")
 VERIFY = os.path.join(ROOT, "tests", "eval_holdout.jsonl")
@@ -182,7 +178,12 @@ def main():
     )
     args = ap.parse_args()
 
-    b = lb.LiveBridge(room_ids=[], test_mode=True, character_name="沈清寒")
+    # Direct-script invocation needs the source path before importing the bridge.
+    sys.path.insert(0, os.path.join(ROOT, "src"))
+    sys.path.insert(0, os.path.join(ROOT, "scripts"))
+    from live_bridge import LiveBridge
+
+    b = LiveBridge(room_ids=[], test_mode=True, character_name="沈清寒")
     old = [
         json.loads(case_line)
         for case_line in open(OLD, encoding="utf-8")
