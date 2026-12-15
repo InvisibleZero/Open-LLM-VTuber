@@ -31,6 +31,7 @@ import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(_HERE, ".."))
@@ -280,13 +281,20 @@ def _publish_new_bundle(bundle, bundle_dir):
     raise PromptBundleError("无法分配未占用的包 id")
 
 
-def prompt_bundle_build_evaluation(parent_id, model_bundle_id, provenance):
+def prompt_bundle_build_evaluation(
+    parent_id, model_bundle_id, provenance, *, persona_text: Optional[str] = None
+):
     """Derive a registered evaluation-only bundle from two fingerprint-checked bundles.
 
-    Keep the parent's frozen prompt, program library, budget and sampling overrides.
-    Reuse its immutable voice reference without writing any shared assets or pointers.
-    The installed model identity lives under `evaluation`, not the deployment weight key.
+    Keep the parent's frozen prompt (or replace only its persona), program library,
+    budget and sampling overrides. Reuse its immutable voice reference without
+    writing shared assets or pointers. The installed model identity lives under
+    `evaluation`, not the deployment weight key.
     """
+    if persona_text is not None:
+        persona_text = persona_text.strip()
+        if not persona_text:
+            raise PromptBundleError("评估人设正文不能为空")
     parent = prompt_bundle_load(parent_id)
     model_bundle = prompt_bundle_load(model_bundle_id)
     model = model_bundle["params"]["model"]
@@ -310,6 +318,13 @@ def prompt_bundle_build_evaluation(parent_id, model_bundle_id, provenance):
         regression=None,
     )
     bundle["params"]["model"] = model
+    if persona_text is not None:
+        bundle["static"].update(
+            persona=persona_text, persona_from="evaluation override"
+        )
+        bundle["evaluation"]["persona_sha256"] = hashlib.sha256(
+            persona_text.encode("utf-8")
+        ).hexdigest()
     bundle.setdefault("deploy", {}).pop(
         "model_digest", None
     )  # parent's weight is NOT this model

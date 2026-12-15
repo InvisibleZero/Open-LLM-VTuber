@@ -1,6 +1,7 @@
 """Evaluation bundle registration must neither read local config nor publish to active."""
 
 import copy
+import hashlib
 import json
 from pathlib import Path
 from unittest.mock import Mock
@@ -27,6 +28,7 @@ def test_frozen_evaluation_derivation_registers_only_new_files(tmp_path, monkeyp
         "layers": {"total_budget_tokens": 100, "layers": []},
         "programs": [{"id": "p", "task_text": "fixture"}],
         "budget_total": 10,
+        "source_hashes": {"layers": "fixture"},
         "params": {"model": "parent-model", "temperature": 0.3, "num_predict": 120},
         "deploy": {"model_digest": "old-digest"},
         "regression": {"passed": True},
@@ -68,6 +70,49 @@ def test_frozen_evaluation_derivation_registers_only_new_files(tmp_path, monkeyp
     assert first["evaluation"]["parent"]["fingerprint"] == parent["fingerprint"]
     assert first["evaluation"]["judge"] == provenance["judge"]
     assert first["regression"] is None and "model_digest" not in first["deploy"]
+
+    persona = "Synthetic persona override"
+    variant = pb.prompt_bundle_build_evaluation(
+        parent["bundle_id"],
+        other["bundle_id"],
+        provenance,
+        persona_text=f" {persona}\n",
+    )
+    assert variant["static"] == dict(
+        first["static"], persona=persona, persona_from="evaluation override"
+    )
+    assert variant["evaluation"] == dict(
+        first["evaluation"],
+        created_at=variant["evaluation"]["created_at"],
+        persona_sha256=hashlib.sha256(persona.encode("utf-8")).hexdigest(),
+    )
+    assert variant["fingerprint"] != first["fingerprint"]
+    assert all(
+        variant[k] == first[k]
+        for k in (
+            "params",
+            "deploy",
+            "layers",
+            "programs",
+            "budget_total",
+            "source_hashes",
+        )
+    )
+    assert variant["regression"] is None
+    assert (
+        pb.prompt_bundle_load(variant["bundle_id"])["fingerprint"]
+        == variant["fingerprint"]
+    )
+    with pytest.raises(pb.PromptBundleError, match="仅供评估"):
+        pb.prompt_bundle_activate(variant["bundle_id"])
+    files = set(tmp_path.iterdir())
+    with pytest.raises(pb.PromptBundleError, match="不能为空"):
+        pb.prompt_bundle_build_evaluation(
+            parent["bundle_id"], other["bundle_id"], provenance, persona_text=" \n"
+        )
+    assert set(tmp_path.iterdir()) == files
+    assert all(f.read_bytes() == contents for f, contents in before.items())
+
     first["regression"] = {"passed": True, "fingerprint": first["fingerprint"]}
     first_path.write_text(json.dumps(first), encoding="utf-8")
     with pytest.raises(pb.PromptBundleError, match="仅供评估"):

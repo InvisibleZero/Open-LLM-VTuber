@@ -33,6 +33,11 @@ def main():
         "--source-commit", required=True, help="commit of the source checkout"
     )
     parser.add_argument("--seeds", required=True, nargs=3, type=int)
+    parser.add_argument(
+        "--persona-file",
+        type=Path,
+        help="private UTF-8 persona override; all other frozen prompt layers are retained",
+    )
     args = parser.parse_args()
     if (
         args.seeds != sorted(args.seeds)
@@ -66,6 +71,11 @@ def main():
                 "model_sampling_defaults": installed_sampling_defaults(model),
                 "quality_seeds": args.seeds,
             },
+            persona_text=(
+                args.persona_file.read_text(encoding="utf-8-sig")
+                if args.persona_file is not None
+                else None
+            ),
         )
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
         print(
