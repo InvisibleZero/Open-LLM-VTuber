@@ -190,7 +190,7 @@ def _chat(model, system, user, temperature, num_predict, *, seed=None):
 
 def _latest_unverified():
     for item in prompt_bundle_list():
-        if not item["verified"]:
+        if not item["verified"] and not item.get("evaluation_only"):
             return item["bundle_id"]
     return ""
 
@@ -234,6 +234,10 @@ def main():
         return 2
 
     params = bundle["params"]
+    evaluation = bundle.get("evaluation") is not None
+    if evaluation and args.activate:
+        print("评估包不能激活")
+        return 2
     rows = []
     for case in CASES:
         samples = None
@@ -294,7 +298,13 @@ def main():
     try:
         import filler_build
 
-        fb = filler_build.build()  # 已是最新则跳过，否则合成
+        if evaluation:
+            from prompt_stack.prompt_bundle import pack_conf_payload
+
+            speaker = pack_conf_payload(bundle).get("index.speaker", "")
+            fb = filler_build.check(verbose=False, speaker=speaker)
+        else:
+            fb = filler_build.build()  # 已是最新则跳过，否则合成
         rows.append(
             {
                 "id": "filler",
@@ -335,7 +345,7 @@ def main():
     if trunc:
         print(f"观察：{len(trunc)}/{len(rows)} 条回答被 num_predict 截断（不参与判定）")
 
-    if passed and not args.no_certify:
+    if passed and not (args.no_certify or evaluation):
         # 把通行证写回包里。回归结论不进指纹，所以写完包依然有效。
         path = prompt_bundle_path(bid)
         data = json.load(open(path, encoding="utf-8"))
@@ -362,6 +372,7 @@ def main():
                 "ts": stamp,
                 "bundle_id": bid,
                 "fingerprint": bundle["fingerprint"],
+                "params": params,
                 "passed": passed,
                 "cases": len(rows),
                 "rows": rows,
@@ -374,7 +385,13 @@ def main():
     if args.json:
         print(
             json.dumps(
-                {"passed": passed, "failed": [r["id"] for r in failed]},
+                {
+                    "passed": passed,
+                    "failed": [r["id"] for r in failed],
+                    "bundle": bid,
+                    "fingerprint": bundle["fingerprint"],
+                    "model": params["model"],
+                },
                 ensure_ascii=False,
             )
         )

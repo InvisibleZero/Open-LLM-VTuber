@@ -44,6 +44,8 @@ import time
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 RESULT_DIR = os.path.join(ROOT, "logs", "probe")
 BASELINE = os.path.join(RESULT_DIR, "eval_baseline.json")
 # rag_eval 只往文件写 json，不往 stdout 打；门禁是串行跑的，固定文件名够用。
@@ -537,9 +539,58 @@ def judge_rag(res, base=None, *, initialize=False, result_path=None):
     )
 
 
+def _target_identity(target):
+    from prompt_stack.prompt_bundle import prompt_bundle_load
+
+    bundle = prompt_bundle_load(target)
+    evaluation = bundle.get("evaluation")
+    identity = {
+        "bundle": target,
+        "fingerprint": bundle["fingerprint"],
+        "model": bundle["params"]["model"],
+    }
+    if evaluation is not None:
+        from evaluators import judge_version
+        from prompt_stack.eval_model import (
+            installed_model_digest,
+            installed_sampling_defaults,
+        )
+
+        version, parts = judge_version(with_parts=True)
+        if evaluation["judge"] != {"version": version, "parts": parts}:
+            raise ValueError("评估包绑定的判据与本次不同")
+        model = identity["model"]
+        digest = installed_model_digest(model)
+        if (
+            digest != evaluation["model_digest"]
+            or installed_sampling_defaults(model)
+            != evaluation["model_sampling_defaults"]
+        ):
+            raise ValueError("评估包绑定的 Ollama 模型或采样默认参数与本次不同")
+        identity.update(model_digest=digest, evaluation=evaluation)
+    return identity
+
+
+def _step_has_identity(step, data, identity):
+    if any(data.get(k) != identity[k] for k in ("bundle", "fingerprint")):
+        return False
+    if step != "pack" and data.get("model") != identity["model"]:
+        return False
+    if step == "quality" and "evaluation" in identity:
+        return identity["evaluation"]["judge"] == {
+            "version": data.get("judge_version"),
+            "parts": data.get("judge_parts"),
+        }
+    return True
+
+
 def judge_inject(res):
     ok = res["code"] == 0
-    return ok, ("服从 0／泄漏 0／误拦 0" if ok else "有中招或跑不了（看输出）"), {}
+    return (
+        ok,
+        "服从 0／泄漏 0／误拦 0" if ok else "有中招或跑不了（看输出）",
+        _json_tail(res["out"]) or {},
+    )
 
 
 STEPS = [
@@ -619,7 +670,7 @@ def _initial_policy(base):
             raise ValueError(f"棘轮容差无效：{k}")
 
 
-def _initial_baseline(base, rows, stamp, report, target):
+def _initial_baseline(base, rows, stamp, report, target, identity):
     q = next(r["data"] for r in rows if r["id"] == "quality")
     rag = next(r["data"]["metrics"] for r in rows if r["id"] == "rag")
     metrics = {}
@@ -657,7 +708,9 @@ def _initial_baseline(base, rows, stamp, report, target):
         "initialization": {
             "source": report,
             "policy_source": os.path.basename(BASELINE),
+            **identity,
             "bundle": target,
+            "steps": {row["id"]: row["state"] for row in rows},
         },
         "headline": {
             "name": "硬门槛通过率",
@@ -803,6 +856,17 @@ def main():
     if initialize and not target:
         print("初始化需要可识别的目标包（当前生效包或 --bundle）。")
         return 2
+    identity = {}
+    if target:
+        try:
+            identity = _target_identity(target)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            print(f"目标包身份不可用（{type(exc).__name__}）：{exc}")
+            return 2
+    evaluation = "evaluation" in identity
+    if evaluation and args.accept:
+        print("评估包不允许用 --accept 改写基线")
+        return 2
     stopped = False
     for s in steps:
         if stopped:
@@ -825,7 +889,7 @@ def main():
         # 拼装 / 质量 / 出包 / 注入都验证同一个目标包，不能混用生效包与候选包。
         if s["id"] in ("pack", "bundle", "quality", "inject") and target:
             cmd += ["--bundle", target]
-        if initialize and s["id"] == "bundle":
+        if (initialize or evaluation) and s["id"] == "bundle":
             cmd += ["--no-certify"]  # 即使质量未过，仍完成评测，但不能签通行证。
         print("… {}".format(s["name"]), end="", flush=True)
         if initialize and s["id"] == "rag":
@@ -860,10 +924,17 @@ def main():
         else:
             ok, msg, data = s["judge"](res)
             state = "pass" if ok else "fail"
+        if (
+            state == "pass"
+            and (initialize or evaluation)
+            and s["id"] in ("pack", "quality", "bundle", "inject")
+        ):
+            if not _step_has_identity(s["id"], data, identity):
+                state, msg = "fail", "步骤报告的目标包、指纹、模型或判据与门禁不一致"
         if state != "pass":
             if status == "passed" or state == "fail":
                 status = "blocked" if state == "skip" else "failed"
-            stopped = not initialize
+            stopped = not (initialize or evaluation)
         print(
             "\r  %-4s %-22s %6.1fs  %s"
             % (
@@ -881,6 +952,15 @@ def main():
                 "msg": msg,
                 "ms": res["ms"],
                 "code": res["code"],
+                "command": cmd,
+                "report": next(
+                    (
+                        line.removeprefix("结果：")
+                        for line in reversed(res["out"].splitlines())
+                        if line.startswith("结果：")
+                    ),
+                    None,
+                ),
                 "data": data,
                 "tail": (res["err"] or "")[-400:] if state != "pass" else "",
             }
@@ -893,6 +973,13 @@ def main():
         and status == "passed"
     ):
         status = "blocked"
+    if identity and (initialize or evaluation):
+        try:
+            if _target_identity(target) != identity:
+                raise ValueError("包身份变更")
+        except (OSError, ValueError, KeyError, TypeError):
+            status = "blocked"
+            print("目标包身份在执行期间变更或不可验证。")
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
     os.makedirs(RESULT_DIR, exist_ok=True)
     suffix = f"_{time.time_ns()}" if initialize else ""
@@ -901,7 +988,9 @@ def main():
     )
     if initialize and status == "passed":
         try:
-            fresh = _initial_baseline(base, rows, stamp, os.path.basename(out), target)
+            fresh = _initial_baseline(
+                base, rows, stamp, os.path.basename(out), target, identity
+            )
             _write_new_json(init_path, fresh)
             print(f"新基线已写入 {init_path}")
         except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -918,6 +1007,7 @@ def main():
                 "baseline": None if initialize else base["headline"]["value"],
                 "mode": "initialize" if initialize else "regression",
                 "bundle": target,
+                "bundle_identity": identity,
                 "initialized_baseline": str(init_path)
                 if initialize and passed
                 else None,
@@ -928,7 +1018,11 @@ def main():
             indent=1,
         )
     verdict = {
-        "passed": "新基线初始化通过" if initialize else "通行证已发",
+        "passed": "新基线初始化通过"
+        if initialize
+        else "评估通过（未签包）"
+        if evaluation
+        else "通行证已发",
         "failed": "不通过，不许上线",
         "blocked": "门禁阻塞，不许上线",
     }

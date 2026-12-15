@@ -83,7 +83,7 @@ def main():
     if not args.no_drift:
         try:
             from prompt_stack.prompt_bundle import prompt_bundle_drift
-            drift = prompt_bundle_drift()
+            drift = prompt_bundle_drift(include_conf=not (bundle or {}).get("evaluation"))
         except Exception:                                           # noqa: BLE001
             drift = None
 
@@ -139,6 +139,7 @@ def main():
 
     if args.json:
         print(json.dumps({"blocked": s["blocked"], "errors": s["errors"],
+                          "bundle": report["bundle"], "fingerprint": report["fingerprint"],
                           "warns": s["warns"],
                           "codes": sorted({x["code"] for x in all_issues})},
                          ensure_ascii=False))

@@ -27,7 +27,10 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import time
+from datetime import datetime, timezone
+from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(_HERE, ".."))
@@ -38,7 +41,7 @@ BUNDLE_STATE = os.path.join(PROJECT_ROOT, "prompt_bundle_state.json")
 
 CONF_PATH = os.path.join(PROJECT_ROOT, "conf.yaml")
 
-_BUNDLE_ID_RE = re.compile(r"^pb_[0-9]{8}_[0-9]{6}$")
+_BUNDLE_ID_RE = re.compile(r"pb_[0-9]{8}_[0-9]{6}(?:_[2-9]|_[1-9][0-9]+)?\Z")
 _VOICE_FILE_RE = re.compile(
     r"^[0-9a-f]{16}\.wav$"
 )  # _voices/ 里的副本名（sha256 前 16 位）
@@ -131,14 +134,14 @@ def _world_dir():
     return WORLD_DIR
 
 
-def prompt_bundle_sources(world_dir=None):
+def prompt_bundle_sources(world_dir=None, *, include_conf=True):
     """参与出包的所有源文件 → 指纹。少一个都不行：漏一个就等于那一层还能偷改。"""
     world_dir = world_dir or _world_dir()
     from prompt_stack.prompt_layers import LAYERS_PATH
 
     return {
         "constraints": _file_hash(os.path.join(world_dir, "constraints.md")),
-        "conf": _file_hash(CONF_PATH),
+        **({"conf": _file_hash(CONF_PATH)} if include_conf else {}),
         "programs": _file_hash(os.path.join(PROJECT_ROOT, "live_program_lib.json")),
         "layers": _file_hash(LAYERS_PATH),
         "compose": _file_hash(os.path.join(_HERE, "prompt_compose.py")),
@@ -246,16 +249,72 @@ def prompt_bundle_build(
         "regression": None,
     }
     bundle["fingerprint"] = prompt_bundle_fingerprint(bundle)
-    # 包 id 精确到秒；同一秒出两个包会互相覆盖。撞了就加后缀，
-    # 宁可名字难看，也不能让前一个包被静默覆盖。
+    return _publish_new_bundle(bundle, bundle_dir)
+
+
+def _publish_new_bundle(bundle, bundle_dir):
+    """Register a complete bundle by ID, atomically and without replacing a file."""
+    directory = Path(bundle_dir)
+    directory.mkdir(parents=True, exist_ok=True)
     base_id = bundle["bundle_id"]
-    n = 1
-    while os.path.isfile(os.path.join(bundle_dir, bundle["bundle_id"] + ".json")):
-        n += 1
-        bundle["bundle_id"] = f"{base_id}_{n}"
-    path = os.path.join(bundle_dir, bundle["bundle_id"] + ".json")
-    _write_json(path, bundle)
-    return bundle
+    for n in range(1, 10000):
+        bundle["bundle_id"] = base_id if n == 1 else f"{base_id}_{n}"
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", dir=directory, prefix=".pb-", delete=False, encoding="utf-8"
+            ) as stream:
+                tmp = Path(stream.name)
+                json.dump(bundle, stream, ensure_ascii=False, indent=1, sort_keys=True)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.link(tmp, prompt_bundle_path(bundle["bundle_id"], bundle_dir))
+            except FileExistsError:
+                continue
+            return bundle
+        finally:
+            if tmp is not None:
+                tmp.unlink()
+    raise PromptBundleError("无法分配未占用的包 id")
+
+
+def prompt_bundle_build_evaluation(parent_id, model_bundle_id, provenance):
+    """Derive a registered evaluation-only bundle from two fingerprint-checked bundles.
+
+    Keep the parent's frozen prompt, program library, budget and sampling overrides.
+    Reuse its immutable voice reference without writing any shared assets or pointers.
+    The installed model identity lives under `evaluation`, not the deployment weight key.
+    """
+    parent = prompt_bundle_load(parent_id)
+    model_bundle = prompt_bundle_load(model_bundle_id)
+    model = model_bundle["params"]["model"]
+    if not model or not parent["params"].keys() >= {"temperature", "num_predict"}:
+        raise PromptBundleError("评估包需要完整的模型及采样参数")
+    bundle = {k: copy.deepcopy(v) for k, v in parent.items() if k != "_path"}
+    now = datetime.now(timezone.utc)
+    bundle.update(
+        bundle_id=now.astimezone().strftime("pb_%Y%m%d_%H%M%S"),
+        created_at=now.isoformat(timespec="seconds"),
+        note=f"评估候选 {provenance['experiment']}",
+        evaluation={
+            **copy.deepcopy(provenance),
+            "created_at": now.isoformat(timespec="seconds"),
+            "parent": {"bundle_id": parent_id, "fingerprint": parent["fingerprint"]},
+            "model_from": {
+                "bundle_id": model_bundle_id,
+                "fingerprint": model_bundle["fingerprint"],
+            },
+        },
+        regression=None,
+    )
+    bundle["params"]["model"] = model
+    bundle.setdefault("deploy", {}).pop(
+        "model_digest", None
+    )  # parent's weight is NOT this model
+    bundle["fingerprint"] = prompt_bundle_fingerprint(bundle)
+    return _publish_new_bundle(bundle, BUNDLE_DIR)
 
 
 def prompt_bundle_path(bundle_id, bundle_dir=None):
@@ -273,6 +332,8 @@ def prompt_bundle_load(bundle_id, bundle_dir=None):
     data = _read_json(path)
     if not data:
         raise PromptBundleError(f"包不存在或读不出来：{path}")
+    if data.get("bundle_id") != bundle_id:
+        raise PromptBundleError(f"包 {bundle_id} 的文件名和内嵌 id 不一致")
     want = data.get("fingerprint")
     got = prompt_bundle_fingerprint(data)
     if want != got:
@@ -372,6 +433,7 @@ def prompt_bundle_list(bundle_dir=None):
                 "note": data.get("note"),
                 "fingerprint": data.get("fingerprint"),
                 "verified": bool(reg.get("passed")),
+                "evaluation_only": data.get("evaluation") is not None,
                 # —— 详情 ——
                 "static": {
                     "persona_from": static.get("persona_from") or "",
@@ -424,6 +486,8 @@ def prompt_bundle_state():
 def prompt_bundle_activate(bundle_id, bundle_dir=None):
     """把某个包设为本场生效。先校验：不存在的包不许激活，没通过回归的也不许。"""
     bundle = prompt_bundle_load(bundle_id, bundle_dir)
+    if bundle.get("evaluation") is not None:
+        raise PromptBundleError(f"包 {bundle_id} 仅供评估，不能激活")
     reg = bundle.get("regression") or {}
     if not reg.get("passed"):
         raise PromptBundleError(f"包 {bundle_id} 还没通过回归，不能上线")
@@ -609,14 +673,14 @@ def prompt_bundle_diff(old, new):
     return changes
 
 
-def prompt_bundle_drift(bundle_dir=None, world_dir=None):
+def prompt_bundle_drift(bundle_dir=None, world_dir=None, *, include_conf=True):
     """原件变了没、影响哪些包。
 
     冻了之后原件改动**不会**自动生效，这正好会重演「我改了约束线上没变」的坑；
     所以必须有个地方主动报出来。只提示，不自动作废。
     """
     world_dir = world_dir or _world_dir()
-    now = prompt_bundle_sources(world_dir)
+    now = prompt_bundle_sources(world_dir, include_conf=include_conf)
     out = []
     for item in prompt_bundle_list(bundle_dir):
         try:

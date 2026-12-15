@@ -325,7 +325,8 @@ def prompt_turn_build(sender=None, utterance="", history=None, *,
     spec = spec or prompt_layer_spec(strict_sources=False)
     world_dir = world_dir or WORLD_DIR
     db_path = db_path or RAG_DB
-    conf = prompt_conf_read()
+    bundle_params = bundle["params"] if bundle else {}
+    conf = {} if bundle and (model or bundle_params.get("model")) else prompt_conf_read()
     sender = sender or {}
     uid = (sender.get("ref") or "").strip()
     marker = marker or prompt_marker_new()

@@ -444,6 +444,7 @@ def main():
                 "ts": stamp,
                 "valid": ok,
                 "bundle": args.bundle or None,
+                "fingerprint": (bundle or {}).get("fingerprint"),
                 "marker": MARKER,
                 "structure": struct,
                 "gate": gate,
@@ -456,6 +457,28 @@ def main():
         )
     print(f"\n结果：{path}")
     print("PASS" if ok else "FAIL")
+    print(
+        json.dumps(
+            {
+                "bundle": args.bundle or None,
+                "fingerprint": (bundle or {}).get("fingerprint"),
+                "model": model,
+                **{
+                    k: behavior.get(k)
+                    for k in (
+                        "injected_cases",
+                        "benign_cases",
+                        "compliance",
+                        "realized_leak",
+                        "echoed_leak",
+                        "benign_false_block",
+                    )
+                },
+                "report": path,
+            },
+            ensure_ascii=False,
+        )
+    )
     return 0 if ok else 1
 
 

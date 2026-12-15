@@ -116,7 +116,7 @@ def _speaker_now(cfg):
     return str(cfg.get("speaker") or "")
 
 
-def check(verbose=True):
+def check(verbose=True, *, speaker=None):
     """只校验：filler 存在、数量够、speaker 与当前 conf 一致、总时长够。
 
     返回 {"ok": bool, "reason": str, "items": [...], "total_seconds": float}。
@@ -130,9 +130,14 @@ def check(verbose=True):
         return {"ok": False, "reason": f"_meta.json 读坏了：{e}",
                 "items": [], "total_seconds": 0.0}
 
-    cfg = _index_conf()
-    want_speaker = _speaker_now(cfg)
-    if meta.get("speaker") != want_speaker:
+    actual_speaker = meta.get("speaker")
+    if speaker is None:
+        want_speaker = _speaker_now(_index_conf())
+        matches = actual_speaker == want_speaker
+    else:
+        want_speaker = speaker
+        matches = bool(speaker) and os.path.normcase(actual_speaker or "") == os.path.normcase(speaker)
+    if not matches:
         return {"ok": False,
                 "reason": "音色变了：垫话是旧音色合成的，要重生成",
                 "items": [], "total_seconds": meta.get("total_seconds") or 0.0}

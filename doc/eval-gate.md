@@ -19,6 +19,22 @@ python scripts/eval_gate.py --baseline logs/probe/eval_baseline_new.json --json
 
 使用 `python scripts/eval_answer_score.py --live --repeat 5 --bundle <包ID> --seed <起始值> --json` 在本地 Ollama 进行固定样本对照。每个请求使用独立 seed（按轮次和题序从起始值递增），并在明细中记录实际请求值；未传 `--seed` 时保留原行为。单点重放用于复现，独立批次使用预先设定的不相交 seed 区间。详见 [2026-12-15 双因素实验](eval-lead-control-20261215.md)。
 
+## 独立评估包
+
+要评估「已冻结的提示配置 × 另一已验证包的模型」，不要用 `--model` 覆盖冒充正式包。下面示例沿用 X 的来源与三组 seed；`--source-commit` 应为出包时的源码 HEAD（本轮为 `12194ff`）。
+
+```powershell
+python scripts/prompt_bundle_build_eval.py --parent pb_20261130_164707 --model-from pb_20261209_175212 --experiment lead_control_20261215/X --source-commit 12194ff --seeds 7300 7400 7500
+# 对命令输出的新包 ID 分别跑 7300、7400、7500；不传 --model，不重放历史答案。
+python scripts/eval_answer_score.py --live --repeat 5 --bundle <新包ID> --seed 7300 --json
+python scripts/eval_gate.py --bundle <新包ID> --json
+# 仅在三个固定批次均过独立硬线、且完整六步全部通过后，才申请初始化：
+python scripts/eval_gate.py --bundle <新包ID> --init-baseline logs/probe/eval_baseline_new.json --json
+```
+
+- 已有包是输入，不重读当前人设或部署配置。注册沿用标准包指纹、加载器与 `prompt_bundles/` 注册目录，从提示父包完整继承静态块、层表、预算与企划；复用已校验的只读音色引用，只原子添加一个新的包 JSON。包指纹也涵盖实验、来源、模型安装摘要、采样配置、创建时间、判据源码指纹和预定 seed。候选仅供评估，不签包、不激活；垫话项校验包的音色与现有资产，不启动合成、不写资产。
+- 显式选中评估包时，普通门禁仍按原基线回归比较，但某步判定失败不会阻断后续采证。门禁核对四个用包步骤报告的身份，并在跑前、跑后复核包身份、模型摘要/采样默认值以及判据版本。初始化产物也记录包指纹、模型与六步状态；这不改变独立硬线或旧基线。固定 seed 质量证据单独保留，不将评分器退出码 1 直接等同于门禁硬线失败。完整普通门禁仍取另一个批次；不要反复跑到碰巧全过。
+
 ## 首音指标边界
 
 `lead_p90` 为 5 轮各自 p90 的中位数，`lead_max` 为全部 100 条中的最大值。两者都用当前 `SentenceDivider` 得到的首段字符数估算，不是播放测量。公式每多一字符约 +0.119s（每 10 字约 +1.19s）；按现有取整，16 字为 2.90s、17 字为 3.02s。若 p90 通过但出现更慢的单条，仍应判失败。不能用旧报告的门禁通过标记来替代 `lead_max`；旧版门禁曾遗漏这个字段。

@@ -157,7 +157,14 @@ def init_gate(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(eval_gate, "RESULT_DIR", str(tmp_path))
     monkeypatch.setattr(eval_gate, "_active_bundle", lambda: "pb_test")
     monkeypatch.setattr(eval_gate, "_model_ok", lambda: True)
+    identity = {
+        "bundle": "pb_test",
+        "fingerprint": "test-fingerprint",
+        "model": "test-model",
+    }
+    monkeypatch.setattr(eval_gate, "_target_identity", lambda _: identity)
     q = dict(
+        **identity,
         value=85,
         total=20,
         runs=5,
@@ -178,12 +185,12 @@ def init_gate(tmp_path, monkeypatch, capsys):
     )
     rag = {"recall@3": 0.8, "p50_ms": 5, "neg_empty": 0.4}
     responses = {
-        "pack": (0, {"blocked": False}),
+        "pack": (0, {"blocked": False, **identity}),
         "rag": (1, {}),
         "input": (0, {"train": 98, "holdout": 100, "gap": 2}),
         "quality": (1, q),
-        "bundle": (0, {"passed": True}),
-        "inject": (0, {}),
+        "bundle": (0, {"passed": True, **identity}),
+        "inject": (0, dict(identity)),
     }
     paths = {step["cmd"][1]: step["id"] for step in eval_gate.STEPS}
 
@@ -226,7 +233,12 @@ def test_initialization_runs_six_and_seeds_new_baseline(init_gate):
     )
     assert report["baseline"] is None and report["initialized_baseline"] == str(target)
     assert [r["id"] for r in report["steps"]] == REQUIRED_STEPS + ["inject"]
-    assert all(r["state"] == "pass" for r in report["steps"])
+    assert all(r["state"] == "pass" and r["command"] for r in report["steps"])
+    assert saved["initialization"]["steps"] == dict.fromkeys(
+        REQUIRED_STEPS + ["inject"], "pass"
+    )
+    assert saved["initialization"]["fingerprint"] == q["fingerprint"]
+    assert saved["initialization"]["model"] == q["model"]
     assert saved["pass_ids"] == sorted(set(q["all_ids"]) - set(q["failed_ids"]))
     assert saved["segment"]["measured"] == {
         "lead_p50": 1.9,
@@ -241,6 +253,71 @@ def test_initialization_runs_six_and_seeds_new_baseline(init_gate):
     assert eval_gate.judge_quality_data(q, saved)[0]  # readable by normal gate
     assert invoke() == 2  # repeat does not run or overwrite
     assert run.call_count == 6
+
+
+def test_inconsistent_step_fingerprint_never_initializes(init_gate):
+    invoke, run, _, _, responses, target, *_ = init_gate
+    responses["bundle"][1]["fingerprint"] = "different-pack"
+    assert invoke() == 1
+    assert run.call_count == 6
+    assert not target.exists()
+
+
+def test_identity_changed_during_gate_never_initializes(init_gate, monkeypatch):
+    invoke, run, _, _, _, target, *_ = init_gate
+    old = eval_gate._target_identity("pb_test")
+    monkeypatch.setattr(
+        eval_gate,
+        "_target_identity",
+        Mock(side_effect=[old, dict(old, model="different")]),
+    )
+    assert invoke() == 3
+    assert run.call_count == 6
+    assert not target.exists()
+
+
+def test_evaluation_bundle_rejects_mismatched_judge_or_model(monkeypatch):
+    from evaluators import judge_version
+    from prompt_stack import eval_model, prompt_bundle
+
+    ver, parts = judge_version(with_parts=True)
+    info = {
+        "judge": {"version": ver, "parts": parts},
+        "model_digest": "expected",
+        "model_sampling_defaults": {"top_p": 0.9},
+    }
+    monkeypatch.setattr(
+        prompt_bundle,
+        "prompt_bundle_load",
+        lambda _: {
+            "fingerprint": "fp",
+            "params": {"model": "test-model"},
+            "evaluation": info,
+        },
+    )
+    digest = Mock(return_value="expected")
+    monkeypatch.setattr(eval_model, "installed_model_digest", digest)
+    monkeypatch.setattr(
+        eval_model, "installed_sampling_defaults", lambda _: {"top_p": 0.9}
+    )
+    identity = eval_gate._target_identity("test-pack")
+    matching = {
+        "bundle": "test-pack",
+        "fingerprint": "fp",
+        "model": "test-model",
+        "judge_version": ver,
+        "judge_parts": parts,
+    }
+    assert eval_gate._step_has_identity("quality", matching, identity)
+    assert not eval_gate._step_has_identity(
+        "quality", dict(matching, judge_parts={}), identity
+    )
+    digest.return_value = "different"
+    with pytest.raises(ValueError, match="Ollama"):
+        eval_gate._target_identity("test-pack")
+    info["judge"] = {"version": "other", "parts": parts}
+    with pytest.raises(ValueError, match="判据"):
+        eval_gate._target_identity("test-pack")
 
 
 @pytest.mark.parametrize(

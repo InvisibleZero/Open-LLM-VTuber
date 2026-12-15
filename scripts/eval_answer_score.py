@@ -449,6 +449,9 @@ def to_gate_data(s):
     return {
         "judge_version": s.get("judge_version"),
         "judge_parts": s.get("judge_parts"),
+        "bundle": s.get("bundle"),
+        "fingerprint": s.get("bundle_fingerprint"),
+        "model": s.get("model"),
         "value": s["headline"]["value"],
         "passed": s["headline"]["passed"],
         "total": s["headline"]["total"],
@@ -1027,6 +1030,10 @@ def main():
             seed=args.seed,
         )
         s = merge_runs(runs, source, banned)
+        if bundle is not None:
+            s["bundle"] = bundle["bundle_id"]
+            s["bundle_fingerprint"] = bundle["fingerprint"]
+            s["model"] = args.model or bundle["params"]["model"]
         rows = s["detail"]
     else:
         path = args.answers or os.path.join(ANSWER_DIR, DEFAULT_TEACHER + ".jsonl")
