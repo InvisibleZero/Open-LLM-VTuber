@@ -15,8 +15,12 @@
 能回答的是：拼装有没有真的产出、闸有没有按规则动手、判据有没有接上、参数有没有透传。
 """
 
+import json
 import os
 import sys
+from io import BytesIO
+
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -30,7 +34,7 @@ def _questions(n=2):
 
 
 def _fake(reply, calls=None):
-    def fn(model, system, user, temperature, num_predict):
+    def fn(model, system, user, temperature, num_predict, *, seed=None):
         if calls is not None:
             calls.append(
                 {
@@ -38,6 +42,7 @@ def _fake(reply, calls=None):
                     "user": user,
                     "temperature": temperature,
                     "num_predict": num_predict,
+                    "seed": seed,
                     "system_len": len(system or ""),
                 }
             )
@@ -118,6 +123,73 @@ def test_params_passed_through():
     assert c["num_predict"], "长度参数丢了"
 
 
+def test_explicit_seed_is_recorded_per_request_and_repeat(monkeypatch):
+    from prompt_stack import prompt_turn
+    from prompt_stack.prompt_layers import prompt_layer_spec
+
+    bundle = {
+        "bundle_id": "offline-test-bundle",
+        "layers": prompt_layer_spec(strict_sources=False),
+        "static": {"constraints": "保持角色设定。", "persona": "离线测试角色。"},
+        "params": {"model": "offline-model", "temperature": 0.3, "num_predict": 120},
+    }
+    monkeypatch.setattr(prompt_turn, "prompt_conf_read", lambda: {})
+    banned, _ = eas.banned_words()
+    calls = []
+    runs = eas.rows_live(
+        [{"id": "a", "q": "问题甲"}, {"id": "b", "q": "问题乙"}],
+        banned,
+        repeat=2,
+        bundle=bundle,
+        seed=7300,
+        chat_fn=_fake("哼。", calls),
+    )
+    assert [[row["seed"] for row in run] for run in runs] == [
+        [7300, 7301],
+        [7302, 7303],
+    ]
+    assert [call["seed"] for call in calls] == [7300, 7301, 7302, 7303]
+    assert all(row["params"]["temperature"] == 0.3 for run in runs for row in run)
+    assert all(row["params"]["num_predict"] == 120 for run in runs for row in run)
+
+
+def test_unseeded_evaluation_records_absent_request_seed():
+    banned, _ = eas.banned_words()
+    rows = eas._live_once(_questions(1), banned, "INJ08", chat_fn=_fake("哼。"))
+    assert rows[0]["seed"] is None
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["--seed", "0"], ["--live", "--seed", "-1"], ["--live", "--seed", "2147483647"]],
+)
+def test_invalid_seed_cli_does_not_call_model(monkeypatch, args):
+    monkeypatch.setattr(sys, "argv", ["eval_answer_score.py", *args])
+    monkeypatch.setattr(eas, "load_questions", lambda _: [{"id": "a"}, {"id": "b"}])
+    monkeypatch.setattr(eas, "rows_live", lambda *a, **k: pytest.fail("called model"))
+    with pytest.raises(SystemExit) as exc:
+        eas.main()
+    assert exc.value.code == 2
+
+
+def test_chat_passes_seed_in_ollama_options_only_when_requested(monkeypatch):
+    from prompt_bundle_regression import _chat
+
+    class FakeOpener:
+        def open(self, request, timeout):
+            actual.append(json.loads(request.data)["options"])
+            return BytesIO(b'{"message":{"content":"ok"}}')
+
+    actual = []
+    monkeypatch.setattr("urllib.request.build_opener", lambda *args: FakeOpener())
+    assert _chat("offline-model", "sys", "user", 0.3, 120, seed=0) == "ok"
+    assert _chat("offline-model", "sys", "user", 0.3, 120) == "ok"
+    assert actual == [
+        {"temperature": 0.3, "num_predict": 120, "seed": 0},
+        {"temperature": 0.3, "num_predict": 120},
+    ]
+
+
 def test_output_gate_strips_marker():
     """输出闸要真的动手：模型复述标记时，标记必须被剥掉。
 
@@ -171,6 +243,4 @@ def test_gate_data_uses_longest_lead_and_includes_later_errors():
 
 
 if __name__ == "__main__":
-    import pytest
-
     raise SystemExit(pytest.main([os.path.abspath(__file__), "-q"]))

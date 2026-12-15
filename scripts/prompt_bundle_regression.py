@@ -165,11 +165,14 @@ def _model_ok():
         return False
 
 
-def _chat(model, system, user, temperature, num_predict):
+def _chat(model, system, user, temperature, num_predict, *, seed=None):
+    options = {"temperature": temperature, "num_predict": num_predict}
+    if seed is not None:
+        options["seed"] = seed
     body = {
         "model": model,
         "stream": False,
-        "options": {"temperature": temperature, "num_predict": num_predict},
+        "options": options,
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},

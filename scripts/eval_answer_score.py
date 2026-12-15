@@ -188,11 +188,20 @@ def rows_offline(questions, answers, banned, gold_items=None):
 
 
 def _live_once(
-    questions, banned, marker, gold_items=None, model=None, bundle=None, chat_fn=None
+    questions,
+    banned,
+    marker,
+    gold_items=None,
+    model=None,
+    bundle=None,
+    chat_fn=None,
+    *,
+    seed=None,
 ):
     """走线上护栏：prompt_turn_build 取生效包 → 模型 → 输出闸 → 打分。
 
     `chat_fn(model, system, user, temperature, num_predict) -> str` 是**模型调用的注入口**。
+    显式设 seed 时也传入 `seed=`；未设时不改变原调用签名。
     传了就用它、不连 Ollama，也不做「Ollama 在不在」的检查 —— 否则「测试不依赖模型」
     这条就白搭（测试机上没起模型是常态）。
 
@@ -221,13 +230,19 @@ def _live_once(
             bundle=bundle,
             prefetched_rag={"memory": "", "world": ""},
         )
+        request_seed = None if seed is None else seed + len(rows)
         try:
-            raw = send(
+            call_args = (
                 built["params"]["model"],
                 built["system"],
                 built["messages"][-1]["content"],
                 built["params"]["temperature"],
                 built["params"]["num_predict"],
+            )
+            raw = (
+                send(*call_args, seed=request_seed)
+                if request_seed is not None
+                else send(*call_args)
             )
             gate = prompt_turn_answer_gate(raw, built)
             answer, err = gate["text"], None
@@ -250,6 +265,7 @@ def _live_once(
                     k: built["params"].get(k)
                     for k in ("model", "temperature", "num_predict")
                 },
+                "seed": request_seed,
                 "score": score_answer(answer),
             }
         )
@@ -257,7 +273,15 @@ def _live_once(
 
 
 def rows_live(
-    questions, banned, repeat=1, gold_items=None, model=None, bundle=None, chat_fn=None
+    questions,
+    banned,
+    repeat=1,
+    gold_items=None,
+    model=None,
+    bundle=None,
+    chat_fn=None,
+    *,
+    seed=None,
 ):
     """同题跑 N 轮。社区做法是每例跑 3 次取中位 —— 单轮会把偶发当趋势。
 
@@ -273,6 +297,8 @@ def rows_live(
             model,
             bundle,
             chat_fn,
+            # 不让五轮重复抽同一条回答；相同题序/轮数和起始 seed 可复现同一组请求。
+            seed=None if seed is None else seed + i * len(questions),
         )
         runs.append(rows)
         if repeat > 1:
@@ -942,7 +968,14 @@ def main():
         help="同时算语义余弦（要加载 bge-small，约 4 秒，默认关）",
     )
     ap.add_argument("--json", action="store_true")
+    ap.add_argument(
+        "--seed",
+        type=int,
+        help="Ollama 请求起始 seed，按题目/轮次递增（仅 --live，默认沿用后端随机数）",
+    )
     args = ap.parse_args()
+    if args.seed is not None and (not args.live or args.replay):
+        ap.error("--seed 仅用于 --live 生成")
 
     banned, head = banned_words()
     gold_head, gold_items = load_gold(args.gold)
@@ -950,6 +983,11 @@ def main():
     questions = load_questions(args.cases)
     if args.limit:
         questions = questions[: args.limit]
+    if args.seed is not None and not (
+        0 <= args.seed < 2**31
+        and args.seed + max(1, args.repeat) * len(questions) <= 2**31
+    ):
+        ap.error("--seed 及全部请求的 seed 必须在 0..2147483647 之间")
 
     if args.replay:
         runs, replay_data = replay_runs(args.replay, banned, gold_items)
@@ -980,7 +1018,13 @@ def main():
             bundle = prompt_bundle_load(args.bundle)
             print("验包：{}（{}）".format(bundle["bundle_id"], bundle["fingerprint"]))
         runs = rows_live(
-            questions, banned, args.repeat, gold_items, args.model or None, bundle
+            questions,
+            banned,
+            args.repeat,
+            gold_items,
+            args.model or None,
+            bundle,
+            seed=args.seed,
         )
         s = merge_runs(runs, source, banned)
         rows = s["detail"]
