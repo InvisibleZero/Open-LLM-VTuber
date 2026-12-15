@@ -2,6 +2,8 @@
 
 `version: 2025.08.05-1`
 
+**Project handoff.** Before starting any task, read the current baseline status and the shared agent instructions. [BASELINE_STATUS.md](../BASELINE_STATUS.md) · [AGENTS.md](../AGENTS.md)
+
 ## 1. Core Project Context
 
   - **Project:** Open-LLM-VTuber, a low-latency voice-based LLM interaction tool.

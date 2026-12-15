@@ -1,5 +1,7 @@
 For full documentation, please visit our [documentation site](https://open-llm-vtuber.github.io/) or view the [source repository](https://github.com/Open-LLM-VTuber/open-llm-vtuber.github.io).
 
+**Project handoff.** Before starting any task, read the current baseline status and the shared agent instructions. [BASELINE_STATUS.md](../BASELINE_STATUS.md) · [AGENTS.md](../AGENTS.md)
+
 ## Local credentials and control panel status
 
 - Keep `mcp_servers.json` local and untracked. If you use MCP in Docker, supply the file in the configuration volume mounted at `/app/conf`; the startup script uses it at runtime, not at build time. Populate the frontend submodule before building the image; Git metadata is excluded from the build context.

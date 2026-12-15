@@ -26,6 +26,8 @@ ENGLISH README | [中文 README](./README.CN.md) | [한국어 README](./README.K
 
 </h3>
 
+> **Project handoff.** Before starting any task, read the current baseline status and the shared agent instructions. [BASELINE_STATUS.md](BASELINE_STATUS.md) · [AGENTS.md](AGENTS.md)
+
 
 > 常见问题 Common Issues doc (Written in Chinese): https://docs.qq.com/pdf/DTFZGQXdTUXhIYWRq
 >
