@@ -60,6 +60,7 @@ def main():
     ap = argparse.ArgumentParser(description="提示词拼装结构断言")
     ap.add_argument("--bundle", default="", help="验哪个包（默认当前生效包）")
     ap.add_argument("--no-drift", action="store_true", help="跳过包与源一致的检查")
+    ap.add_argument("--no-conf", action="store_true", help="不读取部署配置，仍检查公开源的漂移")
     ap.add_argument("--layers", default="",
                     help="用另一份层表（造错验证用；默认 prompt_stack/layers.yaml）")
     ap.add_argument("--json", action="store_true")
@@ -83,7 +84,9 @@ def main():
     if not args.no_drift:
         try:
             from prompt_stack.prompt_bundle import prompt_bundle_drift
-            drift = prompt_bundle_drift(include_conf=not (bundle or {}).get("evaluation"))
+            drift = prompt_bundle_drift(
+                include_conf=not (args.no_conf or (bundle or {}).get("evaluation"))
+            )
         except Exception:                                           # noqa: BLE001
             drift = None
 

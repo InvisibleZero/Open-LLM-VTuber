@@ -202,6 +202,7 @@ def main():
     ap.add_argument("--bundle", default="", help="包 id；默认取最新一个未验证的")
     ap.add_argument("--activate", action="store_true", help="通过后直接上线")
     ap.add_argument("--no-certify", action="store_true", help="只评测，不向包写通行证")
+    ap.add_argument("--check-filler", action="store_true", help="按包只读校验垫话资产，不合成")
     ap.add_argument("--list", action="store_true", help="只列包")
     ap.add_argument(
         "--repeat",
@@ -321,7 +322,7 @@ def main():
     try:
         import filler_build
 
-        if evaluation:
+        if evaluation or args.check_filler:
             from prompt_stack.prompt_bundle import pack_conf_payload
 
             speaker = pack_conf_payload(bundle).get("index.speaker", "")
@@ -411,6 +412,7 @@ def main():
             json.dumps(
                 {
                     "passed": passed,
+                    "cases": len(rows),
                     "failed": [r["id"] for r in failed],
                     "bundle": bid,
                     "fingerprint": bundle["fingerprint"],

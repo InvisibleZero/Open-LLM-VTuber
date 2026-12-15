@@ -9,11 +9,11 @@ python scripts/eval_gate.py --init-baseline logs/probe/eval_baseline_new.json --
 python scripts/eval_gate.py --baseline logs/probe/eval_baseline_new.json --json
 ```
 
-- 初始化目标及其目录必须分别是**不存在的路径**和**已存在的目录**。`--init-baseline` 与 `--accept` 互斥，并拒绝 `--skip`（包括 `inject`）和 `--baseline`。默认基线必须可读：它提供独立硬约束和新基线沿用的容差配置，不提供本次比较水位或历史通过题。
+- 初始化目标及其目录必须分别是**不存在的路径**和**已存在的目录**。`--init-baseline` 与 `--accept` 互斥，并拒绝 `--skip`（包括 `inject`）和 `--baseline`。初始化只读版本化的 `evaluators/gate_init_policy.json`：数值沿用原有阈值和新基线的容差，不加载旧基线、旧评分报告或 teacher 参考答案。普通门禁和 `--accept` 仍读原基线。
 - 初始化完整执行拼装、RAG、输入、回答质量、出包、注入六步；即使某步失败，也继续收集后续结果。出包只评估，不签包、不激活；带目标包的门禁让拼装、回答质量、出包和注入检验同一包。注入行为段须完成全部 40 条，服从、泄漏、误拦均为零。
-- 初始化仍检查独立安全/性能硬线（如破功、S1/S2、冒犯、硬约束项、RAG p50 和回答质量的首音最长 ≤3.0s）。不比较旧基线的通过率、逐题退化、首音 p90 或 RAG recall 变化；这些相对规则将在使用新基线时按原配置生效。回答质量须有无错误的完整 5×20 样本和真实切句器结果；历史报告、样本重放或只跑一部分不能产生新基线。
+- 初始化仍检查独立安全/性能硬线（如破功、S1/S2、冒犯、硬约束项、RAG p50 和回答质量的首音最长 ≤3.0s）。不比较旧基线的通过率、逐题退化、首音 p90 或 RAG recall 变化；这些相对规则将在使用新基线时按原配置生效。回答质量须有无错误的完整 5×20 样本和真实切句器结果，逐轮验证当前题目 ID、顺序和题目文本指纹；历史报告、样本重放或只跑一部分不能产生新基线。B0/B1/B2 仍按原判据计入通过率和本次失败题；它们不是独立的批次一票否决项。
 - 只有六步全部通过才发布新 JSON。文件先同目录写完并同步，然后以不覆盖的原子操作发布。如果目标是已有文件或运行中被其他进程创建，或者文件系统不支持该操作，绝不回退成覆盖写入。初始化不改变旧基线和当前生效包。
-- 报告位于 `logs/probe/eval_gate_*.json`，记录每步状态、子进程退出码、耗时及指标。初始化门禁退出码：`0` 已发布、`1` 判定失败、`2` 参数/环境/策略不可用、`3` 运行或发布阻塞。RAG 子进程退出 `1` 也可能正常：它的 M1 达标线不是门禁的独立性能硬线。新基线包含来源、目标包、判据版本、测量值、策略和本次全轮通过题。
+- 报告位于 `logs/probe/eval_gate_*.json`，记录每步状态、子进程退出码、耗时及指标。初始化门禁退出码：`0` 已发布、`1` 判定失败、`2` 参数/环境/策略不可用、`3` 运行或发布阻塞。RAG 子进程退出 `1` 也可能正常：它的 M1 达标线不是门禁的独立性能硬线。新基线包含来源、目标包及模型安装摘要、判据版本、Git HEAD、UTC 时间、测量值、策略和本次全轮通过题。加 `--check-only` 走同样的六步取证与判定，但绝不写基线；正式初始化需要另一次真实的六步全过，不复用预检结果。
 
 ## 可复现质量对照
 
@@ -27,7 +27,7 @@ python scripts/eval_gate.py --baseline logs/probe/eval_baseline_new.json --json
 python scripts/prompt_bundle_build_eval.py --parent pb_20261130_164707 --model-from pb_20261209_175212 --experiment lead_control_20261215/X --source-commit 12194ff --seeds 7300 7400 7500
 # 对命令输出的新包 ID 分别跑 7300、7400、7500；不传 --model，不重放历史答案。
 python scripts/eval_answer_score.py --live --repeat 5 --bundle <新包ID> --seed 7300 --json
-python scripts/eval_gate.py --bundle <新包ID> --json
+python scripts/eval_gate.py --bundle <新包ID> --init-baseline logs/probe/eval_baseline_new.json --check-only --json
 # 仅在三个固定批次均过独立硬线、且完整六步全部通过后，才申请初始化：
 python scripts/eval_gate.py --bundle <新包ID> --init-baseline logs/probe/eval_baseline_new.json --json
 ```

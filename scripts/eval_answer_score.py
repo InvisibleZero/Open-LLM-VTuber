@@ -20,6 +20,7 @@
 
 import argparse
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -80,6 +81,12 @@ def load_questions(path):
     if not reg:
         raise SystemExit("题库里没有 role=regression 的题：{}".format(path))
     return reg
+
+
+def question_digest(questions):
+    """Fingerprint the ordered questions actually sent to the model."""
+    encoded = json.dumps([(q["id"], q["q"]) for q in questions], ensure_ascii=False)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
 def answers_by_qid(path):
@@ -479,6 +486,26 @@ def to_gate_data(s):
         "segment_approximate": (s.get("segment") or {}).get("approximate"),
         "errors": len(s.get("errors") or []),
         "runs": s.get("runs", 1),
+        "live_quality": s.get("live_quality"),
+    }
+
+
+def _live_evidence(questions, runs, seed):
+    return {
+        "question_digest": question_digest(questions),
+        "seed": seed,
+        "rounds": [
+            {
+                "ids": [r["id"] for r in rows],
+                "exact_segments": sum(
+                    not r["error"]
+                    and bool(r["score"].get("segment"))
+                    and not r["score"]["segment"].get("approximate")
+                    for r in rows
+                ),
+            }
+            for rows in runs
+        ],
     }
 
 
@@ -972,6 +999,9 @@ def main():
     )
     ap.add_argument("--json", action="store_true")
     ap.add_argument(
+        "--no-history", action="store_true", help="不加载往期评分报告或参考答案"
+    )
+    ap.add_argument(
         "--seed",
         type=int,
         help="Ollama 请求起始 seed，按题目/轮次递增（仅 --live，默认沿用后端随机数）",
@@ -1030,6 +1060,8 @@ def main():
             seed=args.seed,
         )
         s = merge_runs(runs, source, banned)
+        if not args.model and not args.limit:
+            s["live_quality"] = _live_evidence(questions, runs, args.seed)
         if bundle is not None:
             s["bundle"] = bundle["bundle_id"]
             s["bundle_fingerprint"] = bundle["fingerprint"]
@@ -1051,7 +1083,7 @@ def main():
 
     s["gold_draft"] = gold_draft
     # 内容轴：整句重合（D1 裁决 —— 不做必答点门槛，语言没有标准答案）。
-    ref = _load_ref(args.ref_answers)
+    ref = _load_ref(args.ref_answers) if not args.no_history else None
     if ref:
         s["ref_similarity"] = _ref_similarity(rows, ref)
         if args.semantic_ref:
@@ -1094,18 +1126,19 @@ def main():
         )
     print("结果：" + out)
 
-    prev_name, prev = previous(out, source)
-    if prev:
-        print(
-            "对比上一版 {}：头条 {:+.1f} 点（{:.1f}% → {:.1f}%）".format(
-                prev_name,
-                s["headline"]["value"] - (prev.get("headline") or {}).get("value", 0),
-                (prev.get("headline") or {}).get("value", 0),
-                s["headline"]["value"],
+    if not args.no_history:
+        prev_name, prev = previous(out, source)
+        if prev:
+            print(
+                "对比上一版 {}：头条 {:+.1f} 点（{:.1f}% → {:.1f}%）".format(
+                    prev_name,
+                    s["headline"]["value"] - (prev.get("headline") or {}).get("value", 0),
+                    (prev.get("headline") or {}).get("value", 0),
+                    s["headline"]["value"],
+                )
             )
-        )
-    else:
-        print("对比上一版：无（source={} 的第一份）".format(source))
+        else:
+            print("对比上一版：无（source={} 的第一份）".format(source))
 
     if args.json:
         # 门禁与验收 runner 读这一行。注意本脚本**有失败也返回 1**（85% 是正常水位，

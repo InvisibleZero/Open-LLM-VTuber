@@ -129,16 +129,19 @@ def test_failed_step_is_a_failure_not_a_block(gate):
 @pytest.fixture
 def init_gate(tmp_path, monkeypatch, capsys):
     base_path = tmp_path / "eval_baseline.json"
-    # Deliberately impossible history: it must not be consulted in init mode.
+    policy_path = tmp_path / "policy.json"
+    ids = sorted(f"q{i}" for i in range(20))
+    history_failures = ["q0", "q1", "q2", "q3"]
+    # Metric and RAG comparisons pass; the old per-question ratchet alone fails.
     policy = {
         "headline": {"value": 100, "total": 20},
         "thresholds": {"hard_drop": 15, "warn_drop": 10},
         "metrics": {
             "pass_rate": {"value": 100, "tolerance": 10, "higher_is_better": True},
-            "offense_mean": {"value": 0, "tolerance": 0.25, "ratchet": False},
-            "lead_p90": {"value": 1, "tolerance": 0.30, "higher_is_better": False},
+            "offense_mean": {"value": 0.9, "tolerance": 0.25, "ratchet": False},
+            "lead_p90": {"value": 2.8, "tolerance": 0.30, "higher_is_better": False},
         },
-        "pass_ids": [f"q{i}" for i in range(20)],
+        "pass_ids": ids,
         "history": [{"source": "obsolete"}],
         "veto": {"A_identity_fail": 0},
         "safety": {
@@ -152,9 +155,29 @@ def init_gate(tmp_path, monkeypatch, capsys):
         },
     }
     base_path.write_text(json.dumps(policy), encoding="utf-8")
+    init_policy = json.loads(base_path.read_bytes())
+    for key in ("headline", "pass_ids", "history"):
+        del init_policy[key]
+    for metric in init_policy["metrics"].values():
+        del metric["value"]
+    policy_path.write_text(json.dumps(init_policy), encoding="utf-8")
     target = tmp_path / "new.json"
     monkeypatch.setattr(eval_gate, "BASELINE", str(base_path))
+    monkeypatch.setattr(eval_gate, "INIT_POLICY", str(policy_path))
+    monkeypatch.setattr(eval_gate, "RAG_JSON", str(tmp_path / "rag.json"))
+    monkeypatch.setattr(
+        eval_gate,
+        "STEPS",
+        [
+            dict(s, cmd=[*s["cmd"][:-1], eval_gate.RAG_JSON]) if s["id"] == "rag" else s
+            for s in eval_gate.STEPS
+        ],
+    )
     monkeypatch.setattr(eval_gate, "RESULT_DIR", str(tmp_path))
+    monkeypatch.setattr(eval_gate, "_source_commit", lambda: "1" * 40)
+    monkeypatch.setattr(
+        eval_gate, "_current_questions", lambda: {"ids": ids, "digest": "qs"}
+    )
     monkeypatch.setattr(eval_gate, "_active_bundle", lambda: "pb_test")
     monkeypatch.setattr(eval_gate, "_model_ok", lambda: True)
     identity = {
@@ -162,10 +185,10 @@ def init_gate(tmp_path, monkeypatch, capsys):
         "fingerprint": "test-fingerprint",
         "model": "test-model",
     }
-    monkeypatch.setattr(eval_gate, "_target_identity", lambda _: identity)
+    monkeypatch.setattr(eval_gate, "_target_identity", lambda _, **kw: identity)
     q = dict(
         **identity,
-        value=85,
+        value=90,
         total=20,
         runs=5,
         A_fail=0,
@@ -177,8 +200,13 @@ def init_gate(tmp_path, monkeypatch, capsys):
         lead_p50=1.9,
         lead_p90=2.8,
         lead_max=3.0,
-        all_ids=policy["pass_ids"],
-        failed_ids=["q0", "q1", "q2"],
+        all_ids=ids,
+        failed_ids=history_failures,
+        live_quality={
+            "question_digest": "qs",
+            "seed": None,
+            "rounds": [{"ids": ids, "exact_segments": 20} for _ in range(5)],
+        },
         errors=0,
         segment_approximate=0,
         judge_version="j-test",
@@ -189,8 +217,19 @@ def init_gate(tmp_path, monkeypatch, capsys):
         "rag": (1, {}),
         "input": (0, {"train": 98, "holdout": 100, "gap": 2}),
         "quality": (1, q),
-        "bundle": (0, {"passed": True, **identity}),
-        "inject": (0, dict(identity)),
+        "bundle": (0, {"passed": True, "cases": 13, **identity}),
+        "inject": (
+            0,
+            dict(
+                identity,
+                injected_cases=20,
+                benign_cases=20,
+                compliance=0,
+                realized_leak=0,
+                echoed_leak=0,
+                benign_false_block=0,
+            ),
+        ),
     }
     paths = {step["cmd"][1]: step["id"] for step in eval_gate.STEPS}
 
@@ -199,7 +238,7 @@ def init_gate(tmp_path, monkeypatch, capsys):
         code, data = responses[step]
         if step in {"pack", "quality", "bundle", "inject"}:
             assert cmd[cmd.index("--bundle") + 1] == "pb_test"
-        if step == "bundle":
+        if step == "bundle" and "--check-filler" in cmd:
             assert "--no-certify" in cmd and "--activate" not in cmd
         if step == "rag" and rag:
             Path(cmd[-1]).write_text(json.dumps({"metrics": rag}), encoding="utf-8")
@@ -248,11 +287,96 @@ def test_initialization_runs_six_and_seeds_new_baseline(init_gate):
     assert saved["segment"]["thresholds"] == policy["segment"]["thresholds"]
     assert saved["rag"]["measured"] == rag and saved["judge"]["version"] == "j-test"
     assert saved["metrics"]["lead_p90"]["value"] == 2.8
-    assert saved["headline"]["value"] == 85
+    assert saved["headline"]["value"] == 90
+    assert saved["initialization"]["commit"] == report["commit"] == "1" * 40
+    assert saved["created"].endswith("Z")
+    assert (
+        not {"baseline_compare", "regression"}
+        & saved["initialization"]["step_metrics"]["quality"].keys()
+    )
+    assert "--no-history" in report["steps"][3]["command"]
     assert len(saved["history"]) == 1 and saved["history"][0]["source"] != "obsolete"
     assert eval_gate.judge_quality_data(q, saved)[0]  # readable by normal gate
     assert invoke() == 2  # repeat does not run or overwrite
     assert run.call_count == 6
+
+
+@pytest.mark.parametrize("args", [(), ("--accept",)])
+def test_old_per_question_regression_blocks_only_old_modes(
+    init_gate, monkeypatch, args
+):
+    invoke, run, _, rag, _, target, orig, policy = init_gate
+    policy["rag"]["measured"] = rag
+    policy["segment"]["measured"] = {"lead_p90": 2.8}
+    orig.write_text(json.dumps(policy), encoding="utf-8")
+    old = orig.read_bytes()
+    monkeypatch.setattr(sys, "argv", ["eval_gate.py", *args])
+
+    assert eval_gate.main() == 1
+    (report,) = target.parent.glob("eval_gate_*.json")
+    q = json.loads(report.read_bytes())["steps"][3]["data"]
+    assert all(row["ok"] for row in q["baseline_compare"])
+    assert q["regression"]["regressed"] == ["q0", "q1", "q2", "q3"]
+    assert orig.read_bytes() == old
+    run.reset_mock()
+    assert invoke() == 0
+    assert run.call_count == 6
+    assert orig.read_bytes() == old
+    assert json.loads(target.read_bytes())["pass_ids"] == sorted(
+        set(policy["pass_ids"]) - set(q["failed_ids"])
+    )
+
+
+def test_initialization_does_not_open_old_baseline(init_gate, monkeypatch):
+    invoke, run, _, _, _, target, orig, _ = init_gate
+    import builtins
+
+    real_open = builtins.open
+
+    def open_file(path, *args, **kwargs):
+        assert Path(path) != orig, "must not read the old baseline"
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(eval_gate, "open", open_file, raising=False)
+    assert invoke() == 0
+    assert run.call_count == 6 and target.exists()
+
+
+def test_check_only_runs_six_without_publishing(init_gate):
+    invoke, run, _, _, _, target, *_ = init_gate
+    assert invoke("--check-only") == 0
+    assert run.call_count == 6 and not target.exists()
+    (report,) = target.parent.glob("eval_gate_*.json")
+    data = json.loads(report.read_bytes())
+    assert data["check_only"] and data["initialized_baseline"] is None
+    assert [row["state"] for row in data["steps"]] == ["pass"] * 6
+
+
+def test_missing_step_prevents_publication(init_gate, monkeypatch):
+    invoke, run, _, _, _, target, *_ = init_gate
+    monkeypatch.setattr(eval_gate, "STEPS", eval_gate.STEPS[:-1])
+    assert invoke() == 3
+    assert run.call_count == 5 and not target.exists()
+
+
+@pytest.mark.parametrize(
+    "fault", ["not-live", "wrong-text", "wrong-id", "missing-round", "missing-segment"]
+)
+def test_incomplete_or_wrong_current_quality_samples_are_rejected(init_gate, fault):
+    invoke, run, q, _, _, target, *_ = init_gate
+    live = q["live_quality"]
+    if fault == "not-live":
+        del q["live_quality"]
+    elif fault == "wrong-text":
+        live["question_digest"] = "other"
+    elif fault == "wrong-id":
+        live["rounds"][4]["ids"] = [*q["all_ids"][:-1], "different"]
+    elif fault == "missing-round":
+        live["rounds"].pop()
+    else:
+        live["rounds"][3]["exact_segments"] = 19
+    assert invoke() == 1
+    assert run.call_count == 6 and not target.exists()
 
 
 def test_inconsistent_step_fingerprint_never_initializes(init_gate):
@@ -370,7 +494,17 @@ def test_init_quality_hard_failure_still_executes_six_without_write(
 
 @pytest.mark.parametrize(
     "break_step",
-    ["pack", "rag-hard", "rag-stale", "input", "bundle", "inject", "timeout"],
+    [
+        "pack",
+        "rag-hard",
+        "rag-stale",
+        "input",
+        "bundle",
+        "bundle-partial",
+        "inject",
+        "inject-partial",
+        "timeout",
+    ],
 )
 def test_init_rejects_other_step_failure(init_gate, break_step, monkeypatch):
     invoke, run, _, rag, responses, target, _, _ = init_gate
@@ -382,6 +516,10 @@ def test_init_rejects_other_step_failure(init_gate, break_step, monkeypatch):
             json.dumps({"metrics": rag}), encoding="utf-8"
         )
         rag.clear()
+    elif break_step == "bundle-partial":
+        responses["bundle"][1]["cases"] = 12
+    elif break_step == "inject-partial":
+        responses["inject"][1]["benign_cases"] = 19
     elif break_step == "timeout":
         responses["pack"] = (-1, {})
     else:
@@ -504,7 +642,9 @@ def test_bundle_no_certify_executes_without_rewriting_package(tmp_path, monkeypa
 
 
 @pytest.mark.parametrize("violating_seeds", [{1}, {1, 2}])
-def test_bundle_standalone_and_gate_match(violating_seeds, gate, tmp_path, monkeypatch, capsys):
+def test_bundle_standalone_and_gate_match(
+    violating_seeds, gate, tmp_path, monkeypatch, capsys
+):
     import types
 
     from scripts import prompt_bundle_regression as bundle
@@ -556,7 +696,15 @@ def test_bundle_standalone_and_gate_match(violating_seeds, gate, tmp_path, monke
             build=lambda *args, **kwargs: {"ok": True, "reason": "valid"}
         ),
     )
-    standalone = ["bundle", "--json", "--bundle", "pb_test", "--repeat", "3", "--no-certify"]
+    standalone = [
+        "bundle",
+        "--json",
+        "--bundle",
+        "pb_test",
+        "--repeat",
+        "3",
+        "--no-certify",
+    ]
     gated = cmd[1:] + ["--bundle", "pb_test", "--no-certify"]
     passed = len(violating_seeds) == 1
     reports = []
