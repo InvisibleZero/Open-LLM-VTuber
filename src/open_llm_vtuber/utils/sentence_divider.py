@@ -249,8 +249,26 @@ def _split_long_segment(text: str, max_chars: int = 8, min_chars: int = 5) -> li
                 cuts.add(j)  # 连词开新一段
             start = j + 1
 
+    # 2026-12-18 切句器优化：智能识别"了"作为软切点，排除"为了"、"了解"等误切
+    for i, ch in enumerate(text):
+        if ch == "了":
+            # 排除"为了"、"由于了"（前一字是"为"或"由"）
+            if i > 0 and text[i - 1] in "为由":
+                continue
+            # 排除"了解"（后一字是"解"）
+            if i < len(text) - 1 and text[i + 1] == "解":
+                continue
+            cuts.add(i + 1)  # "了"留在前一段
+
     ok = sorted(c for c in cuts if min_chars <= _visible_len(text[:c]) <= max_chars)
     if not ok:
+        # 2026-12-18 兜底：找不到自然切点且长度>14字时，强制切分避免首音超标
+        # 切到14字确保剩余部分有>=2真字（如"沈清寒。"有3真字）
+        if _visible_len(text) > 14:
+            cut = 14
+            if _visible_len(text[cut:]) >= 2:
+                head, rest = text[:cut].strip(), text[cut:].strip()
+                return [head] + _split_long_segment(rest, max_chars, min_chars)
         return [text]  # 没有自然切点就整段留着，宁长不劈词
     cut = ok[0]
     if cut <= 0 or cut >= len(text):
