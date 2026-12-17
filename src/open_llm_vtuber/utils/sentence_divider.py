@@ -11,6 +11,8 @@ from loguru import logger
 
 # Constants for additional checks
 COMMAS = [
+    "：",  # 中文冒号（2026-12-18 切句器优化：解决 a5937b5aeeb8 超标问题）
+    ":",   # 英文冒号
     ",",
     "،",
     "，",
