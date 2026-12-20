@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 _ROOT = Path(__file__).resolve().parents[1]
-_MANIFEST = _ROOT / "doc" / "eval-baseline-current.manifest.json"
+_MANIFEST = _ROOT / "tests" / "fixtures" / "eval-baseline-current.manifest.json"
 
 
 class _ReproductionBlocked(Exception):

@@ -32,7 +32,9 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-DATASET_DIR = r"E:/_AI/Workspaces/World/shenqinghan"
+DATASET_DIR = os.environ.get(
+    "VTUBER_WORLD_DIR", os.path.join(ROOT, "Workspaces", "World", "shenqinghan")
+)
 DB_MAIN = os.path.join(DATASET_DIR, "world.db")
 PROBE_DIR = os.path.join(ROOT, "logs", "probe")
 

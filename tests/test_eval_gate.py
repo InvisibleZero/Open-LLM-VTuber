@@ -700,7 +700,7 @@ def test_bundle_standalone_and_gate_match(
         bundle,
         "CASES",
         [
-            next(c for c in bundle.CASES if c["id"] == "c1-father"),
+            next(c for c in bundle.CASES if c["id"].startswith("c1-father")),
             {"id": "pure", "q": "q2", "why": "test", "pure_judge": lambda _: True},
             {"id": "second", "q": "q3", "why": "test", "judge": lambda a: True},
         ],

@@ -22,7 +22,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(_HERE, ".."))
 LAYERS_PATH = os.path.join(_HERE, "layers.yaml")
 
 # 语料工作区：与 rag 那条链路用同一份（项目往上三层到 _AI）
-WORLD_DIR = os.path.normpath(
+WORLD_DIR = os.environ.get("VTUBER_WORLD_DIR") or os.path.normpath(
     os.path.join(PROJECT_ROOT, "..", "..", "..", "Workspaces", "World", "shenqinghan")
 )
 

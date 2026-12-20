@@ -4,7 +4,7 @@
 一旦落进桥就变成两处真源。这个脚本 import 桥、构造 LiveBridge、调它的
 `_is_at_me_question`，测的就是线上真正会跑的那份代码。
 
-跑法：.venv/Scripts/python.exe E:/_AI/z_Temp/eval_on_bridge.py
+跑法：python scripts/eval_reply_judge.py
 """
 
 import json

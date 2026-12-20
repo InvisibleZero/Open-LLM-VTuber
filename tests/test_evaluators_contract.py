@@ -521,7 +521,8 @@ def test_claim_matches_history_baseline():
     这里把那次数出来的一致性固化成回归：**以后新判据若开始误伤这批回答，这条会红**。
 
     为什么用 `logs/probe/` 而不是另存一份语料：那是「只增不改」的实测结果库，
-    比另抄一份样本更接近真实分布；被清掉时这条会明确报「语料不够」而不是静默跳过。
+    比另抄一份样本更接近真实分布。历史日志不入公开仓库：本机有历史时照常断言，
+    干净 clone 没有 logs/probe 时明确 skip，不伪装成通过。
     """
     import glob
     import json
@@ -535,9 +536,13 @@ def test_claim_matches_history_baseline():
         for r in d.get("detail") or []:
             if isinstance(r, dict) and r.get("answer"):
                 answers.add(r["answer"])
-    assert len(answers) >= 100, "历史语料太少（%d 条）：logs/probe 被清过？" % len(
-        answers
-    )
+    if len(answers) < 100:
+        import pytest
+
+        pytest.skip(
+            "历史回答日志不入库（logs/probe 不存在或为空，当前 %d 条）；"
+            "这条契约只在本机有实测历史时运行" % len(answers)
+        )
 
     bad = [
         (a[:40], score_answer(a)["a_hits"])

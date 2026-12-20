@@ -3,8 +3,8 @@
 用法：
 
     python scripts/rag_build.py
-    python scripts/rag_build.py --md E:/_AI/Workspaces/World/shenqinghan/world.md \
-                               --db E:/_AI/Workspaces/World/shenqinghan/world.db
+    python scripts/rag_build.py --md Workspaces/World/shenqinghan/world.md \
+                               --db Workspaces/World/shenqinghan/world.db
 
 退出码：0 成功 / 2 语料解析出 0 条或有行被跳过（跳过就要看一眼，可能是格式写坏了）。
 """

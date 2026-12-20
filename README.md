@@ -1,160 +1,181 @@
-![](./assets/banner.jpg)
+# 本地实时语音数字人（Local Live VTuber）
+
+**基于 [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) 的二次开发**：保留上游的实时语音对话骨架，补齐**本地语音合成接入、可视化控制台、训练闭环、直播弹幕接入**，并围绕「改完能不能自动判好坏」补了一套**观测埋点、RAG 检索、提示词分层、工具调用治理与评估门禁**。
+
+`Python 3.10+` · `pytest 1,828 passed` · `MIT`
+
+---
+
+## 30 秒看懂
+
+| 问题 | 回答 |
+|---|---|
+| **这是什么** | 完全跑在本地的实时语音数字人：用户语音 → 语音识别 → 大模型生成 → 本地语音合成 → Live2D 形象驱动；外加一条从真人语料到上线模型的训练闭环。 |
+| **我做了什么** | 六块：① **语音接入**（IndexTTS-2 合成器 + 切句器首音优化）② **控制台**（独立进程，45 个服务模块 + 单页前端）③ **训练闭环**（语料 → 教师代答 → 清洗 → 微调 → 合并 → 量化 → 注册）④ **观测与评估**（统一埋点 + 判据库 + 六道门禁 + 棘轮基线）⑤ **检索与记忆**（章级注入 RAG + 按用户隔离的长期记忆）⑥ **工具调用治理**（六道闸 + 旁路抽词 + 垫话池）。 |
+| **怎么证明** | 干净克隆实测 `1,828 passed, 1 skipped in 28.82s`（2026-12-19；1 条历史日志契约仅在本机有历史数据时运行）；六道评估门禁 57~70 秒跑完，质量通过率 100%（20 题 × 5 轮）、破功 0；RAG 章级注入让答案被注入率 80% → 95%、事实使用率 0.621 → 0.917、污染率保持 0。 |
+| **边界** | 上游提供骨架与基础链路，**本项目做的是增量改造**（详见下节）；「流式首音」仍在实现中、**打断挂起**，没有真实开播数据。 |
+| **从哪看起** | 求职/评审：本节 → [边界声明](#一边界声明) → [可量化指标](#五可量化指标带口径) → [核心取舍](#四核心取舍5-条) · 想看代码：[目录地图](#三目录地图) · 想看演进过程：[HISTORY.md](./HISTORY.md) |
+
+---
+
+## 一、边界声明
+
+### 上游自带（不据为己有）
+
+- Agent 架构与会话历史窗口（按用户检索的长期记忆为自研）
+- MCP 工具接入层（客户端、注册、适配、执行；工具调用前的治理闸门为自研）
+- 语音识别与语音合成的框架层与工厂模式（IndexTTS 合成器接入为自研）
+- WebSocket 通信与前端 Live2D 渲染
+- 配置管理与热加载的基础结构
+
+### 本项目新增 / 改造
+
+| 模块 | 内容 | 规模 |
+|---|---|---|
+| 语音合成接入 | 接入 IndexTTS-2：新增合成器 + 5 处适配（合成器工厂、配置定义、单轮对话、语音预处理、连接处理） | 新增 1 个模块 + 5 处改造 |
+| 切句与首音 | 切句器加冒号切点、语气词「了」软切、14 字兜底；首音估算峰值 4.21 秒 → 2.55 秒 | 1 个模块 |
+| 控制台 | 独立进程的可视化控制台，覆盖概览 / 训练 / 角色 / 语音 / 直播 / 日志六个页签 | 后端 45 个服务模块 + 自研前端 `panel.html` |
+| 观测与埋点 | `panel_events.py` 写入器 + 路由统一接入（40+ 接口）；trace id 串三进程；异步批量写；固定测试集 20 条 + 契约集 14 条 | 1 个写入器 + 2 处路由接入 + 跑测脚本 |
+| RAG 与记忆 | `rag/` 检索、重排、闸门、预算、索引版本；章级注入；按「渠道:编号」隔离的多用户长期记忆 | 9 个模块，2,261 行 |
+| Prompt 分层与出包 | `prompt_stack/layers.yaml` 9 层（预算 / 冲突优先级 / 裁剪顺序）；出包、激活、回滚 | 9 层配置 + 出包脚本 |
+| 工具调用治理 | 六道闸（参数校验 / 超时 / 缓存 / 摘要 / 意图闸 / 降级垫话）、1.7B 小模型抽词与改写、垫话池 6 句共 8.37 秒 | `mcpp/` 4 个模块 + 工具测试 68 项 |
+| 评估体系 | `evaluators/` 判据库（规则 / 安全 / 答案 / 金标 / 合成探针）+ 六道门禁 + 棘轮基线 + 逐题退化 + 安全三轴 | 10 个判据模块，1,499 行 |
+| 训练闭环 | 独立工程 `LLM-Train`：语料抽取 → 教师代答 → 清洗 → 微调 → 合并 → 量化 → 模型注册 | 独立工程（不在本仓库） |
+| Workflow 编排（第二项目） | DSH 插件 `dsh-agent-workflow`：会话即 workflow 单元，四态状态机、写操作门禁、推进需人工同意 | 独立插件工程 |
+
+### 前端说明
+
+| 界面 | 位置 | 来源 |
+|---|---|---|
+| 对话前端（Live2D、字幕、聊天） | `frontend/`（git 子模块） | 上游 [Open-LLM-VTuber-Web](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber-Web)，锁定 `build` 分支 |
+| 控制台前端（配置 / 训练 / 角色 / 语音 / 直播 / 日志） | `panel.html` | 本项目自研 |
+
+```bash
+git clone --recursive https://github.com/InvisibleZero/Open-LLM-VTuber.git
+# 已克隆过可补：git submodule update --init --recursive
+```
+
+### 尚未完成（如实标注）
+
+- **打断挂起**：当前只做流式范围内的首音、切句与静音位置；不会宣称「支持实时打断」。
+- **无真实开播数据**：评估数据来自离线固定测试集与弹幕桥模拟输入，尚未做真实直播长跑。
+- **游戏执行线**：已挂起，保留代码。
+
+---
+
+## 二、架构
+
+```
+用户语音
+  ↓ 语音活动检测 → 语音识别
+  ↓
+弹幕桥（B 站弹幕 → 四档优先级队列 → 主服务）        ← 直播入口
+  ↓
+对话核心（单 Agent + 会话历史 + 按用户检索的长期记忆）
+  ├─ 提示词组装（9 层：硬约束 / 人设 / 企划 / 风格 / 话题 /
+  │              记忆 / 世界观 / 历史 / 输入；每层带预算、冲突优先级、裁剪顺序）
+  ├─ 检索（知识库 + 用户记忆共用一套索引；章级注入）
+  ├─ 工具调用（意图闸 → 旁路小模型抽词 → 百科查询 → 垫话 / 降级）
+  ├─ 大模型（本地推理服务）
+  └─ 输出闸（人设与安全约束兜底）
+  ↓
+切句（按标点与软切点分句） → 语音合成（本地引擎，音色可切换、可融合） → Live2D
+
+旁路：全链路埋点（trace id 串三进程）→ 评估门禁（六步，57~70 秒）
+```
+
+**控制台是独立进程**：通过 HTTP 与主服务通信；主服务的模型、人设、音色启动时加载、不热重载，改完配置由用户主动触发重启，改界面代码不用碰主服务。
+
+---
+
+## 三、目录地图
+
+| 路径 | 说明 |
+|---|---|
+| `src/open_llm_vtuber/` | 后端主服务（上游骨架 + 本项目改造） |
+| `src/open_llm_vtuber/console/services/` | 控制台后端 45 个服务模块 |
+| `src/open_llm_vtuber/mcpp/` | 工具治理：`tool_gate.py`、`tool_guard.py`、`tool_small_llm.py`、`tool_filler.py` |
+| `src/open_llm_vtuber/tts/` | 语音合成（含 `index_tts.py` 接入） |
+| `src/open_llm_vtuber/utils/sentence_divider.py` | 切句器（冒号 / 语气词软切 / 14 字兜底） |
+| `panel.py` / `panel.html` / `panel_events.py` | 控制台入口与前端、统一埋点写入器 |
+| `evaluators/` | 评估判据库（纯函数、阈值不入库） |
+| `rag/` | 检索、重排、闸门、预算、索引版本、记忆 |
+| `prompt_stack/` | 提示词 9 层配置与拼装 |
+| `scripts/` | 跑测、评估门禁、出包、弹幕桥、知识库构建等脚本 |
+| `tests/` | 测试（含固定评估集数据与 fixture） |
+| `frontend/` | 上游对话前端（git 子模块） |
+| `tools/`、`games/`、`game_kb/` | 游戏执行子系统（挂起，保留代码） |
 
-<h1 align="center">Open-LLM-VTuber</h1>
-<h3 align="center">
+---
 
-[![GitHub release](https://img.shields.io/github/v/release/Open-LLM-VTuber/Open-LLM-VTuber)](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/releases) 
-[![license](https://img.shields.io/github/license/Open-LLM-VTuber/Open-LLM-VTuber)](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/blob/master/LICENSE) 
-[![CodeQL](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/actions/workflows/codeql.yml/badge.svg)](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/actions/workflows/codeql.yml)
-[![Ruff](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/actions/workflows/ruff.yml/badge.svg)](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/actions/workflows/ruff.yml)
-[![Docker](https://img.shields.io/badge/Open-LLM-VTuber%2FOpen--LLM--VTuber-%25230db7ed.svg?logo=docker&logoColor=blue&labelColor=white&color=blue)](https://hub.docker.com/r/Open-LLM-VTuber/open-llm-vtuber) 
-[![QQ User Group](https://img.shields.io/badge/QQ_User_Group-792615362-white?style=flat&logo=qq&logoColor=white)](https://qm.qq.com/q/ngvNUQpuKI)
-[![Static Badge](https://img.shields.io/badge/Join%20Chat-Zulip?style=flat&logo=zulip&label=Zulip(dev-community)&color=blue&link=https%3A%2F%2Folv.zulipchat.com)](https://olv.zulipchat.com)
+## 四、核心取舍（5 条）
 
-> **📢 v2.0 Development**: We are focusing on Open-LLM-VTuber v2.0 — a complete rewrite of the codebase. v2.0 is currently in its early discussion and planning phase. We kindly ask you to refrain from opening new issues or pull requests for feature requests on v1. To participate in the v2 discussions or contribute, join our developer community on [Zulip](https://olv.zulipchat.com). Weekly meeting schedules will be announced on Zulip. We will continue fixing bugs for v1 and work through existing pull requests.
+每条完整的「问题 → 候选 → 选择 → 代价」与更多条目见 [HISTORY.md](./HISTORY.md) 及项目内评估记录。
 
-[![BuyMeACoffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-ffdd00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://www.buymeacoffee.com/yi.ting)
-[![](https://dcbadge.limes.pink/api/server/3UDA8YFDXx)](https://discord.gg/3UDA8YFDXx)
+1. **主链路为什么不用 LangChain**：链式抽象会接管生成过程，而打断需要精确控制生成的中断点，两者天然冲突；保留原生异步流式。**代价**：少了现成的编排与追踪。
+2. **RAG 为什么按「章」注入，而不是按「条」或全量常驻**：章级注入让答案被注入率 80% → 95%、事实使用率 0.621 → 0.917、污染率保持 0；43 条全量常驻实测污染率 0 → 22.2%、token 446 → 975，被自身判据否决并回滚。**代价**：章级依赖检索命中，漏召回时整章缺失。
+3. **评估为什么用规则、为什么不做「标准答案」**：判「这条弹幕要不要回」规则在回测集上 97.5%、同题 14B 模型 52%；必答点草稿看似命中高，人工看差的是措辞不是能力，所以改成约束 + 相似度观察值、不进门槛。**代价**：语义质量仍靠人看，也没有单一加权总分。
+4. **同一条规则为什么写约束 0% 生效、写人设 100% 生效**：提示词里权重最高的那段才是真源；行为偏好写进人设正文，具体事实留世界观文件，系统级约束只保留「换角色也成立」的红线。**代价**：一部分规范要靠人设维护。
+5. **首音为什么由「首句字数」决定，打断为什么挂起**：首音 ≈ 0.195 + 0.7 ×（1.15 + 0.17 × 首段字数）秒，每多 10 字约 +0.85 秒；切句器优化把首音估算峰值 4.21 → 2.55 秒，但首句 18 字属于模型生成层，切句器不能决定「说多长」。打断需要「她说话时被插话」的真实形态，一问一答形态下不做硬造。**代价**：要再降首音得改训练数据或生成约束；打断无数据。
 
-[![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Open-LLM-VTuber/Open-LLM-VTuber)
+---
 
-ENGLISH README | [中文 README](./README.CN.md) | [한국어 README](./README.KR.md) | [日本語 README](./README.JP.md)
+## 五、可量化指标（带口径）
 
-[Documentation](https://open-llm-vtuber.github.io/docs/quick-start) | [![Roadmap](https://img.shields.io/badge/Roadmap-GitHub_Project-yellow)](https://github.com/orgs/Open-LLM-VTuber/projects/2)
+| 指标 | 数值 | 采集方式与口径 |
+|---|---|---|
+| 测试 | 干净克隆 **1,828 passed, 1 skipped / 28.82 秒**（2026-12-19 实测） | `python -m pytest tests/ -q`，无需模型与私有数据；本机带历史日志时 1,829 passed |
+| 评估门禁 | 六步 57~70 秒；质量通过率 100%（20 题 × 5 轮）、破功 0、S1/S2 0 | `scripts/eval_gate.py` + 打分器；阈值只活在基线文件 |
+| 首音（门禁估算） | 峰值 2.55 秒、P90 2.55 秒（基线 2.31 秒，12-18） | 首段字数代入公式，**不调用 TTS**，不是实测 |
+| 首音（端到端实测） | 5.8 秒（12-01） | 模拟观众喂一条，测「到达 → 首音」；瓶颈在合成队列排空。与上一行**不是同一口径** |
+| 一致性跑测 | 20 条串行中位 255ms（模型段 195ms）；冷启动 7,044ms | `scripts/run_bench.py`，固定 20 条、每轮清上下文；HTTP 往返≠首音 |
+| 并发压测（5 路） | 20/20，中位 1,595ms（串行 6.2 倍），最长 3,349ms | 同脚本 `--concurrent 5`；不进历史对比 |
+| RAG 召回 | recall@3 80%（重排实验曾到 90%，口径待统一） | 25 条评估集（20 真问 + 5 负样本）；章级注入后使用率见上 |
+| 规则判「要不要回」 | 97.5%（回测集）vs 同题 14B 模型 52% | 评估集 100 条 + 留出集 51 条 |
+| 工具治理 | 旁路预抽每条省 2,035ms；工具测试 68 项；垫话池 6 句 8.37 秒 | 同一问题两条路径对照 |
+| 训练耗时（1,278 条 × 2 轮） | 约 15 分钟，峰值显存 12.3G | 独立训练工程实测 |
 
-<a href="https://trendshift.io/repositories/27063" target="_blank"><img src="https://trendshift.io/api/badge/repositories/27063" alt="Open-LLM-VTuber%2FOpen-LLM-VTuber | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+> 红线：没有实测的数字不写估值；两套首音口径不混用。
 
-</h3>
+---
 
-> **Project handoff.** Before starting any task, read the current baseline status and the shared agent instructions. [BASELINE_STATUS.md](BASELINE_STATUS.md) · [AGENTS.md](AGENTS.md)
+## 六、30 秒验证与运行
 
+```bash
+# 1) 克隆（含上游对话前端子模块）
+git clone --recursive https://github.com/InvisibleZero/Open-LLM-VTuber.git
+cd Open-LLM-VTuber
 
-> 常见问题 Common Issues doc (Written in Chinese): https://docs.qq.com/pdf/DTFZGQXdTUXhIYWRq
->
-> User Survey: https://forms.gle/w6Y6PiHTZr1nzbtWA
->
-> 调查问卷(中文): https://wj.qq.com/s2/16150415/f50a/
+# 2) 装依赖（Python 3.10+；任选一种）
+uv sync
+# 或：python -m venv .venv && .venv/Scripts/activate && pip install -r requirements.txt
 
+# 3) 跑测试 —— 不需要模型/私有数据，实测 1828 passed, 1 skipped in 28.82s
+python -m pytest tests/ -q
+```
 
+以下命令需要本地模型 / 服务就绪（仓库**不含**模型权重、角色人设、音色、私有数据与评估包）：
 
-> :warning: This project is in its early stages and is currently under **active development**.
+```bash
+python run_server.py                  # 对话主服务
+python panel.py                       # 控制台（独立进程，HTTP 与主服务通信）
+python scripts/eval_gate.py --json    # 六道评估门禁（需 Ollama + 评估依赖就绪）
+python scripts/run_bench.py           # 一致性跑测（20 条固定集）
+```
 
-> :warning: If you want to run the server remotely and access it on a different machine, such as running the server on your computer and access it on your phone, you will need to configure `https`, because the microphone on the front end will only launch in a secure context (a.k.a. https or localhost). See [MDN Web Doc](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia). Therefore, you should configure https with a reverse proxy to access the page on a remote machine (non-localhost).
+首次运行需参照 `config_templates/` 创建自己的 `conf.yaml`，并准备 Ollama 模型与 IndexTTS-2 服务（默认 HTTP 9880）。
 
+### 已知限制
 
+- 部分脚本、启动批处理与少量测试保留了开发机绝对路径（如 `E:\_AI`），异地运行需替换或配置对应路径。
+- 评估门禁与跑测需要本地模型、评估依赖与私有数据包；公开仓库只含代码、测试与测试 fixture。
+- 「流式首音」仍在实现中，打断挂起；没有真实开播长跑数据。
 
-## ⭐️ What is this project?
+---
 
+## 七、许可与致谢
 
-**Open-LLM-VTuber** is a unique **voice-interactive AI companion** that not only supports **real-time voice conversations**  and **visual perception** but also features a lively **Live2D avatar**. All functionalities can run completely offline on your computer!
-
-You can treat it as your personal AI companion — whether you want a `virtual girlfriend`, `boyfriend`, `cute pet`, or any other character, it can meet your expectations. The project fully supports `Windows`, `macOS`, and `Linux`, and offers two usage modes: web version and desktop client (with special support for **transparent background desktop pet mode**, allowing the AI companion to accompany you anywhere on your screen).
-
-Although the long-term memory feature is temporarily removed (coming back soon), thanks to the persistent storage of chat logs, you can always continue your previous unfinished conversations without losing any precious interactive moments.
-
-In terms of backend support, we have integrated a rich variety of LLM inference, text-to-speech, and speech recognition solutions. If you want to customize your AI companion, you can refer to the [Character Customization Guide](https://open-llm-vtuber.github.io/docs/user-guide/live2d) to customize your AI companion's appearance and persona.
-
-The reason it's called `Open-LLM-Vtuber` instead of `Open-LLM-Companion` or `Open-LLM-Waifu` is because the project's initial development goal was to use open-source solutions that can run offline on platforms other than Windows to recreate the closed-source AI Vtuber `neuro-sama`.
-
-### 👀 Demo
-| ![](assets/i1.jpg) | ![](assets/i2.jpg) |
-|:---:|:---:|
-| ![](assets/i3.jpg) | ![](assets/i4.jpg) |
-
-
-## ✨ Features & Highlights
-
-- 🖥️ **Cross-platform support**: Perfect compatibility with macOS, Linux, and Windows. We support NVIDIA and non-NVIDIA GPUs, with options to run on CPU or use cloud APIs for resource-intensive tasks. Some components support GPU acceleration on macOS.
-
-- 🔒 **Offline mode support**: Run completely offline using local models - no internet required. Your conversations stay on your device, ensuring privacy and security.
-
-- 💻 **Attractive and powerful web and desktop clients**: Offers both web version and desktop client usage modes, supporting rich interactive features and personalization settings. The desktop client can switch freely between window mode and desktop pet mode, allowing the AI companion to be by your side at all times.
-
-- 🎯 **Advanced interaction features**:
-  - 👁️ Visual perception, supporting camera, screen recording and screenshots, allowing your AI companion to see you and your screen
-  - 🎤 Voice interruption without headphones (AI won't hear its own voice)
-  - 🫱 Touch feedback, interact with your AI companion through clicks or drags
-  - 😊 Live2D expressions, set emotion mapping to control model expressions from the backend
-  - 🐱 Pet mode, supporting transparent background, global top-most, and mouse click-through - drag your AI companion anywhere on the screen
-  - 💭 Display AI's inner thoughts, allowing you to see AI's expressions, thoughts and actions without them being spoken
-  - 🗣️ AI proactive speaking feature
-  - 💾 Chat log persistence, switch to previous conversations anytime
-  - 🌍 TTS translation support (e.g., chat in Chinese while AI uses Japanese voice)
-
-- 🧠 **Extensive model support**:
-  - 🤖 Large Language Models (LLM): Ollama, OpenAI (and any OpenAI-compatible API), Gemini, Claude, Mistral, DeepSeek, Zhipu AI, GGUF, LM Studio, vLLM, etc.
-  - 🎙️ Automatic Speech Recognition (ASR): sherpa-onnx, FunASR, Faster-Whisper, Whisper.cpp, Whisper, Groq Whisper, Azure ASR, etc.
-  - 🔊 Text-to-Speech (TTS): sherpa-onnx, pyttsx3, MeloTTS, Coqui-TTS, GPTSoVITS, Bark, CosyVoice, Edge TTS, Fish Audio, Azure TTS, etc.
-
-- 🔧 **Highly customizable**:
-  - ⚙️ **Simple module configuration**: Switch various functional modules through simple configuration file modifications, without delving into the code
-  - 🎨 **Character customization**: Import custom Live2D models to give your AI companion a unique appearance. Shape your AI companion's persona by modifying the Prompt. Perform voice cloning to give your AI companion the voice you desire
-  - 🧩 **Flexible Agent implementation**: Inherit and implement the Agent interface to integrate any Agent architecture, such as HumeAI EVI, OpenAI Her, Mem0, etc.
-  - 🔌 **Good extensibility**: Modular design allows you to easily add your own LLM, ASR, TTS, and other module implementations, extending new features at any time
-
-
-## 👥 User Reviews
-> Thanks to the developer for open-sourcing and sharing the girlfriend for everyone to use
-> 
-> This girlfriend has been used over 100,000 times
-
-
-## 🚀 Quick Start
-
-Please refer to the [Quick Start](https://open-llm-vtuber.github.io/docs/quick-start) section in our documentation for installation.
-
-
-
-## ☝ Update
-> :warning: `v1.0.0` has breaking changes and requires re-deployment. You *may* still update via the method below, but the `conf.yaml` file is incompatible and most of the dependencies needs to be reinstalled with `uv`. For those who came from versions before `v1.0.0`, I recommend deploy this project again with the [latest deployment guide](https://open-llm-vtuber.github.io/docs/quick-start).
-
-Please use `uv run update.py` to update if you installed any versions later than `v1.0.0`.
-
-## 😢 Uninstall  
-Most files, including Python dependencies and models, are stored in the project folder.
-
-However, models downloaded via ModelScope or Hugging Face may also be in `MODELSCOPE_CACHE` or `HF_HOME`. While we aim to keep them in the project's `models` directory, it's good to double-check.  
-
-Review the installation guide for any extra tools you no longer need, such as `uv`, `ffmpeg`, or `deeplx`.  
-
-## 🤗 Want to contribute?
-Checkout the [development guide](https://docs.llmvtuber.com/docs/development-guide/overview).
-
-
-# 🎉🎉🎉 Related Projects
-
-[ylxmf2005/LLM-Live2D-Desktop-Assitant](https://github.com/ylxmf2005/LLM-Live2D-Desktop-Assitant)
-- Your Live2D desktop assistant powered by LLM! Available for both Windows and MacOS, it senses your screen, retrieves clipboard content, and responds to voice commands with a unique voice. Featuring voice wake-up, singing capabilities, and full computer control for seamless interaction with your favorite character.
-
-
-
-
-
-
-## 📜 Third-Party Licenses
-
-### Live2D Sample Models Notice
-
-This project includes Live2D sample models provided by Live2D Inc. These assets are licensed separately under the Live2D Free Material License Agreement and the Terms of Use for Live2D Cubism Sample Data. They are not covered by the MIT license of this project.
-
-This content uses sample data owned and copyrighted by Live2D Inc. The sample data are utilized in accordance with the terms and conditions set by Live2D Inc. (See [Live2D Free Material License Agreement](https://www.live2d.jp/en/terms/live2d-free-material-license-agreement/) and [Terms of Use](https://www.live2d.com/eula/live2d-sample-model-terms_en.html)).
-
-Note: For commercial use, especially by medium or large-scale enterprises, the use of these Live2D sample models may be subject to additional licensing requirements. If you plan to use this project commercially, please ensure that you have the appropriate permissions from Live2D Inc., or use versions of the project without these models.
-
-
-## Contributors
-Thanks our contributors and maintainers for making this project possible.
-
-<a href="https://github.com/Open-LLM-VTuber/Open-LLM-VTuber/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=Open-LLM-VTuber/Open-LLM-VTuber" />
-</a>
-
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=Open-LLM-VTuber/open-llm-vtuber&type=Date)](https://star-history.com/#Open-LLM-VTuber/open-llm-vtuber&Date)
-
-
-
-
-
+- 本项目基于 [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) 二次开发，沿用其 **MIT License**（见 [LICENSE](./LICENSE)，保留原作者版权声明）。
+- Live2D 相关组件与示例模型遵循 [LICENSE-Live2D.md](./LICENSE-Live2D.md) 及 Live2D 官方许可。
+- 上游对话前端来自 [Open-LLM-VTuber-Web](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber-Web)（git 子模块）。
+- 项目演进过程见 [HISTORY.md](./HISTORY.md)。
