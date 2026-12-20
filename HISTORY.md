@@ -129,7 +129,7 @@
 
 ### 2026-12-19 ｜ 公开版整理
 
-- 移出内部文档与评审记录（仅保留面向外部的 README 与 HISTORY）；重写面试官视角 README；把 `.gitignore` 之外的私有资产（配置 / 人设 / 音色 / 语料 / 日志 / 出包）全部留在仓库外。
+- 移出内部文档与评审记录（仅保留面向外部的 README 与 HISTORY）；重写 README；把 `.gitignore` 之外的私有资产（配置 / 人设 / 音色 / 语料 / 日志 / 出包）全部留在仓库外。
 - 清理本机绝对路径（3 个脚本改为相对 / 可配置写法）；测试引用的基线清单与世界文件移入 `tests/fixtures/`（新增最小世界观 fixture + `VTUBER_WORLD_DIR` 覆盖），修复 1 处与旧 case id 绑定的测试；历史日志契约在无日志的干净克隆里明确 skip。
 - **回归**：`python -m pytest tests/ -q` → 干净克隆 **1,828 passed, 1 skipped in 28.82s**（本机带历史日志时 1,829 passed）。
 
