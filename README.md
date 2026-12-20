@@ -158,6 +158,22 @@ python scripts/run_bench.py           # 一致性跑测（20 条固定集）
 - 评估门禁与跑测需要本地模型、评估依赖与私有数据包；公开仓库只含代码、测试与测试 fixture。
 - 「流式首音」仍在实现中，打断挂起；没有真实开播长跑数据。
 
+### 不纳入版本库的本地文件
+
+以下内容只在本地（或本地备份）保留，不提交到 Git（规则见 [`.gitignore`](./.gitignore)）：
+
+| 类别 | 路径 / 规则 | 说明 |
+|---|---|---|
+| 私有配置与凭据 | `conf.yaml`（及 `conf.yaml.backup`、`*.bak*`）、`mcp_servers.json`、`.env*`、`*.key` / `*.pem` / `*.p12` / `*.pfx`、`credentials.json`、`api_keys.py`、`private/` | 含本机服务地址、B 站 SESSDATA / room_ids、API key 等 |
+| 角色人设与训练档案 | `persona_lib.json`、`train_lib.json`（及各自备份）、`live_profile_lib.json` / `live_profile_state.json`、`live_program_lib.json` / `live_program_state.json` / `live_topic_state.json`、`prompt_bundle_state.json` | 角色正文、训练提示、直播档案进度 |
+| 出包与音色资产 | `prompt_bundles/`、`prompt_bundles_archive/`、`live_profiles_archive/`、`models/*`（本机为指向本地模型目录的符号链接） | 冻结包、模型权重与音色素材 |
+| 对话与运行数据 | `logs/`（事件 / 轮次快照 / 探针结果）、`chat_history/`、`chat_test_history.json`、`runs/`、`cache/`、`z_Temp/`、`instrumentation*.json` | 埋点快照、对话历史与跑测产物 |
+| 内部文档与交接说明 | `doc/`、`AGENTS.md`、`CLAUDE.md`、`BASELINE_STATUS.md`、`.gemini/`、`.cursor/`、`.github/` | 当前树已移除（历史提交中仍可查看，见 [HISTORY.md](./HISTORY.md)） |
+| 缓存与构建产物 | `.venv/`、`__pycache__/`、`.pytest_cache/`、`.ruff_cache/`、`tests/.tmp/`、`**/bin/`、`**/obj/`、`*.egg-info/`、`ruff_report.json` | 可重建 |
+| 仓库外本地目录 | `Projects/VTuber/doc`（内部台账 / 评审 / 复盘）、`Workspaces`（世界设定 / 人设 / 语料） | 不在代码仓库内，天然不入库 |
+
+> `tests/fixtures/`（最小测试数据）与 `assets/filler/`（垫话音频）属于可公开的测试 / 功能资产，会随仓库提交。
+
 ---
 
 ## 六、许可与致谢
