@@ -167,6 +167,7 @@ python scripts/run_bench.py           # 一致性跑测（20 条固定集）
 | 私有配置与凭据 | `conf.yaml`（及 `conf.yaml.backup`、`*.bak*`）、`mcp_servers.json`、`.env*`、`*.key` / `*.pem` / `*.p12` / `*.pfx`、`credentials.json`、`api_keys.py`、`private/` | 含本机服务地址、B 站 SESSDATA / room_ids、API key 等 |
 | 角色人设与训练档案 | `persona_lib.json`、`train_lib.json`（及各自备份）、`live_profile_lib.json` / `live_profile_state.json`、`live_program_lib.json` / `live_program_state.json` / `live_topic_state.json`、`prompt_bundle_state.json` | 角色正文、训练提示、直播档案进度 |
 | 出包与音色资产 | `prompt_bundles/`、`prompt_bundles_archive/`、`live_profiles_archive/`、`models/*`（本机为指向本地模型目录的符号链接） | 冻结包、模型权重与音色素材 |
+| 非默认本地素材 | `backgrounds/*`（保留默认图与 README）、`characters/*`（保留默认角色与 README）、`live2d-models/*`（保留 `mao_pro` / `shizuku`）、`avatars/*` | 仅保留上游默认示例；本地新增的角色 / 背景 / 模型不入库 |
 | 对话与运行数据 | `logs/`（事件 / 轮次快照 / 探针结果）、`chat_history/`、`chat_test_history.json`、`runs/`、`cache/`、`z_Temp/`、`instrumentation*.json` | 埋点快照、对话历史与跑测产物 |
 | 内部文档与交接说明 | `doc/`、`AGENTS.md`、`CLAUDE.md`、`BASELINE_STATUS.md`、`.gemini/`、`.cursor/`、`.github/` | 当前树已移除（历史提交中仍可查看，见 [HISTORY.md](./HISTORY.md)） |
 | 缓存与构建产物 | `.venv/`、`__pycache__/`、`.pytest_cache/`、`.ruff_cache/`、`tests/.tmp/`、`**/bin/`、`**/obj/`、`*.egg-info/`、`ruff_report.json` | 可重建 |
