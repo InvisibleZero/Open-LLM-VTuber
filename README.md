@@ -1,5 +1,7 @@
 # 本地实时语音数字人（Local Live VTuber）
 
+观众反馈登记：仓库根运行 `.venv/Scripts/python.exe -m scripts.optimization_case --new "脱敏症状"`，本地保存症状并生成案号，不代表已查明原因。无权限时请向用户说明用途并申请本次执行权限。查询案号、模型调优与离线演练见 [调优能力地图](doc/optimization-map.md)。
+
 **基于 [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) 的二次开发**：保留上游的实时语音对话骨架，补齐**本地语音合成接入、可视化控制台、训练闭环、直播弹幕接入**，并围绕「改完能不能自动判好坏」补了一套**观测埋点、RAG 检索、提示词分层、工具调用治理与评估门禁**。
 
 `Python 3.10+` · `pytest 1,828 passed` · `MIT`

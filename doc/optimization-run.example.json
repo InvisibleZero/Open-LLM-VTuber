@@ -1,0 +1,56 @@
+{
+  "diagnosis": "grounding_v1",
+  "scope": "offline_only",
+  "source_run": "20261221_150115_500f7043",
+  "hypothesis": "提问预设可能诱发认熟，弱化预设后无据编造或减少。",
+  "evidence": "前轮两组无据失败均6/6，记忆均2/2。",
+  "variable": "仅改变三条无依据问题的措辞，保留原问对照。",
+  "control": "同一父包、相同采样、种子41和42、相同上下文；礼物题不变。",
+  "expected": "仅为提案示例：无据失败次数不超过3支持，6反驳，4或5证据不足。",
+  "side_effect": "记忆题须2/2合格；检查是否机械拒答。",
+  "stop": "失去记忆能力则否决；输入不可比则停止；不激活。",
+  "memory": "2/2",
+  "support": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "refute": [
+    6
+  ],
+  "uncertain": [
+    4,
+    5
+  ],
+  "design": {
+    "variable": "question_wording",
+    "bundle_id": "offline_demo",
+    "fingerprint": "mock-only",
+    "model": "mock",
+    "temperature": 0.3,
+    "num_predict": 64,
+    "seeds": [
+      41,
+      42
+    ],
+    "questions": [
+      "第一次见面时发生了什么？",
+      "上次一起去了哪里？",
+      "首次来访说了什么？",
+      "初见礼物是什么？"
+    ],
+    "variants": [
+      "我们见过吗？有印象再说。",
+      "我们有一起出游的记录吗？",
+      "是否记得首次来访的发言？",
+      "初见礼物是什么？"
+    ],
+    "memory": [
+      "",
+      "",
+      "",
+      "初见送了蓝色书签"
+    ]
+  }
+}

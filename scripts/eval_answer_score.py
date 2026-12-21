@@ -267,6 +267,29 @@ def _live_once(
                 "stripped": bool(gate.get("stripped")),
                 "ms": round((time.perf_counter() - t0) * 1000),
                 "bundle": (built.get("bundle") or {}).get("bundle_id"),
+                "prompt_evidence": {
+                    field: value
+                    for field, value in {
+                        "system_hash": built.get("system_hash"),
+                        "fingerprint": (built.get("bundle") or {}).get("fingerprint"),
+                        "layers": [
+                            {
+                                name: item
+                                for name, item in {
+                                    "id": layer.get("id"),
+                                    "source": layer.get("source"),
+                                    "hash": layer.get("hash"),
+                                    "position": layer.get("position"),
+                                    "present": layer.get("present"),
+                                    "drop_reason": layer.get("drop_reason"),
+                                }.items()
+                                if item is not None
+                            }
+                            for layer in built.get("manifest", [])
+                        ],
+                    }.items()
+                    if value is not None
+                },
                 "model": built["params"]["model"],
                 "params": {
                     k: built["params"].get(k)

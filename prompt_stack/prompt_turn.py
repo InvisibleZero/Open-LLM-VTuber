@@ -385,6 +385,20 @@ def prompt_turn_build(sender=None, utterance="", history=None, *,
                          "source": "world_chunk"}
 
     composed = prompt_compose(spec, contents, marker=marker)
+    _source_by_id = {
+        "constraints": "bundle" if bundle else "local",
+        "persona": "bundle" if bundle else "local",
+        "style": "bundle" if bundle else "local",
+        "program": "program",
+        "topic": "topic",
+        "history": "history",
+        "input": "current_input",
+        "current_input": "current_input",
+        "memory": "prefetched_memory" if prefetched_rag is not None else "memory_item",
+        "world": "prefetched_world" if prefetched_rag is not None else "world_chunk",
+    }
+    for _layer in composed["manifest"]:
+        _layer["source"] = _source_by_id.get(_layer.get("id"), "unknown")
 
     messages = [{"role": "system", "content": composed["system"]}]
     for h in (history or []):
