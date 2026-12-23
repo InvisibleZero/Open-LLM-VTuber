@@ -88,14 +88,6 @@ def _fake_prompt_layers(monkeypatch, fn):
     return _fake_module(monkeypatch, "prompt_stack.prompt_turn", prompt_rag_layers=fn)
 
 
-def _fake_prompt_without_layers(monkeypatch):
-    """只给一个没有 prompt_rag_layers 的假模块，制造导入期 ImportError。"""
-    pkg = types.ModuleType("prompt_stack")
-    pkg.__path__ = []
-    monkeypatch.setitem(sys.modules, "prompt_stack", pkg)
-    return _fake_module(monkeypatch, "prompt_stack.prompt_turn")
-
-
 def _fake_rag(monkeypatch, sub, **attrs):
     pkg = types.ModuleType("rag")
     pkg.__path__ = []

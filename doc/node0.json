@@ -1,0 +1,32 @@
+{
+  "project": "Open-LLM-VTuber",
+  "purpose": "Node 0 · 研发工具箱。按目标选用，无须依次执行或先建案。普通问答、简单文案直接处理，不推销服务。",
+  "boundary": "导航不授权。尊重用户拒绝，不重复询问；项目原有测试与审批照常。不得自行实播、训练、激活或改基线。",
+  "routes": [
+    {
+      "label": "变更验收（主推，按适用范围）",
+      "path": "scripts/reproduce_eval_baseline.py",
+      "action": "改动前确认 Eval 适用性，询问是否保留改前参照、评估并保存结果。--help 可查用法。仅指定候选包有隔离验证，非任意改动自动验收；真实评估另需授权。"
+    },
+    {
+      "label": "查历史（无需案号）",
+      "path": "scripts/optimization_history.py",
+      "action": "研究相关问题时获准可直接运行 python -B -m scripts.optimization_history，否则可问是否查看。仅精选诊断及干预记录，未命中不等于未尝试。"
+    },
+    {
+      "label": "了解能力与研究线索",
+      "path": "doc/optimization-map.md",
+      "action": "核对已有实现。首次接入有缺口可问是否补齐。求证有复用价值时另问是否保存结论、依据与边界；独立保存工具未接通，可获准后用项目文档。与变更验收分别选择。"
+    },
+    {
+      "label": "复核具体实验",
+      "path": "scripts/optimization_review.py",
+      "action": "只读 python -B -m scripts.optimization_review --run <运行ID>。诊断结论不代表产品改善。"
+    },
+    {
+      "label": "长期追踪与案件恢复（写审计）",
+      "path": "scripts/optimization_case.py",
+      "action": "获准后 python -m scripts.optimization_case --new \"脱敏症状\" 或 --show <case_ID>；查询可追加 --feature <功能ID>，见 doc/experience-features.json。"
+    }
+  ]
+}

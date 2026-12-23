@@ -205,7 +205,7 @@ def _gate_child_env():
     return child_env
 
 
-def _run_gate(baseline, origin, manifest):
+def _run_gate(baseline, origin, manifest, *, on_report=None):
     bundle_id, steps = origin["bundle"], manifest["steps"]
     proc = subprocess.run(
         [
@@ -238,7 +238,8 @@ def _run_gate(baseline, origin, manifest):
         report_name.startswith("eval_gate_") and report_name.endswith(".json"),
         "门禁未生成报告",
     )
-    report = _read_json(report_dir / report_name)
+    report_bytes = (report_dir / report_name).read_bytes()
+    report = json.loads(report_bytes)
     rows = report["steps"]
     _check(
         report["mode"] == "regression"
@@ -291,6 +292,8 @@ def _run_gate(baseline, origin, manifest):
         and all(row["state"] == "pass" for row in rows)
     ):
         print("PASS：六步门禁与指定基线比较通过（未接受／激活）")
+        if on_report is not None:
+            on_report(report_bytes)
         return 0
     if (
         proc.returncode == 1
@@ -298,6 +301,8 @@ def _run_gate(baseline, origin, manifest):
         and any(row["state"] == "fail" for row in rows)
     ):
         print("FAIL：六步已执行，至少一项未通过")
+        if on_report is not None:
+            on_report(report_bytes)
         return 1
     raise _ReproductionBlocked("门禁未提供一致的最终结论")
 

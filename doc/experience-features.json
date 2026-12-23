@@ -1,0 +1,12 @@
+{
+  "question.wording": {
+    "label": "问题措辞",
+    "mapping": {
+      "question_wording": "direct"
+    }
+  },
+  "memory.retrieval": {
+    "label": "记忆检索",
+    "mapping": {}
+  }
+}

@@ -279,3 +279,15 @@ def test_report_requires_actual_six_steps(
     seen = capsys.readouterr()
     assert "PRIVATE_SAMPLE" not in seen.out + seen.err
     assert all(f"{step}: " in seen.out for step in manifest["steps"])
+
+    reports = []
+    if exit_code == 2:
+        with pytest.raises(reproduction._ReproductionBlocked):
+            reproduction._run_gate(baseline, origin, manifest, on_report=reports.append)
+        assert reports == []
+    else:
+        assert (
+            reproduction._run_gate(baseline, origin, manifest, on_report=reports.append)
+            == exit_code
+        )
+        assert reports == [report_path.read_bytes()]

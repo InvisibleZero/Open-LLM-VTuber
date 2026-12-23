@@ -167,7 +167,27 @@ def main(argv=None):
                     status, reason, code, summary = optimization_link_check(
                         CASE_DIR, case_id, args[3], args[5]
                     )
-        elif len(args) == 2 and args[0] == "--show":
+        elif (
+            len(args) >= 2
+            and len(args) % 2 == 0
+            and args[0] == "--show"
+            and all(
+                args[i] == "--feature"
+                and args[i + 1].isascii()
+                and "." in args[i + 1]
+                and all(
+                    p
+                    and p[0].isalpha()
+                    and p[0].islower()
+                    and all(
+                        c.islower() or c.isdigit() or c == "_"
+                        for c in p[1:]
+                    )
+                    for p in args[i + 1].split(".")
+                )
+                for i in range(2, len(args), 2)
+            )
+        ):
             case_id, status, reason, code = _show(args[1])
             if code == 0 and (CASE_DIR / f"{case_id}.link.json").exists():
                 from scripts.optimization_link import optimization_link_check
@@ -289,6 +309,37 @@ def main(argv=None):
             out["corrupt_plan_count"] = corrupt
         if incomplete:
             out["scan_incomplete"] = True
+        if out.get("status") == "ready_for_design" and "history" not in out:
+            try:
+                import copy
+                from scripts.experience_registry import attach
+
+                history = attach(copy.deepcopy(out), args[3::2], root)["history"]
+                if not isinstance(history, dict) or not isinstance(history.get("items"), list):
+                    raise ValueError("invalid_history")
+                history["status_guide"] = (
+                    "items.status 为问句诊断裁决；"
+                    "execution_context 为执行阶段快照；"
+                    "二者均非授权。"
+                )
+                json.dumps(history, ensure_ascii=False)
+                out["history"] = history
+                try:
+                    from scripts.eval_history import enrich
+                    from scripts.eval_store import load
+
+                    _enriched = enrich({"history": copy.deepcopy(history)}, lambda rid: load(root, rid))
+                    _history = _enriched["history"]
+                    json.dumps(_history)
+                    out["history"] = _history
+                except Exception:
+                    history["eval_warning"] = "eval_unavailable"
+            except Exception:
+                out["history"] = {
+                    "incomplete": True,
+                    "items": [],
+                    "warning": "history_unavailable",
+                }
     print(json.dumps(out, ensure_ascii=False))
     return code
 

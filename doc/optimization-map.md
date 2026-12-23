@@ -1,6 +1,8 @@
 # 模型调优能力地图 · 共同经历切片
 
-**先按编号分流**：只有 `case_` 开头才用下面的 `--show`。实验编号（含 `position_`、时间戳或 32 位十六进制）在仓库根直接运行 `.venv/Scripts/python.exe -m scripts.optimization_review --run <运行ID>`。无编号反馈用 `--new`。被拒时说明用途，只请求该操作权限，不建议全局放权。
+**这是可选工具目录，不是必经流程。** 改动前优先考虑变更验收：先确认有适用的 Eval，询问用户是否保留参照、评估并保存结果。当前自动交付仅在指定候选包的隔离路径验证，不能承诺任意代码改动都能自动验收。无适用 Eval 时不启动此服务；项目原有质量要求照常。
+
+**按已有材料选入口**：只有 `case_` 开头才用下面的 `--show`。实验编号（含 `position_`、时间戳或 32 位十六进制）在仓库根直接运行 `.venv/Scripts/python.exe -m scripts.optimization_review --run <运行ID>`。无编号也可获准后只读运行 `python -B -m scripts.optimization_history`（精选记录，非全量）。值得复用的新发现可另问是否留存，未经同意不写；是否留存不影响是否验收。需要长期追踪且获准时才用 `--new`。被拒时说明用途，只请求该操作权限，不建议全局放权。
 
 ## 新反馈或已有案号
 
@@ -9,6 +11,16 @@
 关联一条证据：`.venv/Scripts/python.exe -m scripts.optimization_case --link <case_ID> --bundle <包ID> --trace <trace_ID>`。仅在确认来源后绑定；同一关联可重复，禁止覆盖。--show 会复查原件。awaiting_review 只表示材料齐备，offline_reproduction 不代表实播。
 
 案例查询的顶层 run_id 是本次查询编号，status 表示案例资格；看 experiments 中各实验的 run_id、status、next_step 获取裁决。不能以早期 needs_evidence 或生成时 awaiting_review 代替最终裁决。scan_incomplete 为真时不能推断没有其他实验。
+
+### 同案经验与按功能查询
+
+成功的 `--show` 在 `ready_for_design` 时附带 `history`，默认只查同案可复核的问句诊断。初步定位研究方向后，可在原命令后追加 `--feature question.wording` 扩展查询；多个方向可重复 `--feature`。功能 ID 见 [注册表](experience-features.json)。`memory.retrieval` 仅登记，暂无映射。`unknown_features` 表示未登记。
+
+研究方向只用于本次筛选，不写入实验计划。跨案结果在 `history.items` 中按实验编号去重，`same_case=false` 表示未列入本案实验，不一定有其他已知案号。`features` 给出匹配关系（direct 直接、context 背景）；跨案记录不能当成本案实验。`items[].status` 是裁决，`execution_context` 是执行阶段快照；`refute` 表示本次假设被否决，`support` 仅支持诊断。parent/child 分别为原问/改问，failures 为无据失败数（共 6），case3_qualified 为记忆合格数（共 2）。不覆盖原判据、回归阻塞或权限。
+
+最多展示 3 条，按编号排序而非时间或效果；`truncated` 表示省略，`incomplete` 表示扫描或复核不全。`warning=history_unavailable` 时仍可看原案件结果。空列表不证明未尝试过。按条目 run_id 复核，不能据此重跑或激活。
+
+`history.items[].eval` 仅回读已有验收资料，不启动评估。`missing` 表示未找到凭证目录，`unverified` 表示不能核实，均不等于评估失败。`matched` 是本地受信记录与原件核对一致，不是正式采用；`gate` 与问句诊断裁决分开看。`metrics` 的 `percent` 是相对基线的变化幅度，不是门禁容差；以 `change` 读方向。`eval_warning` 表示摘要不可用。当前写入仅在隔离测试验证，旧实验不自动补录。
 
 ## 中断接手
 
