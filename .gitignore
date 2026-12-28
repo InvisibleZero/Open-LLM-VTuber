@@ -1,3 +1,6 @@
+# ChangeAcceptance project-local research assets and generated map
+/.change-acceptance/
+
 # ignore the user configuration file
 conf.yaml
 conf.yml
