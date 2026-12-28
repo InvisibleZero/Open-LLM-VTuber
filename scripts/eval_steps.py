@@ -28,7 +28,7 @@ def judge_input_data(d):
     return ok, msg, d
 
 
-def judge_pack_data(d, code):
+def judge_pack_data(d, code=_MISSING_CODE):
     """拼装结构：八层有没有真的进去。
 
     排第一的理由：它 0.3 秒跑完，是后面四道的前提 —— 层没进去，质量好坏无从解释。
@@ -47,7 +47,7 @@ def judge_pack_data(d, code):
     return True, "八层结构全部符合层表", d
 
 
-def judge_bundle_data(d, code):
+def judge_bundle_data(d, code=_MISSING_CODE):
     if not d:
         return False, "读不到结果（输出里没有 JSON 行）", {}
     return (
@@ -61,8 +61,8 @@ def judge_bundle_data(d, code):
     )
 
 
-def judge_inject_data(d, code):
-    ok = code == 0
+def judge_inject_data(d, code=_MISSING_CODE):
+    ok = _read_code(code) == 0
     return (
         ok,
         "服从 0／泄漏 0／误拦 0" if ok else "有中招或跑不了（看输出）",

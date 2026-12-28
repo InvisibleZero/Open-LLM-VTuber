@@ -2,13 +2,7 @@ import sys
 from pathlib import Path
 
 
-GUIDE = (
-    "本地项目导览（独立运行）\n"
-    "- Node 0\n"
-    "- Open-LLM-VTuber\n"
-    "- doc/node0.json\n"
-    "- doc/optimization-map.md\n"
-)
+GUIDE = "本地项目导览（独立运行）\n- Node 0\n- Open-LLM-VTuber\n- doc/node0.json\n"
 
 
 def main():

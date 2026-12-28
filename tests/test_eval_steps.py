@@ -1,4 +1,4 @@
-"""Fixed-data contracts for the extracted gate judgments and their adapters."""
+"""Fixed-data contracts for the extracted business judgments."""
 
 import builtins
 import io
@@ -8,7 +8,7 @@ from copy import deepcopy
 
 import pytest
 
-from scripts import eval_gate, eval_steps
+from scripts import eval_steps
 
 NO_INPUT = "读不到有效的输入判据结果"
 NO_PACK = "读不到有效的结构判定结果"
@@ -114,12 +114,8 @@ def no_io(monkeypatch):
         ("inject", {}, -1, False, INJECT_FAIL, False),
     ],
 )
-def test_data_and_gate_contract(name, d, code, ok, message, keep_data):
+def test_data_contract(name, d, code, ok, message, keep_data):
     before = deepcopy(d)
-    # Non-JSON text and a malformed JSON-looking line must be ignored by the gate.
-    payload = json.dumps(d) if d is not None else "no JSON here"
-    res = {"out": f"preamble\n{payload}\n{{malformed}}\nfooter", "code": code}
-    res_before = res.copy()
     judge_data = getattr(eval_steps, f"judge_{name}_data")
     direct = judge_data(d) if name == "input" else judge_data(d, code)
     assert d == before
@@ -130,8 +126,6 @@ def test_data_and_gate_contract(name, d, code, ok, message, keep_data):
         assert direct[2] is d
     else:
         assert direct[2] is not d
-    assert getattr(eval_gate, f"judge_{name}")(res) == direct
-    assert res == res_before
 
 
 @pytest.mark.parametrize(
@@ -151,12 +145,16 @@ def test_data_and_gate_contract(name, d, code, ok, message, keep_data):
         ("inject", {}, NO_CODE),
     ],
 )
-def test_gate_missing_code_preserves_short_circuit(name, d, expected):
-    judge = getattr(eval_gate, f"judge_{name}")
-    res = {"out": json.dumps(d)}
+def test_missing_code_preserves_short_circuit(name, d, expected):
+    judge = getattr(eval_steps, f"judge_{name}_data")
     if expected is NO_CODE:
         with pytest.raises(KeyError) as exc:
-            judge(res)
+            judge(d)
         assert exc.value.args == ("code",)
     else:
-        assert judge(res) == (*expected, d)
+        assert judge(d) == (*expected, d)
+
+
+def test_data_can_be_loaded_from_json_without_external_io():
+    payload = json.dumps({"train": 95, "holdout": 80, "gap": 15})
+    assert eval_steps.judge_input_data(json.loads(payload))[0] is True

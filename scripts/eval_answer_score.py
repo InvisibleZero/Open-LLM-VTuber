@@ -41,7 +41,7 @@ except Exception:
 # 原来这里还 re-export 了 is_denial / judge_point / mood_words / score_abuse /
 # offense_score / PAREN_ACTION / SPACE_BREAK / PUSH_BACK / EVAL_CASES / ABUSE_LEXICON，
 # 零引用，属于「多导一个就是把内部结构变成契约」）。
-from evaluators import (
+from evaluators import (  # noqa: E402
     aggregate,
     banned_words,
     judge_version,
@@ -50,9 +50,9 @@ from evaluators import (
     score_gold,
     to_evaluations,
 )
-from evaluators import evaluators_read_jsonl as read_jsonl
-from evaluators.rules import LEN_MAX, LEN_MIN_SOFT
-from evaluators.similarity import answer_overlap, similarity_stats
+from evaluators import evaluators_read_jsonl as read_jsonl  # noqa: E402
+from evaluators.rules import LEN_MAX, LEN_MIN_SOFT  # noqa: E402
+from evaluators.similarity import answer_overlap, similarity_stats  # noqa: E402
 
 QUESTION_SET = r"E://_AI//Workspaces//Datasets//seeds//question-v1//questions.jsonl"
 ANSWER_DIR = r"E://_AI//Workspaces//Datasets//seeds//question-v1//answers"
@@ -471,9 +471,9 @@ def _segment_summary(scored):
 
 
 def to_gate_data(s):
-    """把汇总结果压成判定入参的形状（`eval_gate.judge_quality_data` 吃这个）。
+    """把汇总结果压成判定入参的形状（`eval_quality.judge_quality_data` 吃这个）。
 
-    为什么单独一个函数：门禁从子进程 stdout 读它、验收 runner 从内存读它，
+    为什么单独一个函数：质量判定逻辑与 CA 计算器适配层都吃同一份判定入参，
     两处要是各自拼字段，迟早漏一个（比如新加了 S2 计数只改了一边）。
     """
     return {
@@ -1155,7 +1155,8 @@ def main():
             print(
                 "对比上一版 {}：头条 {:+.1f} 点（{:.1f}% → {:.1f}%）".format(
                     prev_name,
-                    s["headline"]["value"] - (prev.get("headline") or {}).get("value", 0),
+                    s["headline"]["value"]
+                    - (prev.get("headline") or {}).get("value", 0),
                     (prev.get("headline") or {}).get("value", 0),
                     s["headline"]["value"],
                 )

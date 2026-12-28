@@ -9,7 +9,6 @@ GUIDE_MARKERS = (
     "Node 0",
     "Open-LLM-VTuber",
     "doc/node0.json",
-    "doc/optimization-map.md",
     "独立运行",
 )
 EXTERNAL_MARKER = "外部导航合成标记_OK_7f3a"

@@ -33,10 +33,3 @@ def test_judge_quality_data_passes_without_mutating_inputs():
     assert result[0] is True
     assert d == d_before
     assert base == base_before
-
-
-def test_eval_gate_exports_same_judge_quality_data():
-    from scripts import eval_gate
-    from scripts import eval_quality as quality
-
-    assert eval_gate.judge_quality_data is quality.judge_quality_data

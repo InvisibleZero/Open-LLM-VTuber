@@ -120,7 +120,7 @@ def judge_version(with_parts=False):
 
 
 # 只导出**真的有人从包外拿**的名字。多导一个就是把内部结构暴露成契约，
-# 以后想改还得先查谁在用 —— 现有两个消费者（eval_answer_score / eval_accept）够用即可。
+# 以后想改还得先查谁在用 —— 现有消费者（eval_answer_score / CA 计算器适配层）够用即可。
 # 上面的显式兼容别名保留已有包根访问（包括文档里的 offense_score）；
 # 不加入 __all__，避免扩大星号导入契约。新代码应从各判据子模块导入。
 __all__ = [
