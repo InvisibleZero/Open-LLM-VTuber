@@ -63,7 +63,9 @@ from eval_answer_score import (
     rows_live,
     to_gate_data,
 )
-from eval_gate import BASELINE, judge_quality_data
+from scripts.eval_quality import judge_quality_data
+
+BASELINE = os.path.join(ROOT, "logs", "probe", "eval_baseline.json")
 
 from evaluators import judge_version
 

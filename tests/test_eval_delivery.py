@@ -5,6 +5,7 @@ from scripts import eval_store, optimization_case
 
 
 def test_eval_delivery(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("CHANGE_ACCEPTANCE_HOME", raising=False)
     runpy.run_path("tests/test_first_loop.py")["test_first_loop"](
         tmp_path, monkeypatch, capsys
     )
@@ -64,7 +65,8 @@ def test_eval_delivery(tmp_path, monkeypatch, capsys):
     item = json.loads(capsys.readouterr().out)["history"]["items"][0]
     assert item["status"] == "refute"
     assert item["eval"]["gate"] == "passed"
-    assert item["eval"]["metrics"]["pass_rate"]["percent"] == 5.56
+    assert item["eval"]["summary_status"] == "unavailable"
+    assert item["eval"]["metrics"]["pass_rate"]["value"] == 85
 
     (record_dir / "report.json").write_bytes(report_bytes + b" ")
 

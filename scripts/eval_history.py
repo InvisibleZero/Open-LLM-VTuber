@@ -20,7 +20,14 @@ def _eval_entry(run_id, load):
         if not isinstance(result, dict) or result.get("status") != "matched":
             return {"status": "unverified"}
         entry = summarize(result, baseline)
-        entry["note"] = "percent 为相对基线的变化幅度，不是门禁阈值。门禁不代表授权或基线更新。"
+        entry["note"] = (
+            "无摘要，保留原始成绩。"
+            if entry.get("summary_status") == "unavailable"
+            else (
+                "percent 为相对基线的变化幅度，不是门禁阈值。"
+                "门禁不代表授权或基线更新。"
+            )
+        )
         return entry
     except Exception:
         return {"status": "unverified"}

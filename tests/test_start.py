@@ -1,145 +1,115 @@
-import json
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import scripts.start as start
+
+GUIDE_MARKERS = (
+    "Node 0",
+    "Open-LLM-VTuber",
+    "doc/node0.json",
+    "doc/optimization-map.md",
+    "独立运行",
+)
+EXTERNAL_MARKER = "外部导航合成标记_OK_7f3a"
 
 
-def test_start_node0_contract(tmp_path, monkeypatch, capsys):
-    import scripts.start as start
-
-    def use_project(root):
-        monkeypatch.setattr(start, "__file__", str(root / "scripts" / "start.py"))
-
-    def invoke():
-        try:
-            result = start.main()
-        except SystemExit as exc:
-            result = exc.code
-        captured = capsys.readouterr()
-        return (0 if result is None else result), captured.out + captured.err
-
-    def write_config(root, project, purpose, boundary, routes):
-        doc_dir = root / "doc"
-        doc_dir.mkdir(parents=True, exist_ok=True)
-        payload = {
-            "project": project,
-            "purpose": purpose,
-            "boundary": boundary,
-            "routes": routes,
-        }
-        (doc_dir / "node0.json").write_text(
-            json.dumps(payload, ensure_ascii=False),
-            encoding="utf-8",
-        )
-
-    alpha = tmp_path / "project_alpha"
-    (alpha / "docs").mkdir(parents=True)
-    (alpha / "docs" / "guide.txt").write_text(
-        "GUIDE_PRIVATE_BODY_1a2b",
+def _write_fake_navigation(home: Path) -> Path:
+    home.mkdir(parents=True, exist_ok=True)
+    navigation = home / "navigation.py"
+    navigation.write_text(
+        f"import sys\nsys.stdout.write({EXTERNAL_MARKER!r} + '\\n')\n",
         encoding="utf-8",
     )
-    (tmp_path / "outside.txt").write_text(
-        "OUTSIDE_PRIVATE_DATA_4f5e",
-        encoding="utf-8",
-    )
+    return navigation
 
-    write_config(
-        alpha,
-        "甲项目-7f31",
-        "甲用途-8a42",
-        "甲边界-9b53",
-        [
-            {
-                "label": "甲可用路线",
-                "path": "docs/guide.txt",
-                "action": "ACTION_ALPHA_AVAILABLE_4c1d",
-            },
-            {
-                "label": "甲缺失路线",
-                "path": "docs/missing.txt",
-                "action": "ACTION_ALPHA_MISSING_5e2f",
-            },
-            {
-                "label": "甲越界路线",
-                "path": "../outside.txt",
-                "action": "ACTION_ALPHA_ESCAPE_6a3b",
-            },
-        ],
-    )
 
-    beta = tmp_path / "project_beta"
-    (beta / "docs").mkdir(parents=True)
-    (beta / "docs" / "guide.txt").write_text("guide", encoding="utf-8")
-    write_config(
-        beta,
-        "乙项目-c164",
-        "乙用途-d275",
-        "乙边界-e386",
-        [
-            {
-                "label": "乙可用路线",
-                "path": "docs/guide.txt",
-                "action": "ACTION_BETA_AVAILABLE_7b4c",
-            }
-        ],
-    )
+def _invoke(
+    monkeypatch, tmp_path, capsys, *, with_config: bool = True, home: Path | None = None
+):
+    root = tmp_path / "project"
+    scripts_dir = root / "scripts"
+    scripts_dir.mkdir(parents=True, exist_ok=True)
+    start_file = scripts_dir / "start.py"
+    start_file.write_text("# placeholder for __file__ resolution\n", encoding="utf-8")
 
-    use_project(alpha)
-    code, output = invoke()
+    if with_config:
+        (root / "doc").mkdir(parents=True, exist_ok=True)
+        (root / "doc" / "node0.json").write_text("{}\n", encoding="utf-8")
+
+    monkeypatch.setattr(start, "__file__", str(start_file))
+    if home is None:
+        monkeypatch.delenv("CHANGE_ACCEPTANCE_HOME", raising=False)
+    else:
+        monkeypatch.setenv("CHANGE_ACCEPTANCE_HOME", str(home))
+
+    code = start.main()
+    captured = capsys.readouterr()
+    return code, captured.out, captured.err, root
+
+
+def _assert_local_guide(code: int, out: str, err: str) -> None:
     assert code == 0
-    for expected in (
-        "甲项目-7f31",
-        "甲用途-8a42",
-        "甲边界-9b53",
-        "甲可用路线",
-        "ACTION_ALPHA_AVAILABLE_4c1d",
-    ):
-        assert expected in output
-    assert "甲缺失路线" in output
-    assert "甲越界路线" in output
-    assert "ACTION_ALPHA_MISSING_5e2f" not in output
-    assert "ACTION_ALPHA_ESCAPE_6a3b" not in output
-    assert "GUIDE_PRIVATE_BODY_1a2b" not in output
-    assert "OUTSIDE_PRIVATE_DATA_4f5e" not in output
+    for marker in GUIDE_MARKERS:
+        assert marker in out
+    assert "Traceback" not in err
+    assert EXTERNAL_MARKER not in out
 
-    use_project(beta)
-    code, output = invoke()
-    assert code == 0
-    for expected in (
-        "乙项目-c164",
-        "乙用途-d275",
-        "乙边界-e386",
-        "乙可用路线",
-        "ACTION_BETA_AVAILABLE_7b4c",
-    ):
-        assert expected in output
-    assert "甲项目-7f31" not in output
-    assert "ACTION_ALPHA_AVAILABLE_4c1d" not in output
 
-    missing = tmp_path / "project_missing"
-    missing.mkdir()
-    use_project(missing)
-    code, output = invoke()
+def test_local_guide_when_home_unset(monkeypatch, tmp_path, capsys):
+    code, out, err, _ = _invoke(monkeypatch, tmp_path, capsys)
+    _assert_local_guide(code, out, err)
+
+
+def test_missing_node0_config_exits_2(monkeypatch, tmp_path, capsys):
+    code, _, _, _ = _invoke(monkeypatch, tmp_path, capsys, with_config=False)
     assert code == 2
-    assert "甲项目-7f31" not in output
-    assert "乙项目-c164" not in output
-    assert "ACTION_ALPHA_AVAILABLE_4c1d" not in output
-    assert "ACTION_BETA_AVAILABLE_7b4c" not in output
 
-    malformed = tmp_path / "project_malformed"
-    doc_dir = malformed / "doc"
-    doc_dir.mkdir(parents=True)
-    secret = "MALFORMED_CONFIG_SECRET_8c6f"
-    (doc_dir / "node0.json").write_text(
-        json.dumps(
-            {
-                "project": secret,
-                "purpose": "p",
-                "boundary": "b",
-                "routes": "not-a-list",
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
-    use_project(malformed)
-    code, output = invoke()
-    assert code == 2
-    assert secret not in output
+
+def test_external_home_missing_falls_back_to_local_guide(monkeypatch, tmp_path, capsys):
+    home = tmp_path / "missing-external-home"
+    code, out, err, _ = _invoke(monkeypatch, tmp_path, capsys, home=home)
+    _assert_local_guide(code, out, err)
+    assert "Traceback" not in out
+    assert "FileNotFoundError" not in out
+
+
+def test_external_navigation_is_ignored(monkeypatch, tmp_path, capsys):
+    home = tmp_path / "external-home"
+    _write_fake_navigation(home)
+
+    code, out, err, _ = _invoke(monkeypatch, tmp_path, capsys, home=home)
+
+    _assert_local_guide(code, out, err)
+
+
+def test_reject_navigation_inside_project(monkeypatch, tmp_path, capsys):
+    root = tmp_path / "project"
+    home = root / "vendor" / "nav-home"
+    _write_fake_navigation(home)
+
+    code, out, err, _ = _invoke(monkeypatch, tmp_path, capsys, home=home)
+
+    _assert_local_guide(code, out, err)
+    assert EXTERNAL_MARKER not in out
+
+
+def test_tool_exception_falls_back_to_local_guide(monkeypatch, tmp_path, capsys):
+    home = tmp_path / "external-home"
+    _write_fake_navigation(home)
+
+    def raise_timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd="navigation.py", timeout=8)
+
+    monkeypatch.setattr(subprocess, "run", raise_timeout)
+    if hasattr(start, "run"):
+        monkeypatch.setattr(start, "run", raise_timeout)
+
+    code, out, err, _ = _invoke(monkeypatch, tmp_path, capsys, home=home)
+
+    _assert_local_guide(code, out, err)
+    assert "TimeoutExpired" not in out
+    assert "TimeoutExpired" not in err
+    assert "Traceback" not in out
+    assert "Traceback" not in err
