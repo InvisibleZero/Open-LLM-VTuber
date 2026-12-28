@@ -56,7 +56,7 @@ def main():
     print(f"  参数 {bundle['params']}")
     print("  状态：未验包（回归未跑，不能上线）")
     print(
-        "\n下一步：按 AGENTS.md 的 CA v5 流程发起验收（需另行授权 Eval）；"
+        "\n下一步：留存出包结果，待 CA 正式接入后按 AGENTS.md 发起验收（需另行授权 Eval）；"
         "本脚本不自动运行评估"
     )
 

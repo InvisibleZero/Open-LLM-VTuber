@@ -126,3 +126,21 @@ def test_start_guide_omits_retired_map(capsys):
     assert "Node 0" in out
     assert "doc/node0.json" in out
     assert "optimization-map" not in out
+
+
+def test_old_baseline_manifest_fixture_removed():
+    assert not (
+        ROOT / "tests" / "fixtures" / "eval-baseline-current.manifest.json"
+    ).exists()
+
+
+def test_cleanup_complete_and_ca_onboarding_pending():
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "CA:BEGIN v5" not in agents
+    assert "CA:END" not in agents
+    assert "已接入 CA" not in agents
+    assert "待正式接入" in agents
+    assert "清理已完成" in agents
+    assert "待正式接入" in (ROOT / "README.md").read_text(encoding="utf-8")
+    node0 = (ROOT / "doc" / "node0.json").read_text(encoding="utf-8")
+    assert "清理完成" in node0 and "待正式接入" in node0

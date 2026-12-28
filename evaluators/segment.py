@@ -34,14 +34,15 @@ import re
 
 try:
     from src.open_llm_vtuber.utils.sentence_divider import SentenceDivider
+
     _HAS_DIVIDER = True
-except Exception:                                                  # noqa: BLE001
+except Exception:  # noqa: BLE001
     _HAS_DIVIDER = False
 
 # 首段字数与段数的经验线（**只作为注释保留，不进代码**）：
 #   · 首段 10 字 ≈ 首音 2.19s，15 字 ≈ 2.93s —— 超了首音会明显偏慢；
 #   · 段数 >6 时每段各付一次「非字数时长」，流水线吃紧。
-# 这些数**不作判据**：判据只活 `logs/probe/eval_baseline.json`（规则：阈值不进判据库）。
+# 这些数**不作判据**：阈值不进判据库，由调用方显式提供（最新数值基线待正式 CA 接入后建立）。
 # 2026-12-09 体检删掉了 `FIRST_CHARS_WARN / FIRST_CHARS_ERROR / SEGMENTS_MAX` 三个常量 ——
 # 它们零引用，且把阈值放在库里正好违反上面那条规矩。
 
@@ -68,6 +69,7 @@ async def _segment_async(text):
     async def gen():
         for ch in text:
             yield ch
+
     divider = SentenceDivider()
     out = []
     async for item in divider.process_stream(gen()):
@@ -100,16 +102,23 @@ def segment_stats(text):
         except RuntimeError:
             try:
                 parts = asyncio.run(_segment_async(t))
-            except Exception:                                      # noqa: BLE001
+            except Exception:  # noqa: BLE001
                 parts, approximate = _simple_segments(t), True
     else:
         parts, approximate = _simple_segments(t), True
 
     if not parts:
-        return {"first_chars": 0, "segments": 0, "lead_time": 0.0,
-                "approximate": approximate}
+        return {
+            "first_chars": 0,
+            "segments": 0,
+            "lead_time": 0.0,
+            "approximate": approximate,
+        }
 
     first = len(parts[0].strip())
-    return {"first_chars": first, "segments": len(parts),
-            "lead_time": round(lead_time_estimate(first), 2),
-            "approximate": approximate}
+    return {
+        "first_chars": first,
+        "segments": len(parts),
+        "lead_time": round(lead_time_estimate(first), 2),
+        "approximate": approximate,
+    }

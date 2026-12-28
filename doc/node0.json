@@ -4,9 +4,9 @@
   "boundary": "导航不授权。尊重用户拒绝，不重复询问；项目原有测试与审批照常。不得自行实播、训练、激活或改基线。",
   "routes": [
     {
-      "label": "通用研发：ChangeAcceptance（CA）",
+      "label": "通用研发：ChangeAcceptance（CA，待正式接入）",
       "path": "AGENTS.md",
-      "action": "按 AGENTS.md 的 CA v5 引导，按需使用 map、history、start、save、baseline、accept。通用基线版本、验收记录、历史与决定由 CA 管理；本仓库不提供自动运行完整 Eval 的入口，真实 Eval 须另行授权。"
+      "action": "按 AGENTS.md 导航。旧本地验收层、旧数值基线与临时实验资产已清理完成，CA 待正式接入；按需使用 map、history、start、save、baseline、accept，正式接入后通用基线版本、验收记录、历史与决定由 CA 管理；本仓库不提供自动运行完整 Eval 的入口，真实 Eval 须另行授权。"
     },
     {
       "label": "VT 业务判据与评估计算器",

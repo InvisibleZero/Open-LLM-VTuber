@@ -2,7 +2,7 @@
 
 **基于 [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) 的二次开发**：保留上游的实时语音对话骨架，补齐**本地语音合成接入、可视化控制台、训练闭环、直播弹幕接入**，并围绕「改完能不能自动判好坏」补了一套**观测埋点、RAG 检索、提示词分层、工具调用治理与业务评估计算**。
 
-`Python 3.10+` · `pytest 1,859 passed` · `MIT`
+`Python 3.10+` · `pytest 1,864 passed / 1 skipped` · `MIT`
 
 ---
 
@@ -111,8 +111,8 @@ git clone --recursive https://github.com/InvisibleZero/Open-LLM-VTuber.git
 
 | 指标 | 数值 | 采集方式与口径 |
 |---|---|---|
-| 测试 | **1,859 passed / 31.54 秒**（2026-12-28 本机项目 venv 非 live 全套离线测试） | `python -m pytest tests/ -q`，无需模型与私有数据 |
-| 评估计算 | 判据库 + 打分器 + CA 指标类型/纯计算器（不执行真实 Eval） | `evaluators/`、`scripts/eval_answer_score.py`、`scripts/eval_quality.py`、`scripts/eval_rag.py`、`scripts/eval_steps.py`、`scripts/eval_compare.py`、`scripts/eval_ca.py`；阈值由 CA 基线与授权 Eval 提供。旧六步门禁与旧数值基线已失效，最新数值基线待另行授权最新包全套 Eval 后建立 |
+| 测试 | **1,864 passed / 1 skipped / 25.96 秒**（2026-12-28 本机项目 venv 非 live 全套离线测试） | `python -m pytest tests/ -q`，无需模型与私有数据 |
+| 评估计算 | 判据库 + 打分器 + CA 指标类型/纯计算器（不执行真实 Eval） | `evaluators/`、`scripts/eval_answer_score.py`、`scripts/eval_quality.py`、`scripts/eval_rag.py`、`scripts/eval_steps.py`、`scripts/eval_compare.py`、`scripts/eval_ca.py`；阈值由显式输入或后续正式接入的 CA 基线与授权 Eval 提供。旧本地验收层、旧数值基线与临时实验资产已清理完成；CA 待正式接入，最新数值基线待正式接入 CA 并另行授权最新包全套 Eval 后建立 |
 | 首音（估算） | 峰值 2.55 秒、P90 2.55 秒（基线 2.31 秒，12-18） | 首段字数代入公式，**不调用 TTS**，不是实测 |
 | 首音（端到端实测） | 5.8 秒（12-01） | 模拟观众喂一条，测「到达 → 首音」；瓶颈在合成队列排空。与上一行**不是同一口径** |
 | 一致性跑测 | 20 条串行中位 255ms（模型段 195ms）；冷启动 7,044ms | `scripts/run_bench.py`，固定 20 条、每轮清上下文；HTTP 往返≠首音 |
@@ -137,7 +137,7 @@ cd Open-LLM-VTuber
 uv sync
 # 或：python -m venv .venv && .venv/Scripts/activate && pip install -r requirements.txt
 
-# 3) 跑测试 —— 不需要模型/私有数据，本机实测 1859 passed in 31.54s
+# 3) 跑测试 —— 不需要模型/私有数据，本机实测 1864 passed, 1 skipped in 25.96s
 python -m pytest tests/ -q
 ```
 
@@ -149,14 +149,14 @@ python panel.py                       # 控制台（独立进程，HTTP 与主�
 python scripts/run_bench.py           # 一致性跑测（20 条固定集）
 ```
 
-变更验收与通用基线/验收记录/History 由 ChangeAcceptance（CA）管理，见 `AGENTS.md`；本仓库不提供旧本地验收入口，也不得运行或迁移旧数值基线。离线单测不需要模型与私有数据；真实或完整 Eval 必须另行授权。
+旧本地验收层、旧数值基线与临时实验资产已清理完成，ChangeAcceptance（CA）待正式接入，见 `AGENTS.md`；正式接入后由 CA 管理变更验收与通用基线/验收记录/History。本仓库不提供旧本地验收入口，也不得运行或迁移旧数值基线。离线单测不需要模型与私有数据；真实或完整 Eval 必须另行授权。
 
 首次运行需参照 `config_templates/` 创建自己的 `conf.yaml`，并准备 Ollama 模型与 IndexTTS-2 服务（默认 HTTP 9880）。
 
 ### 已知限制
 
 - 部分脚本、启动批处理与少量测试保留了开发机绝对路径（如 `E:\_AI`），异地运行需替换或配置对应路径。
-- 评估计算与跑测可能需要本地模型、评估依赖与私有数据包；公开仓库只含代码、离线测试与测试 fixture。旧数值基线已全部失效，最新数值基线待另行授权最新包全套 Eval 后建立；当前不提供可直接运行的完整自动 Eval。
+- 评估计算与跑测可能需要本地模型、评估依赖与私有数据包；公开仓库只含代码、离线测试与测试 fixture。旧本地验收层、旧数值基线与临时实验资产已清理完成；CA 待正式接入，最新数值基线待另行授权最新包全套 Eval 后建立；当前不提供可直接运行的完整自动 Eval。
 - 「流式首音」仍在实现中，打断挂起；没有真实开播长跑数据。
 
 ### 不纳入版本库的本地文件
