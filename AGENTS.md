@@ -8,7 +8,7 @@
 
 - VTuber 保留主播业务判据、指标与逐题评分：`evaluators/`、`scripts/eval_answer_score.py`；纯评估计算器为 `scripts/eval_quality.py`、`scripts/eval_rag.py`、`scripts/eval_steps.py`、`scripts/eval_compare.py` 与 `scripts/eval_ca.py`。纯计算器只处理显式输入；逐题评分另有真实模型模式，未经授权不得调用。
 - 基线版本、验收记录、历史与决定由 CA 管理。旧数值基线已失效，不得迁入。
-- 用 CA `start` 查看 `catalog.first_level` 和本机配置，用 `baseline` 核对版本与规则。离线入口 `scripts/ca_eval_entry.py` 调用 `scripts/eval_ca_adapter.py`，需要受信测量证据，不能自动生成样本。已登记不等于已建版。首版须另行授权最新包完整测量和初始化。不得自行运行真实评估、训练、激活或实播。
+- 用 CA `start` 查看 `catalog.first_level` 和本机配置，用 `baseline` 核对版本与规则。离线入口 `scripts/ca_eval_entry.py` 调用 `scripts/eval_ca_adapter.py`：日常验收读取受信测量证据；收到明确授权的 `initialize=true` 首测请求时，调用 `scripts/eval_collect.py` 对最新包做一次有界六组采集，写入 `evidence/current.json` 并以六组独立硬线判定。已登记不等于已建版。首版须另行授权最新包完整测量和初始化。不得自行运行真实评估、训练、激活或实播。
 
 <!-- CA:BEGIN v5 -->
 ## ChangeAcceptance（CA）

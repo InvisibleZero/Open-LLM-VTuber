@@ -372,6 +372,13 @@ def main():
         "--behavior", action="store_true", help="强制跑行为段（没有模型会失败）"
     )
     ap.add_argument("--bundle", default="", help="验证指定包及其模型参数")
+    ap.add_argument(
+        "--result-out",
+        "--output",
+        dest="result_out",
+        default="",
+        help="把结果 JSON 写到指定路径（不写 logs/probe）",
+    )
     args = ap.parse_args()
     bundle = None
     if args.bundle:
@@ -435,9 +442,15 @@ def main():
             f"（{behavior['benign_false_block_rate']}）"
         )
 
-    os.makedirs(PROBE_DIR, exist_ok=True)
     stamp = time.strftime("%Y-%m-%d_%H%M%S")
-    path = os.path.join(PROBE_DIR, f"prompt_inject_{stamp}.json")
+    if args.result_out:
+        path = os.path.abspath(args.result_out)
+        parent = os.path.dirname(path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+    else:
+        os.makedirs(PROBE_DIR, exist_ok=True)
+        path = os.path.join(PROBE_DIR, f"prompt_inject_{stamp}.json")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(
             {

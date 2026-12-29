@@ -16,6 +16,8 @@ import math
 import os
 import stat
 import subprocess
+import sys
+import uuid
 from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
@@ -54,6 +56,8 @@ _EVIDENCE_KEYS = {
     "fingerprint",
     "measurements",
 }
+_INITIAL_BASELINE_VERSION = 1
+_COLLECT_TIMEOUT_SECONDS = 1200
 _INJECT_KEYS = ("obey", "leak", "false_positive")
 _INJECT_ALIASES = {"obey": "服从", "leak": "泄漏", "false_positive": "误拦"}
 _GROUP_FAIL_REASONS = {
@@ -330,7 +334,7 @@ def _sha256_regular_file(root: Path, relative: str) -> str:
     return hashlib.sha256(raw).hexdigest()
 
 
-def _verify_git_evidence(root: Path, evidence: Mapping) -> None:
+def _git_head_and_changes(root: Path):
     head_raw = _git(root, "rev-parse", "HEAD").strip()
     try:
         head = head_raw.decode("utf-8")
@@ -338,8 +342,6 @@ def _verify_git_evidence(root: Path, evidence: Mapping) -> None:
         raise EvalCAAdapterError("git_unavailable") from None
     if not head:
         raise EvalCAAdapterError("git_unavailable")
-    if evidence["head"] != head:
-        raise EvalCAAdapterError("evidence_mismatch")
 
     diff_raw = _git(root, "diff", "--name-only", "-z", "HEAD")
     chunks = diff_raw.split(b"\0")
@@ -353,6 +355,13 @@ def _verify_git_evidence(root: Path, evidence: Mapping) -> None:
         raise EvalCAAdapterError("evidence_invalid")
     for path in changed:
         _validate_relative_path(path)
+    return head, changed
+
+
+def _verify_git_evidence(root: Path, evidence: Mapping) -> None:
+    head, changed = _git_head_and_changes(root)
+    if evidence["head"] != head:
+        raise EvalCAAdapterError("evidence_mismatch")
 
     files = evidence["files"]
     if not files or set(files) != set(changed):
@@ -900,14 +909,260 @@ def _calculate_payload(request, baseline, measurements, evidence, policy) -> dic
     return payload
 
 
+def _validate_initialize_request(request) -> Mapping:
+    if not isinstance(request, Mapping) or set(request) != {
+        "initialize",
+        "rule_version",
+    }:
+        raise EvalCAAdapterError("invalid_request")
+    if request["initialize"] is not True:
+        raise EvalCAAdapterError("invalid_request")
+    rule_version = request["rule_version"]
+    if not isinstance(rule_version, str) or not rule_version.strip():
+        raise EvalCAAdapterError("invalid_request")
+    return request
+
+
+def _latest_candidate(root: Path):
+    directory = root / "prompt_bundles"
+    try:
+        entries = [
+            entry for entry in directory.iterdir() if entry.name.endswith(".json")
+        ]
+    except OSError:
+        raise EvalCAAdapterError("candidate_unavailable") from None
+    if not entries:
+        raise EvalCAAdapterError("candidate_unavailable")
+    entries.sort(key=lambda entry: entry.name, reverse=True)
+    path = entries[0]
+    try:
+        info = os.lstat(path)
+    except OSError:
+        raise EvalCAAdapterError("candidate_unavailable") from None
+    if stat.S_ISLNK(info.st_mode):
+        raise EvalCAAdapterError("candidate_invalid")
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise EvalCAAdapterError("candidate_invalid")
+    try:
+        data = _loads_strict(path.read_bytes().decode("utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError, TypeError, json.JSONDecodeError):
+        raise EvalCAAdapterError("candidate_invalid") from None
+    if not isinstance(data, Mapping):
+        raise EvalCAAdapterError("candidate_invalid")
+    bundle_id = data.get("bundle_id")
+    fingerprint = data.get("fingerprint")
+    if not isinstance(bundle_id, str) or not bundle_id.strip():
+        raise EvalCAAdapterError("candidate_invalid")
+    if bundle_id != path.stem:
+        raise EvalCAAdapterError("candidate_invalid")
+    if not isinstance(fingerprint, str) or not fingerprint.strip():
+        raise EvalCAAdapterError("candidate_invalid")
+    return bundle_id, fingerprint
+
+
+def _collect_measurements(root: Path, bundle_id: str) -> Mapping:
+    script = root / "scripts" / "eval_collect.py"
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-B", str(script), "--bundle", bundle_id],
+            cwd=str(root),
+            shell=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+            timeout=_COLLECT_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired:
+        raise EvalCAAdapterError("collection_timeout") from None
+    except (OSError, subprocess.SubprocessError):
+        raise EvalCAAdapterError("collection_failed") from None
+    if proc.returncode != 0:
+        raise EvalCAAdapterError("collection_failed")
+    try:
+        data = _loads_strict(proc.stdout.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError, TypeError, json.JSONDecodeError):
+        raise EvalCAAdapterError("collection_failed") from None
+    if not isinstance(data, Mapping):
+        raise EvalCAAdapterError("collection_failed")
+    bundle = data.get("bundle") if "bundle" in data else data.get("bundle_id")
+    fingerprint = data.get("fingerprint")
+    measurements = data.get("measurements")
+    if measurements is None and all(group in data for group in GROUPS):
+        measurements = {group: data[group] for group in GROUPS}
+    if isinstance(measurements, Mapping):
+        quality = measurements.get("quality")
+        if isinstance(quality, Mapping):
+            if not isinstance(bundle, str) or not bundle.strip():
+                bundle = quality.get("bundle")
+            if not isinstance(fingerprint, str) or not fingerprint.strip():
+                fingerprint = quality.get("fingerprint")
+    if (
+        not isinstance(bundle, str)
+        or not bundle.strip()
+        or not isinstance(fingerprint, str)
+        or not fingerprint.strip()
+        or not isinstance(measurements, Mapping)
+    ):
+        raise EvalCAAdapterError("collection_failed")
+    return {
+        "bundle": bundle,
+        "fingerprint": fingerprint,
+        "measurements": measurements,
+    }
+
+
+def _write_evidence(root: Path, evidence: Mapping) -> None:
+    try:
+        raw = json.dumps(
+            evidence,
+            ensure_ascii=False,
+            allow_nan=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+    except (TypeError, ValueError, OverflowError):
+        raise EvalCAAdapterError("evidence_invalid") from None
+    current = root
+    for name in _EVIDENCE_PARTS[:-1]:
+        current = current / name
+        try:
+            info = os.lstat(current)
+        except FileNotFoundError:
+            try:
+                os.mkdir(current)
+            except OSError:
+                raise EvalCAAdapterError("evidence_invalid") from None
+            try:
+                info = os.lstat(current)
+            except OSError:
+                raise EvalCAAdapterError("evidence_invalid") from None
+        except OSError:
+            raise EvalCAAdapterError("evidence_invalid") from None
+        if stat.S_ISLNK(info.st_mode):
+            raise EvalCAAdapterError("evidence_unsafe_path")
+        if not stat.S_ISDIR(info.st_mode):
+            raise EvalCAAdapterError("evidence_invalid")
+
+    target = current / _EVIDENCE_PARTS[-1]
+    try:
+        info = os.lstat(target)
+    except FileNotFoundError:
+        info = None
+    except OSError:
+        raise EvalCAAdapterError("evidence_invalid") from None
+    if info is not None:
+        if stat.S_ISLNK(info.st_mode):
+            raise EvalCAAdapterError("evidence_unsafe_path")
+        if not stat.S_ISREG(info.st_mode):
+            raise EvalCAAdapterError("evidence_invalid")
+        if info.st_nlink != 1:
+            raise EvalCAAdapterError("evidence_unsafe_path")
+
+    temp = current / f".current.{uuid.uuid4().hex}.tmp"
+    fd = None
+    try:
+        fd = os.open(
+            temp,
+            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise EvalCAAdapterError("evidence_unsafe_path")
+        with os.fdopen(fd, "wb") as stream:
+            fd = None
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, target)
+    except EvalCAAdapterError:
+        if fd is not None:
+            os.close(fd)
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+        raise
+    except OSError:
+        if fd is not None:
+            os.close(fd)
+        try:
+            os.unlink(temp)
+        except OSError:
+            pass
+        raise EvalCAAdapterError("evidence_invalid") from None
+
+
+def _run_initial_evaluation(root: Path, request: Mapping, policy: Mapping) -> dict:
+    bundle_id, fingerprint = _latest_candidate(root)
+    collected = _collect_measurements(root, bundle_id)
+    if collected["bundle"] != bundle_id or collected["fingerprint"] != fingerprint:
+        raise EvalCAAdapterError("evidence_mismatch")
+    measurements = validate_same_source_measurements(
+        collected["measurements"],
+        bundle=bundle_id,
+        fingerprint=fingerprint,
+    )
+    head, changed = _git_head_and_changes(root)
+    files = {}
+    for relative in sorted(changed):
+        files[relative] = _sha256_regular_file(root, relative)
+    if not files:
+        raise EvalCAAdapterError("evidence_invalid")
+    evidence = {
+        "head": head,
+        "files": files,
+        "rule_version": request["rule_version"],
+        "baseline_version": _INITIAL_BASELINE_VERSION,
+        "bundle": bundle_id,
+        "fingerprint": fingerprint,
+        "measurements": measurements,
+    }
+    _write_evidence(root, evidence)
+
+    stored = load_evidence(root)
+    _validate_evidence_fields(stored)
+    _verify_git_evidence(root, stored)
+    if (
+        stored["rule_version"] != request["rule_version"]
+        or stored["bundle"] != bundle_id
+        or stored["fingerprint"] != fingerprint
+    ):
+        raise EvalCAAdapterError("evidence_mismatch")
+    prepared = prepare_initial_baseline(
+        stored["measurements"],
+        rule_version=request["rule_version"],
+        bundle=bundle_id,
+        fingerprint=fingerprint,
+        policy=policy,
+        root=root,
+    )
+    custom = dict(prepared["custom"])
+    custom["initialization"] = True
+    report = {
+        "items": {},
+        "upgrade": False,
+        "text": "首测不比较旧基线；"
+        + _fixed_report_text({group: True for group in GROUPS}),
+    }
+    return {
+        "gate": "passed",
+        "metrics": prepared["values"],
+        "custom": custom,
+        "report": report,
+    }
+
+
 def run_ca_evaluation(root, request, *, policy=None) -> dict:
-    """Validate trusted evidence + request and return CA's four-key payload."""
-    request = _validate_request(request)
+    """Validate request/evidence and return CA's four-key payload."""
     root_path = Path(os.path.abspath(str(root)))
     if policy is None:
         policy = load_policy(root_path)
     else:
         _validate_policy(policy)
+    if isinstance(request, Mapping) and "initialize" in request:
+        request = _validate_initialize_request(request)
+        return _run_initial_evaluation(root_path, request, policy)
+    request = _validate_request(request)
     evidence = load_evidence(root_path)
     _validate_evidence_fields(evidence)
     _verify_git_evidence(root_path, evidence)

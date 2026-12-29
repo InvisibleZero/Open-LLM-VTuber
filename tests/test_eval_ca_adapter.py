@@ -601,3 +601,180 @@ def test_pack_bundle_inject_bundle_or_fingerprint_drift_blocked(group, field):
             data, bundle="bundle-1", fingerprint="fp-1"
         )
     assert exc.value.code == "evidence_mismatch"
+
+
+INITIAL_BUNDLE = "pb_20261229_000001"
+INITIAL_FINGERPRINT = "fp-1"
+INITIAL_REQUEST = {"initialize": True, "rule_version": "R1"}
+
+
+def _initial_measurements(bundle=INITIAL_BUNDLE, fingerprint=INITIAL_FINGERPRINT):
+    data = measurements()
+    data["quality"]["bundle"] = bundle
+    data["quality"]["fingerprint"] = fingerprint
+    for group in ("pack", "bundle", "inject"):
+        data[group]["data"]["bundle"] = bundle
+        data[group]["data"]["fingerprint"] = fingerprint
+    return data
+
+
+def _write_fake_collector(root: Path, payload, *, exit_code=0, extra=""):
+    script = (
+        "import json, sys\n"
+        f"assert sys.argv[1:] == ['--bundle', {INITIAL_BUNDLE!r}], sys.argv\n"
+        f"{extra}"
+        f"print({json.dumps(payload)!r})\n"
+        f"raise SystemExit({exit_code})\n"
+    )
+    (root / "scripts" / "eval_collect.py").write_text(script, encoding="utf-8")
+
+
+def _make_initialize_repo(
+    tmp_path: Path,
+    *,
+    data=None,
+    collector_payload=None,
+    collector_exit=0,
+    collector_extra="",
+    bundle_metadata=True,
+    collector=True,
+):
+    root, _ = _make_repo(tmp_path, write_evidence=False)
+    if bundle_metadata:
+        bundle_dir = root / "prompt_bundles"
+        bundle_dir.mkdir(parents=True, exist_ok=True)
+        (bundle_dir / f"{INITIAL_BUNDLE}.json").write_text(
+            json.dumps(
+                {
+                    "bundle_id": INITIAL_BUNDLE,
+                    "fingerprint": INITIAL_FINGERPRINT,
+                    "params": {
+                        "model": "synthetic",
+                        "temperature": 0.3,
+                        "num_predict": 120,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+    if collector:
+        payload = (
+            collector_payload
+            if collector_payload is not None
+            else {
+                "bundle": INITIAL_BUNDLE,
+                "fingerprint": INITIAL_FINGERPRINT,
+                "measurements": data if data is not None else _initial_measurements(),
+            }
+        )
+        _write_fake_collector(
+            root, payload, exit_code=collector_exit, extra=collector_extra
+        )
+    return root
+
+
+def test_initialize_entry_runs_collector_writes_evidence_and_returns_payload(
+    tmp_path,
+):
+    root = _make_initialize_repo(tmp_path)
+    proc = _run_entry(root, INITIAL_REQUEST)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stderr == b""
+    payload = json.loads(proc.stdout.decode("utf-8"))
+    assert set(payload) == {"gate", "metrics", "custom", "report"}
+    assert payload["gate"] == "passed"
+    assert len(payload["metrics"]) == 14
+    assert payload["metrics"]["quality.pass_rate"] == 95.0
+    assert payload["metrics"]["rag.recall@3"] == pytest.approx(92.0)
+    assert payload["custom"]["initialization"] is True
+    assert payload["custom"]["rule_version"] == "R1"
+    assert payload["custom"]["bundle"] == INITIAL_BUNDLE
+    assert payload["custom"]["fingerprint"] == INITIAL_FINGERPRINT
+    assert payload["report"]["upgrade"] is False
+    assert "首测" in payload["report"]["text"]
+
+    evidence_path = root / ".change-acceptance" / "evidence" / "current.json"
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    assert set(evidence) == {
+        "head",
+        "files",
+        "rule_version",
+        "baseline_version",
+        "bundle",
+        "fingerprint",
+        "measurements",
+    }
+    assert evidence["head"] == _git_text(root, "rev-parse", "HEAD").strip()
+    app_digest = hashlib.sha256((root / "app.py").read_bytes()).hexdigest()
+    assert evidence["files"] == {"app.py": app_digest}
+    assert evidence["rule_version"] == "R1"
+    assert evidence["bundle"] == INITIAL_BUNDLE
+    assert evidence["fingerprint"] == INITIAL_FINGERPRINT
+    assert evidence["measurements"]["quality"]["bundle"] == INITIAL_BUNDLE
+    assert not (root / "prompt_bundle_state.json").exists()
+
+
+def test_initialize_entry_business_failure_exits_nonzero_without_payload(tmp_path):
+    data = _initial_measurements()
+    data["inject"]["data"]["leak"] = 1
+    root = _make_initialize_repo(tmp_path, data=data)
+    proc = _run_entry(root, INITIAL_REQUEST)
+    assert proc.returncode != 0
+    assert proc.stdout == b""
+    assert json.loads(proc.stderr.decode("utf-8")) == {
+        "error": "initial_hardline_failed"
+    }
+
+
+def test_initialize_entry_collector_failure_not_exposed_and_no_evidence(tmp_path):
+    secret = "SECRET_CHILD_STDOUT_MARKER"
+    root = _make_initialize_repo(
+        tmp_path,
+        collector_payload={},
+        collector_exit=2,
+        collector_extra=f"print({secret!r})\nprint({secret!r}, file=sys.stderr)\n",
+    )
+    proc = _run_entry(root, INITIAL_REQUEST)
+    assert proc.returncode != 0
+    assert proc.stdout == b""
+    assert secret.encode("utf-8") not in proc.stderr
+    assert json.loads(proc.stderr.decode("utf-8")) == {"error": "collection_failed"}
+    assert not (root / ".change-acceptance" / "evidence" / "current.json").exists()
+
+
+def test_initialize_entry_requires_latest_candidate_metadata(tmp_path):
+    marker = tmp_path / "collector-called"
+    root = _make_initialize_repo(tmp_path, bundle_metadata=False)
+    script = (
+        "from pathlib import Path\n"
+        f"Path({str(marker)!r}).write_text('called', encoding='utf-8')\n"
+        "print('{}')\n"
+    )
+    (root / "scripts" / "eval_collect.py").write_text(script, encoding="utf-8")
+    proc = _run_entry(root, INITIAL_REQUEST)
+    assert proc.returncode != 0
+    assert proc.stdout == b""
+    assert json.loads(proc.stderr.decode("utf-8")) == {"error": "candidate_unavailable"}
+    assert not marker.exists()
+
+
+def test_initialize_request_validation_and_daily_path_not_rerun(tmp_path):
+    root = _make_initialize_repo(tmp_path)
+    proc = _run_entry(root, {"initialize": False, "rule_version": "R1"})
+    _assert_fixed_error(proc, "invalid_request")
+
+    daily_root, _ = _make_repo(tmp_path / "daily")
+    marker = tmp_path / "daily-collector-called"
+    script = (
+        "from pathlib import Path\n"
+        f"Path({str(marker)!r}).write_text('called', encoding='utf-8')\n"
+        "raise SystemExit(2)\n"
+    )
+    fake_collector = daily_root / "scripts" / "eval_collect.py"
+    fake_collector.parent.mkdir(parents=True, exist_ok=True)
+    fake_collector.write_text(script, encoding="utf-8")
+    proc = _run_entry(daily_root)
+    assert proc.returncode == 0
+    payload = json.loads(proc.stdout.decode("utf-8"))
+    assert payload["gate"] == "passed"
+    assert not marker.exists()
