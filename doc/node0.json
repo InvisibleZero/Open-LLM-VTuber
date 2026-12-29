@@ -4,14 +4,14 @@
   "boundary": "导航不授权。尊重用户拒绝，不重复询问；项目原有测试与审批照常。不得自行实播、训练、激活或改基线。",
   "routes": [
     {
-      "label": "通用研发：ChangeAcceptance（CA，待正式接入）",
+      "label": "通用研发：ChangeAcceptance（CA）",
       "path": "AGENTS.md",
-      "action": "按 AGENTS.md 导航。旧本地验收层、旧数值基线与临时实验资产已清理完成，CA 待正式接入；按需使用 map、history、start、save、baseline、accept，正式接入后通用基线版本、验收记录、历史与决定由 CA 管理；本仓库不提供自动运行完整 Eval 的入口，真实 Eval 须另行授权。"
+      "action": "已接入 CA 项目引导。按 AGENTS.md 使用受信 CA 的 start 预览全部一级职责及本机状态，map 回读详细地图，history 查询经验。保存与验收分别确认。离线评估入口只核验已有测量，不自动运行模型，真实评估须另行授权。"
     },
     {
       "label": "VT 业务判据与评估计算器",
       "path": "scripts/eval_ca.py",
-      "action": "业务判据在 evaluators/，纯计算器脚本为 scripts/eval_quality.py、eval_rag.py、eval_steps.py、eval_compare.py、eval_ca.py，逐题评分在 scripts/eval_answer_score.py。它们只计算显式输入，不运行模型或完整 Eval，不读写或迁移旧数值基线。"
+      "action": "业务判据在 evaluators/，纯计算器脚本为 scripts/eval_quality.py、eval_rag.py、eval_steps.py、eval_compare.py、eval_ca.py，离线验收由 scripts/ca_eval_entry.py 和 scripts/eval_ca_adapter.py 读取受信证据并计算。逐题评分脚本 scripts/eval_answer_score.py 另有真实模型运行模式，不得自行调用。"
     }
   ]
 }

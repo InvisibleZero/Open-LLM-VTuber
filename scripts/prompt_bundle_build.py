@@ -56,8 +56,8 @@ def main():
     print(f"  参数 {bundle['params']}")
     print("  状态：未验包（回归未跑，不能上线）")
     print(
-        "\n下一步：留存出包结果，待 CA 正式接入后按 AGENTS.md 发起验收（需另行授权 Eval）；"
-        "本脚本不自动运行评估"
+        "\n下一步：留存出包结果；项目已接入 CA，按 AGENTS.md 引导处理；"
+        "完整 Eval 未配置，出包不代表验收或允许上线；本脚本不自动运行评估"
     )
 
     if before:

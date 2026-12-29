@@ -2,7 +2,7 @@
 
 **基于 [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) 的二次开发**：保留上游的实时语音对话骨架，补齐**本地语音合成接入、可视化控制台、训练闭环、直播弹幕接入**，并围绕「改完能不能自动判好坏」补了一套**观测埋点、RAG 检索、提示词分层、工具调用治理与业务评估计算**。
 
-`Python 3.10+` · `pytest 1,864 passed / 1 skipped` · `MIT`
+`Python 3.10+` · `pytest 1,905 passed / 2 skipped` · `MIT`
 
 ---
 
@@ -111,8 +111,8 @@ git clone --recursive https://github.com/InvisibleZero/Open-LLM-VTuber.git
 
 | 指标 | 数值 | 采集方式与口径 |
 |---|---|---|
-| 测试 | **1,864 passed / 1 skipped / 25.96 秒**（2026-12-28 本机项目 venv 非 live 全套离线测试） | `python -m pytest tests/ -q`，无需模型与私有数据 |
-| 评估计算 | 判据库 + 打分器 + CA 指标类型/纯计算器（不执行真实 Eval） | `evaluators/`、`scripts/eval_answer_score.py`、`scripts/eval_quality.py`、`scripts/eval_rag.py`、`scripts/eval_steps.py`、`scripts/eval_compare.py`、`scripts/eval_ca.py`；阈值由显式输入或后续正式接入的 CA 基线与授权 Eval 提供。旧本地验收层、旧数值基线与临时实验资产已清理完成；CA 待正式接入，最新数值基线待正式接入 CA 并另行授权最新包全套 Eval 后建立 |
+| 测试 | **1,905 passed / 2 skipped / 46.28 秒**（2026-12-28 本机项目 venv 非 live 全套离线测试） | `python -m pytest tests/ -q`，无需模型与私有数据 |
+| 评估计算 | 判据库 + 打分器 + CA 指标类型/纯计算器（不执行真实 Eval） | `evaluators/`、`scripts/eval_answer_score.py`、`scripts/eval_quality.py`、`scripts/eval_rag.py`、`scripts/eval_steps.py`、`scripts/eval_compare.py`、`scripts/eval_ca.py`；计算器使用显式测量输入；新基线需对最新包另行授权实测 |
 | 首音（估算） | 峰值 2.55 秒、P90 2.55 秒（基线 2.31 秒，12-18） | 首段字数代入公式，**不调用 TTS**，不是实测 |
 | 首音（端到端实测） | 5.8 秒（12-01） | 模拟观众喂一条，测「到达 → 首音」；瓶颈在合成队列排空。与上一行**不是同一口径** |
 | 一致性跑测 | 20 条串行中位 255ms（模型段 195ms）；冷启动 7,044ms | `scripts/run_bench.py`，固定 20 条、每轮清上下文；HTTP 往返≠首音 |
@@ -137,7 +137,7 @@ cd Open-LLM-VTuber
 uv sync
 # 或：python -m venv .venv && .venv/Scripts/activate && pip install -r requirements.txt
 
-# 3) 跑测试 —— 不需要模型/私有数据，本机实测 1864 passed, 1 skipped in 25.96s
+# 3) 跑测试 —— 不需要模型/私有数据，本机实测 1905 passed, 2 skipped in 46.28s
 python -m pytest tests/ -q
 ```
 
@@ -149,14 +149,23 @@ python panel.py                       # 控制台（独立进程，HTTP 与主�
 python scripts/run_bench.py           # 一致性跑测（20 条固定集）
 ```
 
-旧本地验收层、旧数值基线与临时实验资产已清理完成，ChangeAcceptance（CA）待正式接入，见 `AGENTS.md`；正式接入后由 CA 管理变更验收与通用基线/验收记录/History。本仓库不提供旧本地验收入口，也不得运行或迁移旧数值基线。离线单测不需要模型与私有数据；真实或完整 Eval 必须另行授权。
+项目研发引导已接入 ChangeAcceptance（CA），见 `AGENTS.md`。项目地图、历史和基线存放在本地，不随 Git 克隆。使用受信 CA 的 `start` 查看全部一级职责和当前环境，`map` 深入定位。本仓库不提供旧本地验收入口，也不得运行或迁移旧数值基线。离线单测不需要模型与私有数据；真实或完整 Eval 必须另行授权。
 
 首次运行需参照 `config_templates/` 创建自己的 `conf.yaml`，并准备 Ollama 模型与 IndexTTS-2 服务（默认 HTTP 9880）。
+
+### CA 离线验收
+
+本项目把测量和判定分开。真实测量需要单独授权，不在 CA 的 60 秒子进程内运行。安装后用 `start` 检查本机是否有入口，用 `baseline` 看规则版本和数值版本。仅登记 14 个指标时版本数为零，尚不能验收。
+
+- 安装：确认 Git 已忽略 `.change-acceptance/`。审核后把 `scripts/ca_eval_entry.py` 复制为 `.change-acceptance/eval/eval.py`（普通文件，不覆盖已有配置）。更新源码后重新核对副本。登记使用 `scripts.eval_ca.eval_ca_metric_registry()`；规则文件为 scripts 下的 ca_eval_entry、eval_ca_adapter、eval_ca、eval_quality、eval_rag、eval_steps 六个 Python 文件及 `evaluators/gate_init_policy.json`。
+- 首版：经授权采集最新包的六组结果，用 `scripts.eval_ca_adapter.prepare_initial_baseline` 核对后得到 values 与 custom；确认真实来源并获准后才能调用 CA initialize。不使用旧分数或测试样本。
+- 候选：受信采集方在测量时绑定 Git HEAD、改动文件及包身份，提供本地 `.change-acceptance/evidence/current.json`。顶层字段为 head、files（完整项目相对路径到原始字节 SHA-256）、rule_version、baseline_version（整数）、bundle、fingerprint、measurements。不要给旧成绩补签新版本。测量来源真实性仍需采集方保证。
+- measurements 必含 quality（逐题打分器输出，5 轮各 20 题与精确切句证据）、rag（metrics）、input（train、holdout、gap）及 pack、bundle、inject（各含 code 和 data，注入需 obey、leak、false_positive 计数）。六组都过才通过。当前不建议自动升版。缺证、版本不符、候选变化均阻断；业务否决仍保存成绩，用 CA history 回读。示例结构见 `tests/test_eval_ca_adapter.py`，仅用于隔离测试。
 
 ### 已知限制
 
 - 部分脚本、启动批处理与少量测试保留了开发机绝对路径（如 `E:\_AI`），异地运行需替换或配置对应路径。
-- 评估计算与跑测可能需要本地模型、评估依赖与私有数据包；公开仓库只含代码、离线测试与测试 fixture。旧本地验收层、旧数值基线与临时实验资产已清理完成；CA 待正式接入，最新数值基线待另行授权最新包全套 Eval 后建立；当前不提供可直接运行的完整自动 Eval。
+- 评估计算与跑测可能需要本地模型、评估依赖与私有数据包；公开仓库只含代码、离线测试与测试 fixture。新基线尚未建立；当前不提供可直接运行的完整自动 Eval。
 - 「流式首音」仍在实现中，打断挂起；没有真实开播长跑数据。
 
 ### 不纳入版本库的本地文件

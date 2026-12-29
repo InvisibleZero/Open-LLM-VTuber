@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import scripts.start as start
@@ -103,8 +104,16 @@ def test_navigation_only_exposes_ca_and_business_calculators():
         assert (ROOT / route["path"]).is_file(), route["path"]
         assert route["label"].strip() and route["action"].strip()
     combined = json.dumps(data, ensure_ascii=False)
-    assert "完整 Eval" in combined
-    assert "不提供自动运行完整 Eval 的入口" in combined
+    references = set(re.findall(r"[A-Za-z0-9_./-]+(?:\.py|/)", combined))
+    assert references
+    for reference in references:
+        candidate = ROOT / reference
+        if reference.endswith("/"):
+            assert candidate.is_dir(), reference
+        elif candidate.is_file():
+            continue
+        else:
+            assert (ROOT / "scripts" / reference).is_file(), reference
 
 
 def test_entry_docs_have_no_retired_workflow_residue():
@@ -134,13 +143,13 @@ def test_old_baseline_manifest_fixture_removed():
     ).exists()
 
 
-def test_cleanup_complete_and_ca_onboarding_pending():
+def test_managed_ca_guidance_block_is_unique_and_ordered():
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
-    assert "CA:BEGIN v5" not in agents
-    assert "CA:END" not in agents
-    assert "已接入 CA" not in agents
-    assert "待正式接入" in agents
-    assert "清理已完成" in agents
-    assert "待正式接入" in (ROOT / "README.md").read_text(encoding="utf-8")
-    node0 = (ROOT / "doc" / "node0.json").read_text(encoding="utf-8")
-    assert "清理完成" in node0 and "待正式接入" in node0
+    begins = re.findall(r"<!--\s*CA:BEGIN\b[^>]*-->", agents)
+    ends = re.findall(r"<!--\s*CA:END\s*-->", agents)
+    assert len(begins) == 1
+    assert len(ends) == 1
+    begin = agents.index(begins[0])
+    end = agents.index(ends[0])
+    assert begin < end
+    assert agents[begin + len(begins[0]) : end].strip()
