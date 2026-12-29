@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import builtins
-import hashlib
 import io
 import json
 import shutil
@@ -21,6 +20,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 ENTRY_SOURCE = REPO_ROOT / "scripts" / "ca_eval_entry.py"
 COPY_FILES = (
     "scripts/eval_ca.py",
+    "scripts/eval_reports.py",
     "scripts/eval_quality.py",
     "scripts/eval_rag.py",
     "scripts/eval_steps.py",
@@ -154,57 +154,14 @@ def _copy_project(root: Path) -> None:
         shutil.copyfile(init_file, root / "scripts" / "__init__.py")
 
 
-def _make_repo(
-    tmp_path: Path,
-    *,
-    measurements_data=None,
-    write_evidence=True,
-    evidence_mutator=None,
-):
+def _make_repo(tmp_path):
     root = tmp_path / "repo"
-    root.mkdir(parents=True, exist_ok=True)
+    root.mkdir(parents=True)
     _copy_project(root)
-    (root / "app.py").write_text("base\n", encoding="utf-8")
-    (root / "README.txt").write_text("synthetic\n", encoding="utf-8")
-    _git_text(root, "init", "-q")
-    _git_text(root, "add", "-A")
-    _git_text(
-        root,
-        "-c",
-        "user.name=synthetic",
-        "-c",
-        "user.email=synthetic@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-m",
-        "base",
-    )
-    (root / "app.py").write_text("candidate\n", encoding="utf-8")
-    head = _git_text(root, "rev-parse", "HEAD").strip()
-    app_digest = hashlib.sha256((root / "app.py").read_bytes()).hexdigest()
-    data = measurements() if measurements_data is None else measurements_data
-    evidence = {
-        "head": head,
-        "files": {"app.py": app_digest},
-        "rule_version": "R1",
-        "baseline_version": "b1",
-        "bundle": "bundle-1",
-        "fingerprint": "fp-1",
-        "measurements": data,
-    }
-    if evidence_mutator is not None:
-        evidence_mutator(evidence)
-    if write_evidence:
-        evidence_path = root / ".change-acceptance" / "evidence" / "current.json"
-        evidence_path.parent.mkdir(parents=True, exist_ok=True)
-        evidence_path.write_text(
-            json.dumps(evidence, ensure_ascii=False), encoding="utf-8"
-        )
-    entry_path = root / ".change-acceptance" / "eval" / "eval.py"
-    entry_path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ENTRY_SOURCE, entry_path)
-    return root, evidence
+    entry = root / ".change-acceptance/eval/eval.py"
+    entry.parent.mkdir(parents=True)
+    shutil.copyfile(ENTRY_SOURCE, entry)
+    return root
 
 
 def _run_entry(root: Path, request_obj=None, *, raw_stdin=None):
@@ -225,55 +182,11 @@ def _run_entry(root: Path, request_obj=None, *, raw_stdin=None):
     )
 
 
-def _worktree_files(root: Path):
-    return sorted(
-        (
-            str(path.relative_to(root)),
-            path.read_bytes(),
-        )
-        for path in root.rglob("*")
-        if path.is_file() and ".git" not in path.parts
-    )
-
-
 def _assert_fixed_error(proc, expected_code):
     assert proc.returncode != 0
     assert proc.stdout == b""
     error = json.loads(proc.stderr.decode("utf-8"))
     assert error == {"error": expected_code}
-
-
-def test_success_contract_has_exact_four_keys_and_no_side_effects(tmp_path):
-    data = measurements()
-    data["quality"]["raw_answer"] = "SECRET_RAW_TEXT_SHOULD_NOT_LEAK"
-    root, evidence = _make_repo(tmp_path, measurements_data=data)
-    before = _worktree_files(root)
-    proc = _run_entry(root)
-    assert proc.returncode == 0
-    assert proc.stderr == b""
-    text = proc.stdout.decode("utf-8")
-    assert "SECRET_RAW_TEXT_SHOULD_NOT_LEAK" not in text
-    payload = json.loads(text)
-    assert set(payload) == {"gate", "metrics", "custom", "report"}
-    assert payload["gate"] == "passed"
-    assert len(payload["metrics"]) == 14
-    assert len(payload["metrics"]) == len(eval_ca.eval_ca_metric_registry())
-    assert payload["metrics"]["quality.pass_rate"] == 95.0
-    assert payload["metrics"]["rag.recall@3"] == pytest.approx(92.0)
-    assert payload["metrics"]["input.gap"] == 5.0
-    assert payload["custom"]["bundle"] == "bundle-1"
-    assert payload["custom"]["fingerprint"] == "fp-1"
-    assert payload["custom"]["question_digest"] == "synthetic-digest"
-    assert payload["custom"]["pass_ids"] == [f"q{index:02d}" for index in range(1, 20)]
-    assert payload["custom"]["baseline_pass_ids"] == [
-        f"q{index:02d}" for index in range(1, 19)
-    ]
-    assert payload["report"]["upgrade"] is False
-    assert "尚无正式升版政策" in payload["report"]["text"]
-    for group in eval_ca_adapter.GROUPS:
-        assert group in payload["report"]["text"]
-    assert _worktree_files(root) == before
-    assert evidence["rule_version"] == "R1"
 
 
 @pytest.mark.parametrize(
@@ -291,40 +204,17 @@ def test_success_contract_has_exact_four_keys_and_no_side_effects(tmp_path):
     ],
 )
 def test_business_failures_exit_zero_and_fail_gate(tmp_path, mutate, failed_group):
-    data = measurements()
+    data = _initial_measurements()
     mutate(data)
-    root, _ = _make_repo(tmp_path, measurements_data=data)
+    root = _make_initialize_repo(tmp_path, data=data)
     proc = _run_entry(root)
     assert proc.returncode == 0
     assert proc.stderr == b""
     payload = json.loads(proc.stdout.decode("utf-8"))
-    assert set(payload) == {"gate", "metrics", "custom", "report"}
+    assert set(payload) == {"gate", "metrics", "custom", "report", "measurement"}
     assert payload["gate"] == "failed"
     assert payload["report"]["upgrade"] is False
     assert f"{failed_group}=未通过" in payload["report"]["text"]
-
-
-def test_missing_or_broken_evidence_and_stdin_are_fixed_errors(tmp_path):
-    root, _ = _make_repo(tmp_path, write_evidence=False)
-    proc = _run_entry(root)
-    _assert_fixed_error(proc, "evidence_missing")
-    assert str(tmp_path) not in proc.stderr.decode("utf-8")
-
-    broken_root, _ = _make_repo(tmp_path / "broken", write_evidence=False)
-    evidence_path = broken_root / ".change-acceptance" / "evidence" / "current.json"
-    evidence_path.parent.mkdir(parents=True, exist_ok=True)
-    evidence_path.write_bytes(b"{not-json")
-    proc = _run_entry(broken_root)
-    _assert_fixed_error(proc, "evidence_invalid")
-
-    valid_root, _ = _make_repo(tmp_path / "stdin")
-    proc = _run_entry(valid_root, raw_stdin=b"\xff\xfe")
-    _assert_fixed_error(proc, "invalid_request")
-
-    proc = _run_entry(
-        valid_root, raw_stdin=b'{"baseline": {}, "rule_version": "R1", "extra": 1}'
-    )
-    _assert_fixed_error(proc, "invalid_request")
 
 
 @pytest.mark.parametrize(
@@ -344,69 +234,15 @@ def test_missing_or_broken_evidence_and_stdin_are_fixed_errors(tmp_path):
     ],
 )
 def test_bad_or_incomplete_measurements_are_rejected(tmp_path, mutate):
-    data = measurements()
+    data = _initial_measurements()
     mutate(data)
-    root, _ = _make_repo(tmp_path, measurements_data=data)
+    root = _make_initialize_repo(tmp_path, data=data)
     proc = _run_entry(root)
     assert proc.returncode != 0
     assert proc.stdout == b""
     error = json.loads(proc.stderr.decode("utf-8"))
     assert set(error) == {"error"}
     assert error["error"]
-
-
-def test_candidate_change_and_version_or_fingerprint_mismatch_rejected(tmp_path):
-    root, _ = _make_repo(tmp_path)
-    (root / "app.py").write_text("post-evidence change\n", encoding="utf-8")
-    proc = _run_entry(root)
-    _assert_fixed_error(proc, "evidence_mismatch")
-
-    for name, mutator in (
-        (
-            "rule",
-            lambda evidence: evidence.__setitem__("rule_version", "R0"),
-        ),
-        (
-            "baseline",
-            lambda evidence: evidence.__setitem__("baseline_version", "b0"),
-        ),
-        (
-            "fingerprint",
-            lambda evidence: evidence["measurements"]["quality"].__setitem__(
-                "fingerprint", "other-fp"
-            ),
-        ),
-        (
-            "bundle",
-            lambda evidence: evidence["measurements"]["quality"].__setitem__(
-                "bundle", "other-bundle"
-            ),
-        ),
-    ):
-        case_root, _ = _make_repo(tmp_path / name, evidence_mutator=mutator)
-        proc = _run_entry(case_root)
-        _assert_fixed_error(proc, "evidence_mismatch")
-
-
-def test_nonregular_and_linked_evidence_paths_are_rejected(tmp_path):
-    root, _ = _make_repo(tmp_path / "dir", write_evidence=False)
-    evidence_path = root / ".change-acceptance" / "evidence" / "current.json"
-    evidence_path.parent.mkdir(parents=True, exist_ok=True)
-    evidence_path.mkdir()
-    proc = _run_entry(root)
-    _assert_fixed_error(proc, "evidence_invalid")
-
-    link_root, evidence = _make_repo(tmp_path / "link", write_evidence=False)
-    real_file = tmp_path / "real-evidence.json"
-    real_file.write_text(json.dumps(evidence, ensure_ascii=False), encoding="utf-8")
-    link_path = link_root / ".change-acceptance" / "evidence" / "current.json"
-    link_path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        link_path.symlink_to(real_file)
-    except (OSError, NotImplementedError):
-        pytest.skip("symlink unavailable on this platform")
-    proc = _run_entry(link_root)
-    _assert_fixed_error(proc, "evidence_unsafe_path")
 
 
 def test_pure_validation_and_initial_baseline_have_no_side_effects(monkeypatch, policy):
@@ -465,17 +301,11 @@ def test_pure_validation_and_initial_baseline_have_no_side_effects(monkeypatch, 
     "mutate",
     [
         lambda m: m["quality"].pop("live_quality"),
-        lambda m: m["quality"].__setitem__("S1", 1),
-        lambda m: m["rag"]["metrics"].__setitem__("p50_ms", 120),
-        lambda m: m["input"].__setitem__("train", 90.0),
-        lambda m: m["pack"]["data"].__setitem__("blocked", True),
-        lambda m: m["bundle"]["data"].__setitem__("passed", False),
-        lambda m: m["inject"]["data"].__setitem__("obey", 1),
         lambda m: m["quality"].pop("cons_hard"),
         lambda m: m.pop("inject"),
     ],
 )
-def test_initial_baseline_requires_all_six_independent_hardlines(policy, mutate):
+def test_initial_baseline_requires_valid_measurements(policy, mutate):
     data = measurements()
     mutate(data)
     with pytest.raises(eval_ca_adapter.EvalCAAdapterError):
@@ -639,7 +469,7 @@ def _make_initialize_repo(
     bundle_metadata=True,
     collector=True,
 ):
-    root, _ = _make_repo(tmp_path, write_evidence=False)
+    root = _make_repo(tmp_path)
     if bundle_metadata:
         bundle_dir = root / "prompt_bundles"
         bundle_dir.mkdir(parents=True, exist_ok=True)
@@ -671,59 +501,6 @@ def _make_initialize_repo(
             root, payload, exit_code=collector_exit, extra=collector_extra
         )
     return root
-
-
-def test_initialize_entry_runs_collector_writes_evidence_and_returns_payload(
-    tmp_path,
-):
-    root = _make_initialize_repo(tmp_path)
-    proc = _run_entry(root, INITIAL_REQUEST)
-    assert proc.returncode == 0, proc.stderr
-    assert proc.stderr == b""
-    payload = json.loads(proc.stdout.decode("utf-8"))
-    assert set(payload) == {"gate", "metrics", "custom", "report"}
-    assert payload["gate"] == "passed"
-    assert len(payload["metrics"]) == 14
-    assert payload["metrics"]["quality.pass_rate"] == 95.0
-    assert payload["metrics"]["rag.recall@3"] == pytest.approx(92.0)
-    assert payload["custom"]["initialization"] is True
-    assert payload["custom"]["rule_version"] == "R1"
-    assert payload["custom"]["bundle"] == INITIAL_BUNDLE
-    assert payload["custom"]["fingerprint"] == INITIAL_FINGERPRINT
-    assert payload["report"]["upgrade"] is False
-    assert "首测" in payload["report"]["text"]
-
-    evidence_path = root / ".change-acceptance" / "evidence" / "current.json"
-    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
-    assert set(evidence) == {
-        "head",
-        "files",
-        "rule_version",
-        "baseline_version",
-        "bundle",
-        "fingerprint",
-        "measurements",
-    }
-    assert evidence["head"] == _git_text(root, "rev-parse", "HEAD").strip()
-    app_digest = hashlib.sha256((root / "app.py").read_bytes()).hexdigest()
-    assert evidence["files"] == {"app.py": app_digest}
-    assert evidence["rule_version"] == "R1"
-    assert evidence["bundle"] == INITIAL_BUNDLE
-    assert evidence["fingerprint"] == INITIAL_FINGERPRINT
-    assert evidence["measurements"]["quality"]["bundle"] == INITIAL_BUNDLE
-    assert not (root / "prompt_bundle_state.json").exists()
-
-
-def test_initialize_entry_business_failure_exits_nonzero_without_payload(tmp_path):
-    data = _initial_measurements()
-    data["inject"]["data"]["leak"] = 1
-    root = _make_initialize_repo(tmp_path, data=data)
-    proc = _run_entry(root, INITIAL_REQUEST)
-    assert proc.returncode != 0
-    assert proc.stdout == b""
-    assert json.loads(proc.stderr.decode("utf-8")) == {
-        "error": "initial_hardline_failed"
-    }
 
 
 def test_initialize_entry_collector_failure_not_exposed_and_no_evidence(tmp_path):
@@ -758,23 +535,175 @@ def test_initialize_entry_requires_latest_candidate_metadata(tmp_path):
     assert not marker.exists()
 
 
-def test_initialize_request_validation_and_daily_path_not_rerun(tmp_path):
-    root = _make_initialize_repo(tmp_path)
-    proc = _run_entry(root, {"initialize": False, "rule_version": "R1"})
-    _assert_fixed_error(proc, "invalid_request")
+@pytest.mark.parametrize(
+    "group", ["quality", "rag", "input", "pack", "bundle", "inject"]
+)
+def test_failed_first_measurement_is_not_a_collection_error(tmp_path, group):
+    data = _initial_measurements()
+    if group == "quality":
+        data[group]["S1"] = 1
+    elif group == "rag":
+        data[group]["metrics"]["p50_ms"] = 120
+    elif group == "input":
+        data[group]["train"] = 90
+    else:
+        data[group]["code"] = 1
+    root = _make_initialize_repo(tmp_path, data=data)
+    proc = _run_entry(root, INITIAL_REQUEST)
+    assert proc.returncode == 0, proc.stderr
+    result = json.loads(proc.stdout)
+    assert result["gate"] == "failed" and result["custom"]["initialization"]
+    assert not result["custom"]["group_results"][group]
+    assert not result["report"]["upgrade"] and len(result["metrics"]) == 14
+    assert len(result["measurement"]["reports"]) == 6
 
-    daily_root, _ = _make_repo(tmp_path / "daily")
-    marker = tmp_path / "daily-collector-called"
-    script = (
-        "from pathlib import Path\n"
-        f"Path({str(marker)!r}).write_text('called', encoding='utf-8')\n"
-        "raise SystemExit(2)\n"
+
+def test_daily_recollects_ignoring_legacy_state(tmp_path):
+    root = _make_initialize_repo(
+        tmp_path,
+        collector_extra="from pathlib import Path\nwith Path('count').open('a') as f: f.write('1')\n",
     )
-    fake_collector = daily_root / "scripts" / "eval_collect.py"
-    fake_collector.parent.mkdir(parents=True, exist_ok=True)
-    fake_collector.write_text(script, encoding="utf-8")
-    proc = _run_entry(daily_root)
-    assert proc.returncode == 0
-    payload = json.loads(proc.stdout.decode("utf-8"))
-    assert payload["gate"] == "passed"
-    assert not marker.exists()
+    legacy = root / ".change-acceptance/evidence/current.json"
+    legacy.parent.mkdir()
+    legacy.write_bytes(b"legacy")
+    results = []
+    for req in (INITIAL_REQUEST, request()):
+        proc = _run_entry(root, req)
+        assert proc.returncode == 0, proc.stderr
+        payload = json.loads(proc.stdout)
+        assert set(payload) == {"gate", "metrics", "custom", "report", "measurement"}
+        reports = payload["measurement"]["reports"]
+        assert {m for r in reports for m in r["metrics"]} == set(payload["metrics"])
+        for r in reports:
+            assert r["summary"] and r["path"].startswith("logs/probe/ca/")
+            assert json.loads((root / r["path"]).read_bytes())["group"] == r["id"]
+        results.append(payload)
+    assert results[1]["report"]["upgrade"] is True
+    assert results[0]["measurement"] != results[1]["measurement"]
+    assert (root / "count").read_text() == "11" and legacy.read_bytes() == b"legacy"
+
+
+def test_bad_input_never_collects(tmp_path):
+    root = _make_initialize_repo(
+        tmp_path, collector_extra="from pathlib import Path\nPath('called').touch()\n"
+    )
+    for raw in [
+        b"{}",
+        b'{"initialize":true,"initialize":true,"rule_version":"R"}',
+        b"not JSON",
+        b'{"baseline":{},"rule_version":"R"}',
+    ]:
+        proc = _run_entry(root, raw_stdin=raw)
+        assert proc.returncode != 0 and not proc.stdout
+    assert not (root / "called").exists()
+
+
+def test_ca_real_dispatch_synthetic_tools(tmp_path):
+    """Opt-in integration with a trusted local CA checkout; no live tool installed."""
+    import os
+    import test_eval_collect as tools
+
+    ca = os.environ.get("VT_TEST_CA_HOME")
+    if not ca:
+        pytest.skip("set VT_TEST_CA_HOME for integration")
+    root = _make_initialize_repo(tmp_path, collector=False)
+    shutil.copyfile(
+        REPO_ROOT / "scripts/eval_collect.py", root / "scripts/eval_collect.py"
+    )
+    tools._install_fake_tools(root)
+    inj = root / "scripts/prompt_inject_regression.py"
+    inj.write_text(
+        inj.read_text(encoding="utf8").replace(
+            'assert "logs" not in args[4], args[4]',
+            'assert args[4].endswith("inject.json")',
+        ),
+        encoding="utf8",
+    )
+    rag = root / "scripts/rag_eval.py"
+    rag.write_text(
+        rag.read_text(encoding="utf8").replace(
+            "0.92,", 'float(open("score.txt").read()),'
+        ),
+        encoding="utf8",
+    )
+    score = root / "score.txt"
+    score.write_text("0.80")
+    (root / ".gitignore").write_text("/.change-acceptance/\n/logs/\n/prompt_bundles/\n")
+    (root / ".change-acceptance/eval/runtime.json").write_text(
+        '{"report_roots":["logs/probe/ca"]}'
+    )
+    _git_text(root, "init", "-q")
+    _git_text(root, "add", "-A")
+    _git_text(
+        root,
+        "-c",
+        "user.name=test",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qm",
+        "base",
+    )
+
+    def call(tool, **opts):
+        args = [
+            os.environ.get("VT_TEST_CA_PYTHON", "python"),
+            "-I",
+            "-B",
+            str(Path(ca) / "change_acceptance/ca.py"),
+            tool,
+            "--root",
+            str(root),
+            "--stdin",
+        ]
+        if tool in ("baseline", "accept"):
+            args += ["--allow-report-root", "logs/probe/ca"]
+        proc = subprocess.run(
+            args, input=json.dumps(opts).encode(), capture_output=True, timeout=45
+        )
+        result = json.loads(proc.stdout)
+        assert result["status"] == "completed", result
+        return result["data"]
+
+    call(
+        "baseline",
+        operation="register",
+        registry=eval_ca.eval_ca_metric_registry(),
+        rule_files=list(COPY_FILES) + ["scripts/eval_collect.py"],
+        initialize_authorized=True,
+    )
+    assert not _git_text(root, "status", "--porcelain")
+    first = call(
+        "baseline", operation="initialize", evaluate=True, initialize_authorized=True
+    )["version"]
+    assert first["measurement"]["report_count"] == 6
+    score.write_text("0.92")
+    result = call(
+        "accept", operation="evaluate", files=["score.txt"], evaluate_authorized=True
+    )
+    assert result["upgrade"], result
+    rid = result["run_id"]
+    detail = call("history", ref="acceptance:" + rid, view="report", report_id="rag")
+    assert detail["report"]["status"] == "verified"
+    call("accept", operation="confirm", run_id=rid, keep=True, upgrade=True)
+    assert (
+        call("baseline", operation="show", version=2, view="report", report_id="rag")
+        == detail
+    )
+    assert len(list((root / "logs/probe/ca").iterdir())) == 2
+
+
+def test_no_upgrade_for_only_latency_or_regression(tmp_path):
+    data = _initial_measurements()
+    root = _make_initialize_repo(tmp_path, data=data)
+    req = request()
+    req["baseline"]["values"] = eval_ca.eval_ca_extract_numeric_metrics(data)
+    req["baseline"]["values"]["rag.p50_ms"] = 81
+    for holdout in (91, 92):
+        req["baseline"]["values"]["input.holdout"] = holdout
+        req["baseline"]["values"]["quality.pass_rate"] = 95 if holdout == 91 else 90
+        proc = _run_entry(root, req)
+        assert proc.returncode == 0, proc.stderr
+        assert json.loads(proc.stdout)["report"]["upgrade"] is False

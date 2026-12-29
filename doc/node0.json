@@ -11,7 +11,7 @@
     {
       "label": "VT 业务判据与评估计算器",
       "path": "scripts/eval_ca.py",
-      "action": "业务判据在 evaluators/，纯计算器脚本为 scripts/eval_quality.py、eval_rag.py、eval_steps.py、eval_compare.py、eval_ca.py，离线验收由 scripts/ca_eval_entry.py 和 scripts/eval_ca_adapter.py 读取受信证据并计算。逐题评分脚本 scripts/eval_answer_score.py 另有真实模型运行模式，不得自行调用。"
+      "action": "业务判据在 evaluators/，纯计算器脚本为 scripts/eval_quality.py、eval_rag.py、eval_steps.py、eval_compare.py、eval_ca.py，CA 首测与日常验收获准后由 scripts/ca_eval_entry.py 和 scripts/eval_ca_adapter.py 调用采集器重新取数，版本与验收记录只由 CA 管理。逐题评分脚本 scripts/eval_answer_score.py 另有真实模型运行模式，不得自行调用。"
     }
   ]
 }

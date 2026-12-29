@@ -3,7 +3,7 @@
 The director copies this file to ``.change-acceptance/eval/eval.py``. CA runs it
 with ``python -I -B <absolute path>`` from the project root. It reads one strict
 UTF-8 JSON request from stdin, loads the project-root adapter explicitly, and
-writes either one strict four-key JSON payload on stdout (exit 0, including
+writes either one strict five-key JSON payload on stdout (exit 0, including
 business gate failure) or a fixed sanitized error on stderr (non-zero exit).
 """
 
@@ -123,6 +123,7 @@ def _check_payload(payload) -> None:
         "metrics",
         "custom",
         "report",
+        "measurement",
     }:
         raise ValueError("invalid payload shape")
     if payload.get("gate") not in ("passed", "failed"):
@@ -133,6 +134,8 @@ def _check_payload(payload) -> None:
         raise ValueError("invalid custom")
     if not isinstance(payload.get("report"), dict):
         raise ValueError("invalid report")
+    if not isinstance(payload.get("measurement"), dict):
+        raise ValueError("invalid measurement")
 
 
 def main() -> int:

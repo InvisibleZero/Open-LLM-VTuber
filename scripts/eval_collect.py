@@ -1,4 +1,4 @@
-"""Bounded six-group measurement collector for CA B1 initialization.
+"""Bounded six-group measurement collector for authorized CA evaluations.
 
 Called by the CA evaluator with an explicit latest bundle id. Runs each
 retained measurement script as a separate bounded subprocess, projects only
@@ -308,7 +308,7 @@ def _collect_measurements(bundle_id: str, root_path: str, work_dir: str) -> dict
         )
         step["exit_code"] = rc
         _save_json(status_path, status)
-        if rc != 0:
+        if rc not in (0, 1):
             raise CollectionError("collection_failed")
         raw = _last_json_object(stdout)
         _save_json(os.path.join(work_dir, "input_summary.json"), raw)
@@ -453,13 +453,13 @@ def collect_measurements(bundle_id: str, *, root=None, report_dir=None) -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description="CA B1 six-group collector")
+    parser = argparse.ArgumentParser(description="VT six-group collector")
     parser.add_argument("--bundle", required=True, help="explicit latest bundle id")
     args = parser.parse_args(argv)
     try:
         probe_dir = os.path.join(ROOT, "logs", "probe")
         os.makedirs(probe_dir, exist_ok=True)
-        report_dir = tempfile.mkdtemp(prefix="b1_", dir=probe_dir)
+        report_dir = tempfile.mkdtemp(prefix="eval_", dir=probe_dir)
         result = collect_measurements(args.bundle, report_dir=report_dir)
     except CollectionError as exc:
         sys.stderr.write(

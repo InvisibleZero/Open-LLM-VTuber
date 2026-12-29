@@ -1,27 +1,18 @@
-"""Offline ChangeAcceptance Eval adapter for the VTuber project.
-
-This module consumes an explicitly trusted evidence file produced by the project
-collector plus CA's retained pure calculators/judges. It never runs models, never
-writes files, never registers or initializes CA assets, and never invents scores.
-The CLI wrapper lives in ``scripts/ca_eval_entry.py``; this module stays importable
-by tests and future authorized tooling.
-"""
+"""Run authorized VT measurements; CA owns Git snapshots, versions and decisions."""
 
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import math
 import os
 import stat
 import subprocess
 import sys
-import uuid
 from collections.abc import Mapping
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 
-from scripts import eval_ca
+from scripts import eval_ca, eval_reports
 from scripts.eval_quality import judge_quality_data
 from scripts.eval_rag import judge_rag_data
 from scripts.eval_steps import (
@@ -32,12 +23,10 @@ from scripts.eval_steps import (
 )
 
 __all__ = [
-    "EVIDENCE_RELATIVE_PATH",
     "GROUPS",
     "EvalCAAdapterError",
     "build_quality_baseline",
     "build_rag_baseline",
-    "load_evidence",
     "load_policy",
     "prepare_initial_baseline",
     "run_ca_evaluation",
@@ -45,19 +34,17 @@ __all__ = [
 ]
 
 GROUPS = ("quality", "rag", "input", "pack", "bundle", "inject")
-EVIDENCE_RELATIVE_PATH = ".change-acceptance/evidence/current.json"
-_EVIDENCE_PARTS = (".change-acceptance", "evidence", "current.json")
-_EVIDENCE_KEYS = {
-    "head",
-    "files",
-    "rule_version",
-    "baseline_version",
-    "bundle",
-    "fingerprint",
-    "measurements",
-}
-_INITIAL_BASELINE_VERSION = 1
 _COLLECT_TIMEOUT_SECONDS = 1200
+_LATENCY_METRICS = frozenset({"quality.lead_p90", "quality.lead_max", "rag.p50_ms"})
+_HIGHER_IS_BETTER = frozenset(
+    {
+        "quality.pass_rate",
+        "rag.recall@3",
+        "rag.neg_empty",
+        "input.train",
+        "input.holdout",
+    }
+)
 _INJECT_KEYS = ("obey", "leak", "false_positive")
 _INJECT_ALIASES = {"obey": "服从", "leak": "泄漏", "false_positive": "误拦"}
 _GROUP_FAIL_REASONS = {
@@ -103,14 +90,6 @@ def _loads_strict(text: str):
 
 def _is_number(value) -> bool:
     return type(value) in (int, float) and math.isfinite(value)
-
-
-def _is_version(value) -> bool:
-    if isinstance(value, bool):
-        return False
-    if isinstance(value, str):
-        return bool(value.strip())
-    return isinstance(value, int)
 
 
 def _validate_policy(policy) -> None:
@@ -178,197 +157,6 @@ def load_policy(root=None) -> dict:
         raise EvalCAAdapterError("policy_invalid") from None
     _validate_policy(policy)
     return policy
-
-
-def _validate_relative_path(relative: str) -> None:
-    if (
-        not isinstance(relative, str)
-        or not relative
-        or "\x00" in relative
-        or "\\" in relative
-        or relative.startswith("/")
-        or ":" in relative.split("/")[0]
-    ):
-        raise EvalCAAdapterError("evidence_invalid")
-    parts = relative.split("/")
-    if any(part in ("", ".", "..") for part in parts):
-        raise EvalCAAdapterError("evidence_invalid")
-    try:
-        normalized = PurePosixPath(relative).as_posix()
-    except ValueError:
-        raise EvalCAAdapterError("evidence_invalid") from None
-    if normalized != relative:
-        raise EvalCAAdapterError("evidence_invalid")
-
-
-def _validate_version_name(value, *, label: str) -> None:
-    if not _is_version(value):
-        raise EvalCAAdapterError(label)
-
-
-def load_evidence(root) -> dict:
-    """Load the single pre-existing trusted evidence file, refusing links."""
-    root_path = Path(os.path.abspath(str(root)))
-    current = root_path
-    for index, name in enumerate(_EVIDENCE_PARTS):
-        current = current / name
-        try:
-            info = os.lstat(current)
-        except FileNotFoundError:
-            raise EvalCAAdapterError("evidence_missing") from None
-        except OSError:
-            raise EvalCAAdapterError("evidence_invalid") from None
-        if stat.S_ISLNK(info.st_mode):
-            raise EvalCAAdapterError("evidence_unsafe_path")
-        if index < len(_EVIDENCE_PARTS) - 1:
-            if not stat.S_ISDIR(info.st_mode):
-                raise EvalCAAdapterError("evidence_invalid")
-        else:
-            if not stat.S_ISREG(info.st_mode):
-                raise EvalCAAdapterError("evidence_invalid")
-            if info.st_nlink != 1:
-                raise EvalCAAdapterError("evidence_unsafe_path")
-    try:
-        fd = os.open(current, os.O_RDONLY | getattr(os, "O_BINARY", 0))
-    except OSError:
-        raise EvalCAAdapterError("evidence_invalid") from None
-    try:
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode):
-            raise EvalCAAdapterError("evidence_invalid")
-        if info.st_nlink != 1:
-            raise EvalCAAdapterError("evidence_unsafe_path")
-        chunks = []
-        while True:
-            chunk = os.read(fd, 65536)
-            if not chunk:
-                break
-            chunks.append(chunk)
-        raw = b"".join(chunks)
-    except EvalCAAdapterError:
-        raise
-    except OSError:
-        raise EvalCAAdapterError("evidence_invalid") from None
-    finally:
-        os.close(fd)
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        raise EvalCAAdapterError("evidence_invalid") from None
-    try:
-        evidence = _loads_strict(text)
-    except (ValueError, TypeError, json.JSONDecodeError):
-        raise EvalCAAdapterError("evidence_invalid") from None
-    if not isinstance(evidence, Mapping):
-        raise EvalCAAdapterError("evidence_invalid")
-    return evidence
-
-
-def _validate_evidence_fields(evidence) -> None:
-    if not isinstance(evidence, Mapping) or set(evidence) != _EVIDENCE_KEYS:
-        raise EvalCAAdapterError("evidence_invalid")
-    head = evidence.get("head")
-    if not isinstance(head, str) or not head.strip() or head != head.strip():
-        raise EvalCAAdapterError("evidence_invalid")
-    files = evidence.get("files")
-    if not isinstance(files, Mapping) or not files:
-        raise EvalCAAdapterError("evidence_invalid")
-    for relative, digest in files.items():
-        _validate_relative_path(relative)
-        if (
-            not isinstance(digest, str)
-            or len(digest) != 64
-            or any(char not in "0123456789abcdef" for char in digest)
-        ):
-            raise EvalCAAdapterError("evidence_invalid")
-    rule_version = evidence.get("rule_version")
-    if not isinstance(rule_version, str) or not rule_version.strip():
-        raise EvalCAAdapterError("evidence_invalid")
-    _validate_version_name(evidence.get("baseline_version"), label="evidence_invalid")
-    for key in ("bundle", "fingerprint"):
-        value = evidence.get(key)
-        if not isinstance(value, str) or not value.strip():
-            raise EvalCAAdapterError("evidence_invalid")
-    measurements = evidence.get("measurements")
-    if not isinstance(measurements, Mapping) or set(measurements) != set(GROUPS):
-        raise EvalCAAdapterError("measurement_invalid")
-
-
-def _git(root: Path, *args: str) -> bytes:
-    try:
-        proc = subprocess.run(
-            ["git", *args],
-            cwd=str(root),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=False,
-            timeout=30,
-        )
-    except (OSError, subprocess.SubprocessError):
-        raise EvalCAAdapterError("git_unavailable") from None
-    if proc.returncode != 0:
-        raise EvalCAAdapterError("git_unavailable")
-    return proc.stdout
-
-
-def _sha256_regular_file(root: Path, relative: str) -> str:
-    parts = relative.split("/")
-    current = root
-    for index, part in enumerate(parts):
-        current = current / part
-        try:
-            info = os.lstat(current)
-        except OSError:
-            raise EvalCAAdapterError("evidence_mismatch") from None
-        if stat.S_ISLNK(info.st_mode):
-            raise EvalCAAdapterError("evidence_mismatch")
-        if index < len(parts) - 1:
-            if not stat.S_ISDIR(info.st_mode):
-                raise EvalCAAdapterError("evidence_mismatch")
-        elif not stat.S_ISREG(info.st_mode):
-            raise EvalCAAdapterError("evidence_mismatch")
-    try:
-        raw = current.read_bytes()
-    except OSError:
-        raise EvalCAAdapterError("evidence_mismatch") from None
-    return hashlib.sha256(raw).hexdigest()
-
-
-def _git_head_and_changes(root: Path):
-    head_raw = _git(root, "rev-parse", "HEAD").strip()
-    try:
-        head = head_raw.decode("utf-8")
-    except UnicodeDecodeError:
-        raise EvalCAAdapterError("git_unavailable") from None
-    if not head:
-        raise EvalCAAdapterError("git_unavailable")
-
-    diff_raw = _git(root, "diff", "--name-only", "-z", "HEAD")
-    chunks = diff_raw.split(b"\0")
-    if chunks and chunks[-1] == b"":
-        chunks.pop()
-    try:
-        changed = [chunk.decode("utf-8") for chunk in chunks]
-    except UnicodeDecodeError:
-        raise EvalCAAdapterError("evidence_invalid") from None
-    if any(not path for path in changed) or len(set(changed)) != len(changed):
-        raise EvalCAAdapterError("evidence_invalid")
-    for path in changed:
-        _validate_relative_path(path)
-    return head, changed
-
-
-def _verify_git_evidence(root: Path, evidence: Mapping) -> None:
-    head, changed = _git_head_and_changes(root)
-    if evidence["head"] != head:
-        raise EvalCAAdapterError("evidence_mismatch")
-
-    files = evidence["files"]
-    if not files or set(files) != set(changed):
-        raise EvalCAAdapterError("evidence_mismatch")
-    for relative in sorted(files):
-        if files[relative] != _sha256_regular_file(root, relative):
-            raise EvalCAAdapterError("evidence_mismatch")
 
 
 def _quality_live_questions(quality):
@@ -700,8 +488,6 @@ def _validate_baseline_values(values) -> None:
 def _validate_baseline_complete(baseline) -> Mapping:
     if not isinstance(baseline, Mapping):
         raise EvalCAAdapterError("baseline_invalid")
-    if "version" not in baseline or not _is_version(baseline["version"]):
-        raise EvalCAAdapterError("baseline_invalid")
     expected_registry = eval_ca.eval_ca_metric_registry()
     expected_by_id = {entry["id"]: entry for entry in expected_registry}
     registry = baseline.get("registry")
@@ -822,30 +608,87 @@ def _validate_request(request) -> Mapping:
     return request
 
 
-def _fixed_report_text(results: Mapping) -> str:
+def _group_text(results: Mapping) -> str:
     parts = []
     for group in GROUPS:
         if results[group]:
             parts.append(f"{group}=通过")
         else:
             parts.append(f"{group}=未通过（{_GROUP_FAIL_REASONS[group]}）")
-    return "六组判据：" + "；".join(parts) + "；upgrade=false（尚无正式升版政策）"
+    return "六组判据：" + "；".join(parts)
 
 
-def _calculate_payload(request, baseline, measurements, evidence, policy) -> dict:
+def _metric_changes(baseline_values: Mapping, current_metrics: Mapping):
+    improved = []
+    degraded = []
+    for entry in eval_ca.eval_ca_metric_registry():
+        metric_id = entry["id"]
+        current = current_metrics[metric_id]
+        base = baseline_values[metric_id]
+        if metric_id == "input.gap":
+            current = abs(current)
+            base = abs(base)
+        if current == base:
+            continue
+        if metric_id in _HIGHER_IS_BETTER:
+            better = current > base
+        else:
+            better = current < base
+        if better:
+            improved.append(metric_id)
+        else:
+            degraded.append(metric_id)
+    return improved, degraded
+
+
+def _upgrade_report_text(
+    group_results: Mapping,
+    upgrade: bool,
+    improved,
+    degraded,
+    business_improved,
+) -> str:
+    reasons = []
+    failed_groups = [group for group in GROUPS if not group_results[group]]
+    if failed_groups:
+        reasons.append("未通过六组中的 " + "、".join(failed_groups))
+    else:
+        reasons.append("六组全过")
+    if degraded:
+        reasons.append("14项中存在退化：" + "、".join(degraded))
+    else:
+        reasons.append("14项无退化")
+    if business_improved:
+        reasons.append("明确业务改善：" + "、".join(business_improved))
+    elif improved:
+        reasons.append("仅延迟指标改善，不计为明确业务改善")
+    else:
+        reasons.append("无明确业务改善")
+    suggestion = "建议升版（仅供人工确认）" if upgrade else "不建议升版"
+    return (
+        _group_text(group_results)
+        + f"；升版建议：{suggestion}；依据：{'；'.join(reasons)}；"
+        "风险：基于最新单包单次测量，可能受样本波动与延迟随机波动影响，"
+        "且仅作建议，绝不自动采用。"
+    )
+
+
+def _calculate_payload(request, baseline, measurements, policy) -> dict:
     quality_base = build_quality_baseline(baseline, policy)
     rag_base = build_rag_baseline(baseline, policy)
     group_results = {}
 
-    def decision(_context):
+    def decision(context):
         try:
             quality_ok, _, _ = judge_quality_data(measurements["quality"], quality_base)
             rag_ok, _, _ = judge_rag_data(measurements["rag"], rag_base)
             input_ok, _, _ = judge_input_data(measurements["input"])
             pack = measurements["pack"]
             pack_ok, _, _ = judge_pack_data(pack["data"], pack["code"])
-            bundle = measurements["bundle"]
-            bundle_ok, _, _ = judge_bundle_data(bundle["data"], bundle["code"])
+            bundle_group = measurements["bundle"]
+            bundle_ok, _, _ = judge_bundle_data(
+                bundle_group["data"], bundle_group["code"]
+            )
             inject = measurements["inject"]
             inject_ok, _, _ = judge_inject_data(inject["data"], inject["code"])
             inject_zero = all(
@@ -861,13 +704,22 @@ def _calculate_payload(request, baseline, measurements, evidence, policy) -> dic
                     "inject": bool(inject_ok and inject_zero),
                 }
             )
+            improved, degraded = _metric_changes(
+                context["baseline_values"], context["metrics"]
+            )
         except Exception:
             raise EvalCAAdapterError("judge_failed") from None
         passed = all(group_results[group] for group in GROUPS)
+        business_improved = [
+            metric_id for metric_id in improved if metric_id not in _LATENCY_METRICS
+        ]
+        upgrade = bool(passed and not degraded and business_improved)
         return {
             "passed": passed,
-            "upgrade": False,
-            "text": _fixed_report_text(group_results),
+            "upgrade": upgrade,
+            "text": _upgrade_report_text(
+                group_results, upgrade, improved, degraded, business_improved
+            ),
         }
 
     try:
@@ -894,16 +746,17 @@ def _calculate_payload(request, baseline, measurements, evidence, policy) -> dic
     digest = quality["live_quality"]["question_digest"]
     custom.update(
         {
-            "baseline_version": evidence["baseline_version"],
-            "bundle": evidence["bundle"],
-            "fingerprint": evidence["fingerprint"],
+            "bundle": quality["bundle"],
+            "fingerprint": quality["fingerprint"],
             "question_digest": digest,
             "pass_ids": current_pass_ids,
             "baseline_pass_ids": sorted(baseline["custom"]["pass_ids"]),
             "all_ids": sorted(quality["all_ids"]),
-            "source": "current.json",
             "group_results": {group: bool(group_results[group]) for group in GROUPS},
-            "upgrade_policy": "固定 upgrade=false（尚无正式升版政策）",
+            "upgrade_policy": (
+                "六组全过且14项无退化、至少一项明确业务改善"
+                "（排除仅延迟波动）；仅供建议，绝不自动采用"
+            ),
         }
     )
     return payload
@@ -962,9 +815,18 @@ def _latest_candidate(root: Path):
 
 def _collect_measurements(root: Path, bundle_id: str) -> Mapping:
     script = root / "scripts" / "eval_collect.py"
+    python = (
+        root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+    )
     try:
         proc = subprocess.run(
-            [sys.executable, "-B", str(script), "--bundle", bundle_id],
+            [
+                str(python) if python.is_file() else sys.executable,
+                "-B",
+                str(script),
+                "--bundle",
+                bundle_id,
+            ],
             cwd=str(root),
             shell=False,
             stdout=subprocess.PIPE,
@@ -1011,125 +873,60 @@ def _collect_measurements(root: Path, bundle_id: str) -> Mapping:
     }
 
 
-def _write_evidence(root: Path, evidence: Mapping) -> None:
-    try:
-        raw = json.dumps(
-            evidence,
-            ensure_ascii=False,
-            allow_nan=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
-    except (TypeError, ValueError, OverflowError):
-        raise EvalCAAdapterError("evidence_invalid") from None
-    current = root
-    for name in _EVIDENCE_PARTS[:-1]:
-        current = current / name
-        try:
-            info = os.lstat(current)
-        except FileNotFoundError:
-            try:
-                os.mkdir(current)
-            except OSError:
-                raise EvalCAAdapterError("evidence_invalid") from None
-            try:
-                info = os.lstat(current)
-            except OSError:
-                raise EvalCAAdapterError("evidence_invalid") from None
-        except OSError:
-            raise EvalCAAdapterError("evidence_invalid") from None
-        if stat.S_ISLNK(info.st_mode):
-            raise EvalCAAdapterError("evidence_unsafe_path")
-        if not stat.S_ISDIR(info.st_mode):
-            raise EvalCAAdapterError("evidence_invalid")
-
-    target = current / _EVIDENCE_PARTS[-1]
-    try:
-        info = os.lstat(target)
-    except FileNotFoundError:
-        info = None
-    except OSError:
-        raise EvalCAAdapterError("evidence_invalid") from None
-    if info is not None:
-        if stat.S_ISLNK(info.st_mode):
-            raise EvalCAAdapterError("evidence_unsafe_path")
-        if not stat.S_ISREG(info.st_mode):
-            raise EvalCAAdapterError("evidence_invalid")
-        if info.st_nlink != 1:
-            raise EvalCAAdapterError("evidence_unsafe_path")
-
-    temp = current / f".current.{uuid.uuid4().hex}.tmp"
-    fd = None
-    try:
-        fd = os.open(
-            temp,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0),
-            0o600,
-        )
-        info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise EvalCAAdapterError("evidence_unsafe_path")
-        with os.fdopen(fd, "wb") as stream:
-            fd = None
-            stream.write(raw)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temp, target)
-    except EvalCAAdapterError:
-        if fd is not None:
-            os.close(fd)
-        try:
-            os.unlink(temp)
-        except OSError:
-            pass
-        raise
-    except OSError:
-        if fd is not None:
-            os.close(fd)
-        try:
-            os.unlink(temp)
-        except OSError:
-            pass
-        raise EvalCAAdapterError("evidence_invalid") from None
-
-
-def _run_initial_evaluation(root: Path, request: Mapping, policy: Mapping) -> dict:
+def _collect_latest_validated(root: Path, *, baseline_custom=None):
     bundle_id, fingerprint = _latest_candidate(root)
     collected = _collect_measurements(root, bundle_id)
-    if collected["bundle"] != bundle_id or collected["fingerprint"] != fingerprint:
+    if (collected["bundle"], collected["fingerprint"]) != (
+        bundle_id,
+        fingerprint,
+    ) or _latest_candidate(root) != (bundle_id, fingerprint):
         raise EvalCAAdapterError("evidence_mismatch")
     measurements = validate_same_source_measurements(
         collected["measurements"],
         bundle=bundle_id,
         fingerprint=fingerprint,
+        baseline_custom=baseline_custom,
     )
-    head, changed = _git_head_and_changes(root)
-    files = {}
-    for relative in sorted(changed):
-        files[relative] = _sha256_regular_file(root, relative)
-    if not files:
-        raise EvalCAAdapterError("evidence_invalid")
-    evidence = {
-        "head": head,
-        "files": files,
-        "rule_version": request["rule_version"],
-        "baseline_version": _INITIAL_BASELINE_VERSION,
-        "bundle": bundle_id,
-        "fingerprint": fingerprint,
-        "measurements": measurements,
-    }
-    _write_evidence(root, evidence)
+    return bundle_id, fingerprint, measurements
 
-    stored = load_evidence(root)
-    _validate_evidence_fields(stored)
-    _verify_git_evidence(root, stored)
-    if (
-        stored["rule_version"] != request["rule_version"]
-        or stored["bundle"] != bundle_id
-        or stored["fingerprint"] != fingerprint
-    ):
-        raise EvalCAAdapterError("evidence_mismatch")
+
+def _finalize_payload(
+    root: Path,
+    bundle_id: str,
+    fingerprint: str,
+    measurements: Mapping,
+    payload: Mapping,
+) -> dict:
+    if not isinstance(payload, Mapping) or set(payload) != {
+        "gate",
+        "metrics",
+        "custom",
+        "report",
+    }:
+        raise EvalCAAdapterError("internal_error")
+    try:
+        measurement = eval_reports.build_measurement(
+            root, bundle_id, fingerprint, measurements, payload
+        )
+    except EvalCAAdapterError:
+        raise
+    except Exception:
+        raise EvalCAAdapterError("internal_error") from None
+    if not isinstance(measurement, dict):
+        raise EvalCAAdapterError("internal_error")
+    return {
+        "gate": payload["gate"],
+        "metrics": payload["metrics"],
+        "custom": payload["custom"],
+        "report": payload["report"],
+        "measurement": measurement,
+    }
+
+
+def _run_initial_evaluation(root: Path, request: Mapping, policy: Mapping) -> dict:
+    bundle_id, fingerprint, measurements = _collect_latest_validated(root)
     prepared = prepare_initial_baseline(
-        stored["measurements"],
+        measurements,
         rule_version=request["rule_version"],
         bundle=bundle_id,
         fingerprint=fingerprint,
@@ -1138,46 +935,49 @@ def _run_initial_evaluation(root: Path, request: Mapping, policy: Mapping) -> di
     )
     custom = dict(prepared["custom"])
     custom["initialization"] = True
+    group_results = custom.get("group_results")
+    if not isinstance(group_results, Mapping) or set(group_results) != set(GROUPS):
+        raise EvalCAAdapterError("internal_error")
+    group_results = {group: bool(group_results[group]) for group in GROUPS}
+    custom["group_results"] = group_results
+    passed = all(group_results[group] for group in GROUPS)
     report = {
         "items": {},
         "upgrade": False,
         "text": "首测不比较旧基线；"
-        + _fixed_report_text({group: True for group in GROUPS}),
+        + _group_text(group_results)
+        + "；首测仅记录当前结果，不自动升版",
     }
-    return {
-        "gate": "passed",
+    payload = {
+        "gate": "passed" if passed else "failed",
         "metrics": prepared["values"],
         "custom": custom,
         "report": report,
     }
+    return _finalize_payload(root, bundle_id, fingerprint, measurements, payload)
 
 
 def run_ca_evaluation(root, request, *, policy=None) -> dict:
-    """Validate request/evidence and return CA's four-key payload."""
+    """Validate request and return CA's five-key payload."""
     root_path = Path(os.path.abspath(str(root)))
+    initialize = isinstance(request, Mapping) and "initialize" in request
+    if initialize:
+        request = _validate_initialize_request(request)
+        baseline = None
+    else:
+        request = _validate_request(request)
+        baseline = _validate_baseline_complete(request["baseline"])
     if policy is None:
         policy = load_policy(root_path)
     else:
         _validate_policy(policy)
-    if isinstance(request, Mapping) and "initialize" in request:
-        request = _validate_initialize_request(request)
+    if initialize:
         return _run_initial_evaluation(root_path, request, policy)
-    request = _validate_request(request)
-    evidence = load_evidence(root_path)
-    _validate_evidence_fields(evidence)
-    _verify_git_evidence(root_path, evidence)
-    if evidence["rule_version"] != request["rule_version"]:
-        raise EvalCAAdapterError("evidence_mismatch")
-    baseline = _validate_baseline_complete(request["baseline"])
-    if evidence["baseline_version"] != baseline["version"]:
-        raise EvalCAAdapterError("evidence_mismatch")
-    measurements = validate_same_source_measurements(
-        evidence["measurements"],
-        bundle=evidence["bundle"],
-        fingerprint=evidence["fingerprint"],
-        baseline_custom=baseline["custom"],
+    bundle_id, fingerprint, measurements = _collect_latest_validated(
+        root_path, baseline_custom=baseline["custom"]
     )
-    return _calculate_payload(request, baseline, measurements, evidence, policy)
+    payload = _calculate_payload(request, baseline, measurements, policy)
+    return _finalize_payload(root_path, bundle_id, fingerprint, measurements, payload)
 
 
 def prepare_initial_baseline(
@@ -1191,8 +991,9 @@ def prepare_initial_baseline(
 ) -> dict:
     """Pure first-baseline preparation gate for six independent hardlines.
 
-    Returns only ``{"values", "custom"}`` when all six independent hardline
-    judges pass. No baseline, disk write, or invented missing field is needed.
+    Returns only ``{"values", "custom"}`` even when some valid six-group
+    hardlines fail; ``custom["group_results"]`` carries the real booleans. No
+    baseline, disk write, or invented missing field is needed.
     """
     if not isinstance(rule_version, str) or not rule_version.strip():
         raise EvalCAAdapterError("invalid_request")
@@ -1249,8 +1050,6 @@ def prepare_initial_baseline(
         "bundle": bool(bundle_ok),
         "inject": bool(inject_ok),
     }
-    if not all(results.values()):
-        raise EvalCAAdapterError("initial_hardline_failed")
     try:
         extracted = eval_ca.eval_ca_extract_numeric_metrics(normalized)
     except eval_ca.EvalCAEvaluationRefused:
@@ -1269,5 +1068,7 @@ def prepare_initial_baseline(
         "question_digest": digest,
         "pass_ids": sorted(set(quality["all_ids"]) - set(quality["failed_ids"])),
         "all_ids": sorted(quality["all_ids"]),
+        "group_results": {group: bool(results[group]) for group in GROUPS},
+        "initialization": True,
     }
     return {"values": values, "custom": custom}

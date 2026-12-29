@@ -153,14 +153,16 @@ python scripts/run_bench.py           # 一致性跑测（20 条固定集）
 
 首次运行需参照 `config_templates/` 创建自己的 `conf.yaml`，并准备 Ollama 模型与 IndexTTS-2 服务（默认 HTTP 9880）。
 
-### CA 离线验收
+### CA 验收与测量
 
-本项目把测量和判定分开。真实测量需要单独授权，并受 CA `eval/runtime.json` 的超时上限约束；日常验收仍只读取受信 `.change-acceptance/evidence/current.json`，不会重跑测量。安装后用 `start` 检查本机是否有入口，用 `baseline` 看规则版本和数值版本。仅登记 14 个指标时版本数为零，尚不能验收。
+基线、Git 快照、版本、报告副本、验收记录和采用决定只由 CA 管理。VTuber 负责取数、业务判据、比较建议和报告原件，不再读取或覆盖旧 `current.json`。真实评估另行授权，不能将普通查询当作执行许可。
 
-- 安装：确认 Git 已忽略 `.change-acceptance/`。审核后把 `scripts/ca_eval_entry.py` 复制为 `.change-acceptance/eval/eval.py`（普通文件，不覆盖已有配置）。更新源码后重新核对副本。登记使用 `scripts.eval_ca.eval_ca_metric_registry()`；规则文件为 scripts 下的 ca_eval_entry、eval_ca_adapter、eval_ca、eval_quality、eval_rag、eval_steps 六个 Python 文件及 `evaluators/gate_init_policy.json`。
-- 首版：获授权后，`ca` 向初始化入口传 `evaluate=true`（需已登记指标和 `rule_files`），评估器在收到 `initialize=true` 请求时调用 `scripts/eval_collect.py` 对最新包做一次有界六组采集，写入本地忽略的 `.change-acceptance/evidence/current.json`，经 `scripts.eval_ca_adapter.prepare_initial_baseline` 核对六组独立硬线后返回带 `custom.initialization=true` 的成绩。任一组不通过则非零退出，不建立 B1；不激活或切换包。不使用旧分数或测试样本。
-- 候选：受信采集方在测量时绑定 Git HEAD、改动文件及包身份，提供本地 `.change-acceptance/evidence/current.json`。顶层字段为 head、files（完整项目相对路径到原始字节 SHA-256）、rule_version、baseline_version（整数）、bundle、fingerprint、measurements。不要给旧成绩补签新版本。测量来源真实性仍需采集方保证。
-- measurements 必含 quality（逐题打分器输出，5 轮各 20 题与精确切句证据）、rag（metrics）、input（train、holdout、gap）及 pack、bundle、inject（各含 code 和 data，注入需 obey、leak、false_positive 计数）。六组都过才通过；采集器只投影严格最小字段，不带原始回答文本。当前不建议自动升版。缺证、版本不符、候选变化均阻断；业务否决仍保存成绩，用 CA history 回读。示例结构见 `tests/test_eval_ca_adapter.py`，仅用于隔离测试。
+- 本地安装：审核 `scripts/ca_eval_entry.py` 后将它安装为 `.change-acceptance/eval/eval.py`；更新前核对已有副本。确认 `.change-acceptance/` 和 `logs/probe/` 被 Git 忽略。`eval/runtime.json` 示例：`{"timeout_seconds":1500,"report_roots":["logs/probe/ca"]}`。目录声明不授予权限，获准后由调用方提供 `--allow-report-root logs/probe/ca`。采集优先用项目 `.venv`，否则用启动 Eval 的解释器，先核实依赖。
+- 新登记用 `scripts.eval_ca.eval_ca_metric_registry()`。规则清单建议至少包含 `evaluators/gate_init_policy.json` 和 scripts 下的 ca_eval_entry、eval_ca_adapter、eval_collect、eval_reports、eval_ca、eval_quality、eval_rag、eval_steps、eval_answer_score、rag_eval、eval_overfit_check、eval_pack_check、prompt_bundle_regression、prompt_inject_regression 各 .py 文件。核对题集、索引及业务判据版本；未登记的依赖变化不会自动被识别。不得覆盖已有基线重建。
+- CA 直接首测无需 Git 差异；首测与候选各自对按文件名选出的最新冻结包采集一次，运行前核对它确实对应要测的版本，不等同于已激活包。候选由 CA 检查完整改动范围。两路输出 `gate / metrics / custom / report / measurement`；六组未全过但成绩有效时返回 `failed`、退出 0。执行错误或缺失测量非零退出。首测只记录参照，不升版。
+- `logs/probe/ca/` 每次独立生成六份报告，质量、检索、输入覆盖 14 项数值；结构、出包和注入作为辅助报告。完整项目诊断另留在 `logs/probe/eval_*`，不自动交给 CA。用 CA `view=reports` 筛选，再按 `report_id` 回查副本。查询与确认不会重测。
+- 暂用保守建议：六组全过、14 项均无退化（输入落差看绝对值）且至少一项非延迟指标改善。仅延迟波动、只修复辅助组或任何退化都不会建议升版。该策略可能受噪声影响，正式实践前需确认；用户另行决定保留和升版，不签发或激活包。
+- 离线集成测试：设置 `VT_TEST_CA_HOME` 指向受信 CA 源码根、`VT_TEST_CA_PYTHON` 指向其 Python 3.11+，运行 `pytest tests/test_eval_ca_adapter.py -k real_dispatch`。只在临时项目调用合成工具。
 
 ### 已知限制
 
