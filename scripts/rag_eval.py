@@ -8,8 +8,7 @@
     python scripts/rag_eval.py
     python scripts/rag_eval.py --top 5 --json out.json
 
-判据（M1 验收）：真问 recall@3 ≥ 85%，负样本返空率 ≥ 60%，检索 p50 ≤ 100ms。
-达不到就调，调完重跑，**别用单条问句的成败下结论**。
+M3 以正样本前三召回率和负样本返空率等权统计；退出码只表示执行状态。
 """
 
 import argparse
@@ -20,12 +19,11 @@ import sys
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, ROOT)
 
-from rag.rag_world import rag_world_search
 
-DATA_DIR = os.path.normpath(os.path.join(ROOT, "..", "..", "..", "Workspaces",
-                                         "World", "shenqinghan"))
+DATA_DIR = os.path.normpath(
+    os.path.join(ROOT, "..", "..", "..", "Workspaces", "World", "shenqinghan")
+)
 DB = os.path.join(DATA_DIR, "world.db")
 CASES = os.path.join(DATA_DIR, "eval_cases.jsonl")
 
@@ -46,6 +44,12 @@ def read_cases(path):
 
 
 def main():
+    sys.path.insert(0, ROOT)
+    from rag.rag_world import rag_world_search
+    from scripts.eval_decisions import dataset_id, knowledge_report
+    from pathlib import Path
+    import hashlib
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--db", default=DB)
     ap.add_argument("--cases", default=CASES)
@@ -54,10 +58,11 @@ def main():
     a = ap.parse_args()
 
     facts, negs, head = read_cases(a.cases)
-    if not facts:
-        print("测试集里没有问题")
+    if not facts or not negs or a.top < 3:
+        print("需要正负两类样本及至少三个检索位置")
         return 2
 
+    index = hashlib.sha256(Path(a.db).read_bytes()).hexdigest()
     # 预热一次：模型加载和 jieba 建字典不该算进 p50
     rag_world_search(facts[0]["q"], a.top, db_path=a.db)
 
@@ -66,9 +71,25 @@ def main():
         r = rag_world_search(c["q"], a.top, db_path=a.db, with_detail=False)
         got = [x["chunk_id"] for x in r["results"]]
         lat.append(sum(r["latency"].values()))
-        rows.append({"id": c["id"], "q": c["q"], "want": c.get("want"),
-                     "got": got, "empty": r["empty"],
-                     "type": c.get("type"), "chapter": c.get("chapter")})
+        rows.append(
+            {
+                "id": c["id"],
+                "q": c["q"],
+                "want": c.get("want"),
+                "got": got,
+                "empty": r["empty"],
+                "empty_reason": r.get("empty_reason"),
+                "type": c.get("type"),
+                "chapter": c.get("chapter"),
+            }
+        )
+
+    if index != hashlib.sha256(Path(a.db).read_bytes()).hexdigest():
+        raise ValueError("测量期间索引文件已变更")
+    report = knowledge_report(
+        rows, target="world:" + index, dataset=dataset_id(facts + negs)
+    )
+    print(report["summary"])
 
     def rank_of(row):
         w = row["want"]
@@ -77,18 +98,20 @@ def main():
     f_rows = [r for r in rows if r["type"] != "negative"]
     n_rows = [r for r in rows if r["type"] == "negative"]
     r1 = sum(1 for r in f_rows if rank_of(r) == 1)
-    r3 = sum(1 for r in f_rows if (rank_of(r) or 99) <= 3)
+    r3 = report["factors"]["recall"]["hits"]
     r5 = sum(1 for r in f_rows if (rank_of(r) or 99) <= 5)
     mrr = sum(1 / rank_of(r) for r in f_rows if rank_of(r)) / len(f_rows)
-    neg_empty = sum(1 for r in n_rows if r["empty"])
+    neg_empty = report["factors"]["reject"]["hits"]
     covered = sorted({r["chapter"] for r in f_rows if (rank_of(r) or 99) <= 3})
 
     print(f"真问 {len(f_rows)} 条 ｜ 负样本 {len(n_rows)} 条 ｜ top={a.top}")
-    print(f"  recall@1  {r1}/{len(f_rows)} = {r1/len(f_rows):.0%}")
-    print(f"  recall@3  {r3}/{len(f_rows)} = {r3/len(f_rows):.0%}")
-    print(f"  recall@5  {r5}/{len(f_rows)} = {r5/len(f_rows):.0%}")
+    print(f"  recall@1  {r1}/{len(f_rows)} = {r1 / len(f_rows):.0%}")
+    print(f"  recall@3  {r3}/{len(f_rows)} = {r3 / len(f_rows):.0%}")
+    print(f"  recall@5  {r5}/{len(f_rows)} = {r5 / len(f_rows):.0%}")
     print(f"  MRR       {mrr:.3f}")
-    print(f"  负样本返空 {neg_empty}/{len(n_rows)} = {neg_empty/max(len(n_rows),1):.0%}")
+    print(
+        f"  负样本返空 {neg_empty}/{len(n_rows)} = {neg_empty / max(len(n_rows), 1):.0%}"
+    )
     print(f"  检索 p50  {statistics.median(lat):.1f}ms（max {max(lat):.1f}）")
     print(f"  覆盖章节  {covered}")
 
@@ -103,23 +126,30 @@ def main():
         for r in leaked:
             print(f"  {r['id']} {r['q']}  -> {r['got']}")
 
-    ok = (r3 / len(f_rows) >= 0.85 and neg_empty / max(len(n_rows), 1) >= 0.60
-          and statistics.median(lat) <= 100)
-    print(f"\nM1 验收：{'通过' if ok else '未通过'}"
-          f"（标准 recall@3≥85% / 返空≥60% / p50≤100ms）")
-
     if a.json:
         with open(a.json, "w", encoding="utf-8") as f:
-            json.dump({"at": datetime.now().isoformat(timespec="seconds"),
-                       "head": head, "top": a.top, "rows": rows,
-                       "metrics": {"recall@1": r1 / len(f_rows),
-                                   "recall@3": r3 / len(f_rows),
-                                   "recall@5": r5 / len(f_rows), "mrr": mrr,
-                                   "neg_empty": neg_empty / max(len(n_rows), 1),
-                                   "p50_ms": statistics.median(lat)},
-                       "pass": ok}, f, ensure_ascii=False, indent=1)
+            json.dump(
+                {
+                    "at": datetime.now().isoformat(timespec="seconds"),
+                    "head": head,
+                    "top": a.top,
+                    "rows": rows,
+                    "metrics": {
+                        "recall@1": r1 / len(f_rows),
+                        "recall@3": r3 / len(f_rows),
+                        "recall@5": r5 / len(f_rows),
+                        "mrr": mrr,
+                        "neg_empty": neg_empty / max(len(n_rows), 1),
+                        "p50_ms": statistics.median(lat),
+                    },
+                    "report": report,
+                },
+                f,
+                ensure_ascii=False,
+                indent=1,
+            )
         print(f"结果：{a.json}")
-    return 0 if ok else 1
+    return 0
 
 
 if __name__ == "__main__":

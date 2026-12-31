@@ -11,6 +11,7 @@ import scripts.start as start
 ROOT = Path(__file__).resolve().parents[1]
 
 RETIRED_SCRIPTS = (
+    "evaluators/gate_init_policy.json",
     "scripts/optimization_capture.py",
     "scripts/optimization_case.py",
     "scripts/optimization_definition.py",
@@ -96,7 +97,7 @@ def test_retired_scripts_and_examples_are_removed():
     assert not list((ROOT / "tests").glob("test_optimization_*.py"))
 
 
-def test_navigation_only_exposes_ca_and_business_calculators():
+def test_navigation_only_exposes_ca_and_diagnostics():
     data = json.loads((ROOT / "doc" / "node0.json").read_text(encoding="utf-8"))
     routes = data["routes"]
     assert [route["path"] for route in routes] == ["AGENTS.md", "scripts/eval_ca.py"]
@@ -153,3 +154,15 @@ def test_managed_ca_guidance_block_is_unique_and_ordered():
     end = agents.index(ends[0])
     assert begin < end
     assert agents[begin + len(begins[0]) : end].strip()
+
+
+def test_measurement_helpers_do_not_own_acceptance_decisions():
+    from scripts import eval_ca, eval_ca_adapter
+
+    for name in (
+        "eval_ca_handle_request",
+        "eval_ca_calculate_evaluation",
+        "eval_ca_metric_registry",
+    ):
+        assert not hasattr(eval_ca, name)
+    assert not hasattr(eval_ca_adapter, "run_ca_evaluation")

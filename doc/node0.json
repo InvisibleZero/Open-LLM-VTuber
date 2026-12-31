@@ -6,12 +6,12 @@
     {
       "label": "通用研发：ChangeAcceptance（CA）",
       "path": "AGENTS.md",
-      "action": "已接入 CA 项目引导。按 AGENTS.md 使用受信 CA 的 start 预览全部一级职责及本机状态，map 回读详细地图，history 查询经验。保存与验收分别确认。离线评估入口只核验已有测量，不自动运行模型，真实评估须另行授权。"
+      "action": "按 AGENTS.md 使用受信 CA 查询本机地图与历史。当前已接入测量与比较，真实评分服务未配置，不能自行首测；保存、验收与建版分别确认。"
     },
     {
-      "label": "VT 业务判据与评估计算器",
+      "label": "VT 业务采集与诊断",
       "path": "scripts/eval_ca.py",
-      "action": "业务判据在 evaluators/，纯计算器脚本为 scripts/eval_quality.py、eval_rag.py、eval_steps.py、eval_compare.py、eval_ca.py，CA 首测与日常验收获准后由 scripts/ca_eval_entry.py 和 scripts/eval_ca_adapter.py 调用采集器重新取数，版本与验收记录只由 CA 管理。逐题评分脚本 scripts/eval_answer_score.py 另有真实模型运行模式，不得自行调用。"
+      "action": "仅提取显式输入的诊断数值。采集见 scripts/eval_collect.py，同源校验见 scripts/eval_ca_adapter.py，报告见 scripts/eval_reports.py。旧标准已退役，禁止自行取数或执行真实评分。"
     }
   ]
 }

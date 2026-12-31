@@ -6,9 +6,10 @@
 
 ## 评估与基线现状
 
-- VTuber 保留主播业务判据、指标与逐题评分：`evaluators/`、`scripts/eval_answer_score.py`；纯评估计算器为 `scripts/eval_quality.py`、`scripts/eval_rag.py`、`scripts/eval_steps.py`、`scripts/eval_compare.py` 与 `scripts/eval_ca.py`。纯计算器只处理显式输入；逐题评分另有真实模型模式，未经授权不得调用。
-- 基线版本、验收记录、历史与决定由 CA 管理。旧数值基线已失效，不得迁入。
-- 用 CA `start` 查看 `catalog.first_level` 和本机配置，用 `baseline` 核对版本与规则。首测和日常候选均由 CA 调用项目入口按最新冻结包重新采集六组，生成五键结果与 `logs/probe/ca/` 报告原件。旧证据不复用，业务未通过仍记录有效成绩。执行前核实候选包、规则、成本及报告授权，见 README。未经明确授权不执行真实评估、建版、训练、激活或实播。
+旧评价体系及 B1 已归档。保留 CA 导航与地图，不登记旧指标、不复用历史成绩。本机测量和比较入口已接入。配置当前 AI 的评分身份和上下文并获准后，CA 的同一次测量调用采集一次、等待当前 AI 的评分回执，再生成结果；未配置时不采集。本机已有新版真实 B1 和 P1；验收前回查当前参照及政策，历史 B1 未包含 G4，不补造。未经确认不得安装裁判、传送对话或运行首测。历史专项判分不代表整体验收、升版或上线许可。
+
+- 取数见 `scripts/eval_collect.py`，同源校验见 `scripts/eval_ca_adapter.py`，诊断字段提取见 `scripts/eval_ca.py`，报告见 `scripts/eval_reports.py`。`evaluators/` 和逐题评分工具用于业务诊断。
+- 真实评估、模型调用、训练、激活、实播、登记与建版均需另行明确授权；基线、政策与决定由 CA 管理。
 
 <!-- CA:BEGIN v5 -->
 ## ChangeAcceptance（CA）

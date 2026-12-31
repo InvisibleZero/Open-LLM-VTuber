@@ -471,7 +471,7 @@ def _segment_summary(scored):
 
 
 def to_gate_data(s):
-    """把汇总结果压成判定入参的形状（`eval_quality.judge_quality_data` 吃这个）。
+    """把汇总结果压成采集器读取的诊断字段。
 
     为什么单独一个函数：质量判定逻辑与 CA 计算器适配层都吃同一份判定入参，
     两处要是各自拼字段，迟早漏一个（比如新加了 S2 计数只改了一边）。
@@ -1135,7 +1135,15 @@ def main():
         RESULT_DIR,
         "eval_score_{}_{}.json".format(source, time.strftime("%Y%m%d_%H%M%S")),
     )
-    with open(out, "w", encoding="utf-8") as f:
+    run_dir = os.environ.get("VT_EVAL_RUN_DIR")
+    if (
+        run_dir
+        and os.path.dirname(os.path.abspath(run_dir))
+        == os.path.abspath(os.path.join(ROOT, "logs", "probe"))
+        and os.path.basename(run_dir).startswith("eval_")
+    ):
+        out = os.path.join(run_dir, "answers.json")
+    with open(out, "x" if run_dir else "w", encoding="utf-8") as f:
         json.dump(
             {
                 **s,

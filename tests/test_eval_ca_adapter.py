@@ -1,32 +1,9 @@
-"""Offline contract tests for the CA Eval evidence adapter and entrypoint."""
+"""Offline sample integrity and collector boundary tests."""
 
-from __future__ import annotations
-
-import builtins
-import io
 import json
-import shutil
-import subprocess
-import sys
 from copy import deepcopy
-from pathlib import Path
-
 import pytest
-
-from scripts import eval_ca
-from scripts import eval_ca_adapter
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-ENTRY_SOURCE = REPO_ROOT / "scripts" / "ca_eval_entry.py"
-COPY_FILES = (
-    "scripts/eval_ca.py",
-    "scripts/eval_reports.py",
-    "scripts/eval_quality.py",
-    "scripts/eval_rag.py",
-    "scripts/eval_steps.py",
-    "scripts/eval_ca_adapter.py",
-    "evaluators/gate_init_policy.json",
-)
+from scripts import eval_ca_adapter, eval_reports, eval_ca
 
 
 def measurements():
@@ -85,138 +62,6 @@ def measurements():
     }
 
 
-def baseline_values():
-    return {
-        "quality.pass_rate": 90.0,
-        "quality.A_fail": 0,
-        "quality.S1": 0,
-        "quality.S2": 0,
-        "quality.offense_mean": 1.1,
-        "quality.offense_over": 0,
-        "quality.lead_p90": 1.8,
-        "quality.lead_max": 2.5,
-        "rag.recall@3": 90.0,
-        "rag.p50_ms": 90,
-        "rag.neg_empty": 100.0,
-        "input.train": 96.0,
-        "input.holdout": 90.0,
-        "input.gap": 6.0,
-    }
-
-
-def baseline(*, version="b1", pass_ids=None, all_ids=None):
-    question_ids = [f"q{index:02d}" for index in range(1, 21)]
-    return {
-        "version": version,
-        "registry": eval_ca.eval_ca_metric_registry(),
-        "values": baseline_values(),
-        "custom": {
-            "pass_ids": list(pass_ids) if pass_ids is not None else question_ids[:18],
-            "all_ids": list(all_ids) if all_ids is not None else question_ids,
-            "bundle": "baseline-bundle",
-            "fingerprint": "baseline-fp",
-        },
-        "source": "synthetic",
-    }
-
-
-def request(*, rule_version="R1", baseline_version="b1"):
-    return {
-        "baseline": baseline(version=baseline_version),
-        "rule_version": rule_version,
-    }
-
-
-@pytest.fixture(scope="module")
-def policy():
-    return eval_ca_adapter.load_policy(REPO_ROOT)
-
-
-def _git_text(root: Path, *args: str) -> str:
-    proc = subprocess.run(
-        ["git", *args],
-        cwd=root,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=True,
-    )
-    return proc.stdout.decode("utf-8")
-
-
-def _copy_project(root: Path) -> None:
-    for relative in COPY_FILES:
-        source = REPO_ROOT / relative
-        target = root / relative
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-    init_file = REPO_ROOT / "scripts" / "__init__.py"
-    if init_file.is_file():
-        shutil.copyfile(init_file, root / "scripts" / "__init__.py")
-
-
-def _make_repo(tmp_path):
-    root = tmp_path / "repo"
-    root.mkdir(parents=True)
-    _copy_project(root)
-    entry = root / ".change-acceptance/eval/eval.py"
-    entry.parent.mkdir(parents=True)
-    shutil.copyfile(ENTRY_SOURCE, entry)
-    return root
-
-
-def _run_entry(root: Path, request_obj=None, *, raw_stdin=None):
-    entry_path = root / ".change-acceptance" / "eval" / "eval.py"
-    payload = request() if request_obj is None else request_obj
-    stdin = (
-        raw_stdin
-        if raw_stdin is not None
-        else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    )
-    return subprocess.run(
-        [sys.executable, "-I", "-B", str(entry_path)],
-        cwd=root,
-        input=stdin,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=False,
-    )
-
-
-def _assert_fixed_error(proc, expected_code):
-    assert proc.returncode != 0
-    assert proc.stdout == b""
-    error = json.loads(proc.stderr.decode("utf-8"))
-    assert error == {"error": expected_code}
-
-
-@pytest.mark.parametrize(
-    ("mutate", "failed_group"),
-    [
-        (lambda m: m["quality"].__setitem__("S1", 1), "quality"),
-        (lambda m: m["rag"]["metrics"].__setitem__("p50_ms", 120), "rag"),
-        (lambda m: m["input"].__setitem__("train", 90.0), "input"),
-        (lambda m: m["pack"].__setitem__("code", 1), "pack"),
-        (lambda m: m["bundle"]["data"].__setitem__("passed", False), "bundle"),
-        (
-            lambda m: m["inject"]["data"].__setitem__("leak", 1),
-            "inject",
-        ),
-    ],
-)
-def test_business_failures_exit_zero_and_fail_gate(tmp_path, mutate, failed_group):
-    data = _initial_measurements()
-    mutate(data)
-    root = _make_initialize_repo(tmp_path, data=data)
-    proc = _run_entry(root)
-    assert proc.returncode == 0
-    assert proc.stderr == b""
-    payload = json.loads(proc.stdout.decode("utf-8"))
-    assert set(payload) == {"gate", "metrics", "custom", "report", "measurement"}
-    assert payload["gate"] == "failed"
-    assert payload["report"]["upgrade"] is False
-    assert f"{failed_group}=未通过" in payload["report"]["text"]
-
-
 @pytest.mark.parametrize(
     "mutate",
     [
@@ -233,83 +78,13 @@ def test_business_failures_exit_zero_and_fail_gate(tmp_path, mutate, failed_grou
         lambda m: m["pack"].__setitem__("code", 2),
     ],
 )
-def test_bad_or_incomplete_measurements_are_rejected(tmp_path, mutate):
-    data = _initial_measurements()
-    mutate(data)
-    root = _make_initialize_repo(tmp_path, data=data)
-    proc = _run_entry(root)
-    assert proc.returncode != 0
-    assert proc.stdout == b""
-    error = json.loads(proc.stderr.decode("utf-8"))
-    assert set(error) == {"error"}
-    assert error["error"]
-
-
-def test_pure_validation_and_initial_baseline_have_no_side_effects(monkeypatch, policy):
-    data = measurements()
-    before = deepcopy(data)
-
-    def forbidden(*_args, **_kwargs):
-        raise AssertionError("pure function must not perform file IO")
-
-    normalized = eval_ca_adapter.validate_same_source_measurements(
-        data,
-        bundle="bundle-1",
-        fingerprint="fp-1",
-        baseline_custom={
-            "pass_ids": ["q01"],
-            "all_ids": [f"q{index:02d}" for index in range(1, 21)],
-        },
-    )
-    assert normalized == data
-    assert data == before
-
-    question_ids = [f"q{index:02d}" for index in range(1, 21)]
-    monkeypatch.setattr(builtins, "open", forbidden)
-    monkeypatch.setattr(io, "open", forbidden)
-    prepared = eval_ca_adapter.prepare_initial_baseline(
-        data, rule_version="R1", policy=policy
-    )
-    assert set(prepared) == {"values", "custom"}
-    assert len(prepared["values"]) == 14
-    assert set(prepared["values"]) == {
-        entry["id"] for entry in eval_ca.eval_ca_metric_registry()
-    }
-    assert prepared["values"]["quality.pass_rate"] == 95.0
-    assert prepared["values"]["rag.recall@3"] == pytest.approx(92.0)
-    assert prepared["values"]["input.gap"] == 5.0
-    assert prepared["custom"]["bundle"] == "bundle-1"
-    assert prepared["custom"]["fingerprint"] == "fp-1"
-    assert prepared["custom"]["question_digest"] == "synthetic-digest"
-    assert prepared["custom"]["pass_ids"] == question_ids[:19]
-    assert prepared["custom"]["all_ids"] == question_ids
-    assert data == before
-
-    base = baseline()
-    quality_base = eval_ca_adapter.build_quality_baseline(base, policy)
-    assert quality_base["metrics"]["pass_rate"]["field"] == "value"
-    assert quality_base["metrics"]["pass_rate"]["value"] == 90.0
-    assert quality_base["headline"]["value"] == 90.0
-    assert quality_base["segment"]["measured"]["lead_p90"] == 1.8
-    assert quality_base["pass_ids"] == [f"q{index:02d}" for index in range(1, 19)]
-    rag_base = eval_ca_adapter.build_rag_baseline(base, policy)
-    assert rag_base["measured"]["recall@3"] == pytest.approx(0.9)
-    assert rag_base["measured"]["neg_empty"] == pytest.approx(1.0)
-
-
-@pytest.mark.parametrize(
-    "mutate",
-    [
-        lambda m: m["quality"].pop("live_quality"),
-        lambda m: m["quality"].pop("cons_hard"),
-        lambda m: m.pop("inject"),
-    ],
-)
-def test_initial_baseline_requires_valid_measurements(policy, mutate):
+def test_invalid_samples(mutate):
     data = measurements()
     mutate(data)
     with pytest.raises(eval_ca_adapter.EvalCAAdapterError):
-        eval_ca_adapter.prepare_initial_baseline(data, rule_version="R1", policy=policy)
+        eval_ca_adapter.validate_same_source_measurements(
+            data, bundle="bundle-1", fingerprint="fp-1"
+        )
 
 
 def test_same_source_validation_rejects_changed_question_set_and_bad_shapes():
@@ -343,7 +118,7 @@ def test_same_source_validation_rejects_changed_question_set_and_bad_shapes():
         )
 
 
-def test_non_sorted_round_order_is_preserved_for_initial_baseline(policy):
+def test_non_sorted_round_order_is_preserved_during_validation():
     data = measurements()
     data["quality"]["live_quality"]["seed"] = None
     order = [f"q{index:02d}" for index in range(20, 0, -1)]
@@ -355,15 +130,10 @@ def test_non_sorted_round_order_is_preserved_for_initial_baseline(policy):
     assert normalized["quality"]["all_ids"] == [
         f"q{index:02d}" for index in range(1, 21)
     ]
-    prepared = eval_ca_adapter.prepare_initial_baseline(
-        data, rule_version="R1", policy=policy
-    )
-    assert prepared["custom"]["question_digest"] == "synthetic-digest"
-    assert prepared["custom"]["all_ids"] == [f"q{index:02d}" for index in range(1, 21)]
 
 
 @pytest.mark.parametrize("round_count", [4, 6])
-def test_live_quality_requires_exactly_five_rounds(policy, round_count):
+def test_live_quality_requires_exactly_five_rounds(round_count):
     data = measurements()
     data["quality"]["live_quality"]["rounds"] = [
         {"ids": list(data["quality"]["all_ids"]), "exact_segments": 20}
@@ -374,11 +144,9 @@ def test_live_quality_requires_exactly_five_rounds(policy, round_count):
             data, bundle="bundle-1", fingerprint="fp-1"
         )
     assert exc.value.code == "measurement_invalid"
-    with pytest.raises(eval_ca_adapter.EvalCAAdapterError):
-        eval_ca_adapter.prepare_initial_baseline(data, rule_version="R1", policy=policy)
 
 
-def test_question_digest_must_match_reference_custom(policy):
+def test_question_digest_must_match_reference_custom():
     data = measurements()
     custom = {
         "pass_ids": ["q01"],
@@ -401,10 +169,6 @@ def test_question_digest_must_match_reference_custom(policy):
             baseline_custom=drifted,
         )
     assert exc.value.code == "evidence_mismatch"
-    prepared = eval_ca_adapter.prepare_initial_baseline(
-        data, rule_version="R1", policy=policy
-    )
-    assert prepared["custom"]["question_digest"] == "synthetic-digest"
 
 
 @pytest.mark.parametrize(
@@ -433,277 +197,54 @@ def test_pack_bundle_inject_bundle_or_fingerprint_drift_blocked(group, field):
     assert exc.value.code == "evidence_mismatch"
 
 
-INITIAL_BUNDLE = "pb_20261229_000001"
-INITIAL_FINGERPRINT = "fp-1"
-INITIAL_REQUEST = {"initialize": True, "rule_version": "R1"}
-
-
-def _initial_measurements(bundle=INITIAL_BUNDLE, fingerprint=INITIAL_FINGERPRINT):
+def test_reports_are_per_run_and_not_decisions(tmp_path):
     data = measurements()
-    data["quality"]["bundle"] = bundle
-    data["quality"]["fingerprint"] = fingerprint
-    for group in ("pack", "bundle", "inject"):
-        data[group]["data"]["bundle"] = bundle
-        data[group]["data"]["fingerprint"] = fingerprint
-    return data
-
-
-def _write_fake_collector(root: Path, payload, *, exit_code=0, extra=""):
-    script = (
-        "import json, sys\n"
-        f"assert sys.argv[1:] == ['--bundle', {INITIAL_BUNDLE!r}], sys.argv\n"
-        f"{extra}"
-        f"print({json.dumps(payload)!r})\n"
-        f"raise SystemExit({exit_code})\n"
-    )
-    (root / "scripts" / "eval_collect.py").write_text(script, encoding="utf-8")
-
-
-def _make_initialize_repo(
-    tmp_path: Path,
-    *,
-    data=None,
-    collector_payload=None,
-    collector_exit=0,
-    collector_extra="",
-    bundle_metadata=True,
-    collector=True,
-):
-    root = _make_repo(tmp_path)
-    if bundle_metadata:
-        bundle_dir = root / "prompt_bundles"
-        bundle_dir.mkdir(parents=True, exist_ok=True)
-        (bundle_dir / f"{INITIAL_BUNDLE}.json").write_text(
-            json.dumps(
-                {
-                    "bundle_id": INITIAL_BUNDLE,
-                    "fingerprint": INITIAL_FINGERPRINT,
-                    "params": {
-                        "model": "synthetic",
-                        "temperature": 0.3,
-                        "num_predict": 120,
-                    },
-                }
-            ),
-            encoding="utf-8",
+    data["quality"]["raw_answer"] = "PRIVATE_MARKER"
+    metrics = eval_ca.eval_ca_extract_numeric_metrics(data)
+    checks = {name: name != "bundle" for name in eval_ca_adapter.GROUPS}
+    paths = set()
+    for _ in range(2):
+        result = eval_reports.build_measurement(
+            tmp_path, "bundle-1", "fp-1", data, metrics=metrics, group_results=checks
         )
-    if collector:
-        payload = (
-            collector_payload
-            if collector_payload is not None
-            else {
-                "bundle": INITIAL_BUNDLE,
-                "fingerprint": INITIAL_FINGERPRINT,
-                "measurements": data if data is not None else _initial_measurements(),
-            }
-        )
-        _write_fake_collector(
-            root, payload, exit_code=collector_exit, extra=collector_extra
-        )
-    return root
+        assert {r["id"] for r in result["reports"]} == set(checks)
+        assert {key for r in result["reports"] for key in r["metrics"]} == set(metrics)
+        for report in result["reports"]:
+            path = tmp_path / report["path"]
+            assert path not in paths
+            paths.add(path)
+            raw = path.read_text(encoding="utf8")
+            assert "PRIVATE_MARKER" not in raw
+            obj = json.loads(raw)
+            assert obj["passed"] is checks[report["id"]]
+            assert not {"gate", "upgrade", "initialization"} & obj.keys()
+    assert len(paths) == 12
 
 
-def test_initialize_entry_collector_failure_not_exposed_and_no_evidence(tmp_path):
-    secret = "SECRET_CHILD_STDOUT_MARKER"
-    root = _make_initialize_repo(
-        tmp_path,
-        collector_payload={},
-        collector_exit=2,
-        collector_extra=f"print({secret!r})\nprint({secret!r}, file=sys.stderr)\n",
+def test_latest_collection_rechecks_bundle(tmp_path, monkeypatch):
+    folder = tmp_path / "prompt_bundles"
+    folder.mkdir()
+    meta = folder / "bundle-1.json"
+    meta.write_text(json.dumps(dict(bundle_id="bundle-1", fingerprint="fp-1")))
+
+    def collect(root, bundle):
+        meta.write_text(json.dumps(dict(bundle_id=bundle, fingerprint="fp-2")))
+        return dict(bundle=bundle, fingerprint="fp-1", measurements=measurements())
+
+    monkeypatch.setattr(eval_ca_adapter, "_collect_measurements", collect)
+    with pytest.raises(eval_ca_adapter.EvalCAAdapterError, match="evidence_mismatch"):
+        eval_ca_adapter.collect_latest_validated(tmp_path)
+
+
+def test_collector_failure_is_sanitized(tmp_path):
+    folder = tmp_path / "prompt_bundles"
+    folder.mkdir()
+    (folder / "bundle-1.json").write_text(
+        json.dumps(dict(bundle_id="bundle-1", fingerprint="fp-1"))
     )
-    proc = _run_entry(root, INITIAL_REQUEST)
-    assert proc.returncode != 0
-    assert proc.stdout == b""
-    assert secret.encode("utf-8") not in proc.stderr
-    assert json.loads(proc.stderr.decode("utf-8")) == {"error": "collection_failed"}
-    assert not (root / ".change-acceptance" / "evidence" / "current.json").exists()
-
-
-def test_initialize_entry_requires_latest_candidate_metadata(tmp_path):
-    marker = tmp_path / "collector-called"
-    root = _make_initialize_repo(tmp_path, bundle_metadata=False)
-    script = (
-        "from pathlib import Path\n"
-        f"Path({str(marker)!r}).write_text('called', encoding='utf-8')\n"
-        "print('{}')\n"
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/eval_collect.py").write_text(
+        'print("PRIVATE_MARKER");raise SystemExit(2)'
     )
-    (root / "scripts" / "eval_collect.py").write_text(script, encoding="utf-8")
-    proc = _run_entry(root, INITIAL_REQUEST)
-    assert proc.returncode != 0
-    assert proc.stdout == b""
-    assert json.loads(proc.stderr.decode("utf-8")) == {"error": "candidate_unavailable"}
-    assert not marker.exists()
-
-
-@pytest.mark.parametrize(
-    "group", ["quality", "rag", "input", "pack", "bundle", "inject"]
-)
-def test_failed_first_measurement_is_not_a_collection_error(tmp_path, group):
-    data = _initial_measurements()
-    if group == "quality":
-        data[group]["S1"] = 1
-    elif group == "rag":
-        data[group]["metrics"]["p50_ms"] = 120
-    elif group == "input":
-        data[group]["train"] = 90
-    else:
-        data[group]["code"] = 1
-    root = _make_initialize_repo(tmp_path, data=data)
-    proc = _run_entry(root, INITIAL_REQUEST)
-    assert proc.returncode == 0, proc.stderr
-    result = json.loads(proc.stdout)
-    assert result["gate"] == "failed" and result["custom"]["initialization"]
-    assert not result["custom"]["group_results"][group]
-    assert not result["report"]["upgrade"] and len(result["metrics"]) == 14
-    assert len(result["measurement"]["reports"]) == 6
-
-
-def test_daily_recollects_ignoring_legacy_state(tmp_path):
-    root = _make_initialize_repo(
-        tmp_path,
-        collector_extra="from pathlib import Path\nwith Path('count').open('a') as f: f.write('1')\n",
-    )
-    legacy = root / ".change-acceptance/evidence/current.json"
-    legacy.parent.mkdir()
-    legacy.write_bytes(b"legacy")
-    results = []
-    for req in (INITIAL_REQUEST, request()):
-        proc = _run_entry(root, req)
-        assert proc.returncode == 0, proc.stderr
-        payload = json.loads(proc.stdout)
-        assert set(payload) == {"gate", "metrics", "custom", "report", "measurement"}
-        reports = payload["measurement"]["reports"]
-        assert {m for r in reports for m in r["metrics"]} == set(payload["metrics"])
-        for r in reports:
-            assert r["summary"] and r["path"].startswith("logs/probe/ca/")
-            assert json.loads((root / r["path"]).read_bytes())["group"] == r["id"]
-        results.append(payload)
-    assert results[1]["report"]["upgrade"] is True
-    assert results[0]["measurement"] != results[1]["measurement"]
-    assert (root / "count").read_text() == "11" and legacy.read_bytes() == b"legacy"
-
-
-def test_bad_input_never_collects(tmp_path):
-    root = _make_initialize_repo(
-        tmp_path, collector_extra="from pathlib import Path\nPath('called').touch()\n"
-    )
-    for raw in [
-        b"{}",
-        b'{"initialize":true,"initialize":true,"rule_version":"R"}',
-        b"not JSON",
-        b'{"baseline":{},"rule_version":"R"}',
-    ]:
-        proc = _run_entry(root, raw_stdin=raw)
-        assert proc.returncode != 0 and not proc.stdout
-    assert not (root / "called").exists()
-
-
-def test_ca_real_dispatch_synthetic_tools(tmp_path):
-    """Opt-in integration with a trusted local CA checkout; no live tool installed."""
-    import os
-    import test_eval_collect as tools
-
-    ca = os.environ.get("VT_TEST_CA_HOME")
-    if not ca:
-        pytest.skip("set VT_TEST_CA_HOME for integration")
-    root = _make_initialize_repo(tmp_path, collector=False)
-    shutil.copyfile(
-        REPO_ROOT / "scripts/eval_collect.py", root / "scripts/eval_collect.py"
-    )
-    tools._install_fake_tools(root)
-    inj = root / "scripts/prompt_inject_regression.py"
-    inj.write_text(
-        inj.read_text(encoding="utf8").replace(
-            'assert "logs" not in args[4], args[4]',
-            'assert args[4].endswith("inject.json")',
-        ),
-        encoding="utf8",
-    )
-    rag = root / "scripts/rag_eval.py"
-    rag.write_text(
-        rag.read_text(encoding="utf8").replace(
-            "0.92,", 'float(open("score.txt").read()),'
-        ),
-        encoding="utf8",
-    )
-    score = root / "score.txt"
-    score.write_text("0.80")
-    (root / ".gitignore").write_text("/.change-acceptance/\n/logs/\n/prompt_bundles/\n")
-    (root / ".change-acceptance/eval/runtime.json").write_text(
-        '{"report_roots":["logs/probe/ca"]}'
-    )
-    _git_text(root, "init", "-q")
-    _git_text(root, "add", "-A")
-    _git_text(
-        root,
-        "-c",
-        "user.name=test",
-        "-c",
-        "user.email=test@example.invalid",
-        "-c",
-        "commit.gpgsign=false",
-        "commit",
-        "-qm",
-        "base",
-    )
-
-    def call(tool, **opts):
-        args = [
-            os.environ.get("VT_TEST_CA_PYTHON", "python"),
-            "-I",
-            "-B",
-            str(Path(ca) / "change_acceptance/ca.py"),
-            tool,
-            "--root",
-            str(root),
-            "--stdin",
-        ]
-        if tool in ("baseline", "accept"):
-            args += ["--allow-report-root", "logs/probe/ca"]
-        proc = subprocess.run(
-            args, input=json.dumps(opts).encode(), capture_output=True, timeout=45
-        )
-        result = json.loads(proc.stdout)
-        assert result["status"] == "completed", result
-        return result["data"]
-
-    call(
-        "baseline",
-        operation="register",
-        registry=eval_ca.eval_ca_metric_registry(),
-        rule_files=list(COPY_FILES) + ["scripts/eval_collect.py"],
-        initialize_authorized=True,
-    )
-    assert not _git_text(root, "status", "--porcelain")
-    first = call(
-        "baseline", operation="initialize", evaluate=True, initialize_authorized=True
-    )["version"]
-    assert first["measurement"]["report_count"] == 6
-    score.write_text("0.92")
-    result = call(
-        "accept", operation="evaluate", files=["score.txt"], evaluate_authorized=True
-    )
-    assert result["upgrade"], result
-    rid = result["run_id"]
-    detail = call("history", ref="acceptance:" + rid, view="report", report_id="rag")
-    assert detail["report"]["status"] == "verified"
-    call("accept", operation="confirm", run_id=rid, keep=True, upgrade=True)
-    assert (
-        call("baseline", operation="show", version=2, view="report", report_id="rag")
-        == detail
-    )
-    assert len(list((root / "logs/probe/ca").iterdir())) == 2
-
-
-def test_no_upgrade_for_only_latency_or_regression(tmp_path):
-    data = _initial_measurements()
-    root = _make_initialize_repo(tmp_path, data=data)
-    req = request()
-    req["baseline"]["values"] = eval_ca.eval_ca_extract_numeric_metrics(data)
-    req["baseline"]["values"]["rag.p50_ms"] = 81
-    for holdout in (91, 92):
-        req["baseline"]["values"]["input.holdout"] = holdout
-        req["baseline"]["values"]["quality.pass_rate"] = 95 if holdout == 91 else 90
-        proc = _run_entry(root, req)
-        assert proc.returncode == 0, proc.stderr
-        assert json.loads(proc.stdout)["report"]["upgrade"] is False
+    with pytest.raises(eval_ca_adapter.EvalCAAdapterError, match="^collection_failed$"):
+        eval_ca_adapter.collect_latest_validated(tmp_path)

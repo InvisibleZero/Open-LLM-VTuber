@@ -2,7 +2,7 @@
 
 **基于 [Open-LLM-VTuber](https://github.com/Open-LLM-VTuber/Open-LLM-VTuber) 的二次开发**：保留上游的实时语音对话骨架，补齐**本地语音合成接入、可视化控制台、训练闭环、直播弹幕接入**，并围绕「改完能不能自动判好坏」补了一套**观测埋点、RAG 检索、提示词分层、工具调用治理与业务评估计算**。
 
-`Python 3.10+` · `pytest 1,905 passed / 2 skipped` · `MIT`
+`Python 3.10+` · `MIT`
 
 ---
 
@@ -10,7 +10,7 @@
 
 - **这是什么**：完全跑在本地的实时语音数字人：用户语音 → 语音识别 → 大模型生成 → 本地语音合成 → Live2D 形象驱动；外加一条从真人语料到上线模型的训练闭环。
 - **项目内容**：六块：① **语音接入**（IndexTTS-2 合成器 + 切句器首音优化）② **控制台**（独立进程，45 个服务模块 + 单页前端）③ **训练闭环**（语料 → 教师代答 → 清洗 → 微调 → 合并 → 量化 → 注册）④ **观测与评估**（统一埋点 + 业务判据库 + 纯评估计算器）⑤ **检索与记忆**（章级注入 RAG + 按用户隔离的长期记忆）⑥ **工具调用治理**（六道闸 + 旁路抽词 + 垫话池）。
-- **验证方式**：离线单测以 `pytest tests/ -q` 为准；业务判据与纯计算器只处理显式输入，真实或完整 Eval 尚未接通自动入口。RAG 章级注入等历史实验数字来自旧记录，不代表当前可复跑成绩。
+- **验证方式**：离线测试与真实模型评估分开。历史数据仅作参考，不代表当前版本已通过验收。
 - **边界**：上游提供骨架与基础链路，**本项目做的是增量改造**（详见下节）；「流式首音」仍在实现中、**打断挂起**，没有真实开播数据。
 - **阅读路线**：本 README：本节 → [边界声明](#一边界声明) → [可量化指标](#四可量化指标带口径) · 想看代码：[目录地图](#三目录地图)
 - **演进记录**：[HISTORY.md](./HISTORY.md)（项目从 0 到 1 的过程）
@@ -39,7 +39,7 @@
 | RAG 与记忆 | `rag/` 检索、重排、闸门、预算、索引版本；章级注入；按「渠道:编号」隔离的多用户长期记忆 | 9 个模块，2,261 行 |
 | Prompt 分层与出包 | `prompt_stack/layers.yaml` 9 层（预算 / 冲突优先级 / 裁剪顺序）；出包、激活、回滚 | 9 层配置 + 出包脚本 |
 | 工具调用治理 | 六道闸（参数校验 / 超时 / 缓存 / 摘要 / 意图闸 / 降级垫话）、1.7B 小模型抽词与改写、垫话池 6 句共 8.37 秒 | `mcpp/` 4 个模块 + 工具测试 68 项 |
-| 评估计算 | `evaluators/` 判据库（规则 / 安全 / 答案 / 金标 / 合成探针）+ 纯计算器（质量 / RAG / 步骤 / 对比 / CA 指标）与逐题评分 | 10 个判据模块，1,499 行 |
+| 评估诊断 | 逐题评分、采集与诊断数值提取 | `evaluators/`、`scripts/eval_answer_score.py`、`scripts/eval_collect.py`、`scripts/eval_ca.py` |
 | 训练闭环 | 独立工程 `LLM-Train`：语料抽取 → 教师代答 → 清洗 → 微调 → 合并 → 量化 → 模型注册 | 独立工程（不在本仓库） |
 
 ### 前端说明
@@ -111,8 +111,8 @@ git clone --recursive https://github.com/InvisibleZero/Open-LLM-VTuber.git
 
 | 指标 | 数值 | 采集方式与口径 |
 |---|---|---|
-| 测试 | **1,905 passed / 2 skipped / 46.28 秒**（2026-12-28 本机项目 venv 非 live 全套离线测试） | `python -m pytest tests/ -q`，无需模型与私有数据 |
-| 评估计算 | 判据库 + 打分器 + CA 指标类型/纯计算器（不执行真实 Eval） | `evaluators/`、`scripts/eval_answer_score.py`、`scripts/eval_quality.py`、`scripts/eval_rag.py`、`scripts/eval_steps.py`、`scripts/eval_compare.py`、`scripts/eval_ca.py`；计算器使用显式测量输入；新基线需对最新包另行授权实测 |
+| 历史测试（旧体系） | **1,905 passed / 2 skipped / 46.28 秒**（2026-12-28 本机项目 venv 非 live 全套离线测试） | `python -m pytest tests/ -q`，无需模型与私有数据 |
+| 评估诊断 | 逐题评分、采集与诊断数值提取 | `evaluators/`、`scripts/eval_answer_score.py`、`scripts/eval_collect.py`、`scripts/eval_ca.py` |
 | 首音（估算） | 峰值 2.55 秒、P90 2.55 秒（基线 2.31 秒，12-18） | 首段字数代入公式，**不调用 TTS**，不是实测 |
 | 首音（端到端实测） | 5.8 秒（12-01） | 模拟观众喂一条，测「到达 → 首音」；瓶颈在合成队列排空。与上一行**不是同一口径** |
 | 一致性跑测 | 20 条串行中位 255ms（模型段 195ms）；冷启动 7,044ms | `scripts/run_bench.py`，固定 20 条、每轮清上下文；HTTP 往返≠首音 |
@@ -155,14 +155,19 @@ python scripts/run_bench.py           # 一致性跑测（20 条固定集）
 
 ### CA 验收与测量
 
-基线、Git 快照、版本、报告副本、验收记录和采用决定只由 CA 管理。VTuber 负责取数、业务判据、比较建议和报告原件，不再读取或覆盖旧 `current.json`。真实评估另行授权，不能将普通查询当作执行许可。
+旧评价体系与旧 B1 已归档，不作为新版研发参照。CA 导览和地图保留，本机已安装测量与比较入口，本机新版 B1、P1 已建立，其他克隆须独立核实，不从历史脚本或旧报告重建登记。业务测量和报告由项目负责，政策、版本、存证及采用决定由 CA 管理。
 
-- 本地安装：审核 `scripts/ca_eval_entry.py` 后将它安装为 `.change-acceptance/eval/eval.py`；更新前核对已有副本。确认 `.change-acceptance/` 和 `logs/probe/` 被 Git 忽略。`eval/runtime.json` 示例：`{"timeout_seconds":1500,"report_roots":["logs/probe/ca"]}`。目录声明不授予权限，获准后由调用方提供 `--allow-report-root logs/probe/ca`。采集优先用项目 `.venv`，否则用启动 Eval 的解释器，先核实依赖。
-- 新登记用 `scripts.eval_ca.eval_ca_metric_registry()`。规则清单建议至少包含 `evaluators/gate_init_policy.json` 和 scripts 下的 ca_eval_entry、eval_ca_adapter、eval_collect、eval_reports、eval_ca、eval_quality、eval_rag、eval_steps、eval_answer_score、rag_eval、eval_overfit_check、eval_pack_check、prompt_bundle_regression、prompt_inject_regression 各 .py 文件。核对题集、索引及业务判据版本；未登记的依赖变化不会自动被识别。不得覆盖已有基线重建。
-- CA 直接首测无需 Git 差异；首测与候选各自对按文件名选出的最新冻结包采集一次，运行前核对它确实对应要测的版本，不等同于已激活包。候选由 CA 检查完整改动范围。两路输出 `gate / metrics / custom / report / measurement`；六组未全过但成绩有效时返回 `failed`、退出 0。执行错误或缺失测量非零退出。首测只记录参照，不升版。
-- `logs/probe/ca/` 每次独立生成六份报告，质量、检索、输入覆盖 14 项数值；结构、出包和注入作为辅助报告。完整项目诊断另留在 `logs/probe/eval_*`，不自动交给 CA。用 CA `view=reports` 筛选，再按 `report_id` 回查副本。查询与确认不会重测。
-- 暂用保守建议：六组全过、14 项均无退化（输入落差看绝对值）且至少一项非延迟指标改善。仅延迟波动、只修复辅助组或任何退化都不会建议升版。该策略可能受噪声影响，正式实践前需确认；用户另行决定保留和升版，不签发或激活包。
-- 离线集成测试：设置 `VT_TEST_CA_HOME` 指向受信 CA 源码根、`VT_TEST_CA_PYTHON` 指向其 Python 3.11+，运行 `pytest tests/test_eval_ca_adapter.py -k real_dispatch`。只在临时项目调用合成工具。
+- 六组取数：`scripts/eval_collect.py`。冻结包选择和同源校验：`scripts/eval_ca_adapter.py`。取数可能调用真实模型，须另行授权。
+- `scripts/eval_ca.py` 只转换给定样本的诊断字段，不定义正式指标、阈值或升版建议。`scripts/eval_reports.py` 写入每次独立的脱敏报告。专项脚本的判分及历史实验数字不能代替统一验收。
+
+- 本机 `.change-acceptance/eval/eval.py` 导出 `from scripts.eval_ca_functions import compare, measure`，同目录 `runtime.json` 为 `{"adapter":"ca.functions/v1","timeout_seconds":1500,"report_roots":["logs/probe/ca"]}`。本机文件不随克隆；不得覆盖现有配置。不能把发现入口视为运行许可。
+- 评分采用当前研发 AI，用户辅助校准，不配置本地初评。获准执行前在本机 `.change-acceptance/eval/current_ai.json` 填写 `judge_identity`、`short_persona`、`wait_seconds`。身份必须是实际判分模型与版本，上下文沿用既有角色，不在此修改人设。配置不代表授权，也不自动设置登记、政策或基线。
+- 正常候选验收仍从 CA `accept evaluate` 发起。宿主需保留这一调用，同时允许当前 AI 读取本机 `.change-acceptance/eval/active_request.json`，定位本轮 `scoring.json`。原调用内只采集一次；AI 读取盲评材料后，以原 `request_id`、`judge_identity` 提交 `ratings` 和 `safety` 回执到同目录 `submitted.json`。回执字段见 `scripts/eval_measure.py`；只使用中文失败分类，不复制私人正文。先写临时文件，再原子改名，避免评分进程读到半文件。CA 原调用接着执行比较、政策判定、存证与用户决定，项目不新增版本或验收管理。
+- 等待时限包含采集与评分等待，`wait_seconds` 须在 1～1200 秒内，且给 CA 的 1500 秒总预算留出比较与存证时间。实际宿主若无法保持调用并同时评分，应明确停止并保留材料，不切换独立裁判或偷偷延长预算。本轮只验证了本机后台调用，不宣称所有 MCP 客户端已验证。
+- 超时或进程中止后保留原请求。发现 `current_ai.lock` 或 `active_request.json` 必须先核对任务及 CA 历史，不抢锁、不自动重新采集、不把上一轮结果用于新验收。`scripts.eval_session finish` 可整理原测量，但不会补完已中止的 CA 验收。手动首测也可显式授权后运行 `scripts.eval_session prepare` 和 `finish`，结果走 CA 的可信首测导入；普通候选优先使用原 CA 调用内的评分衔接。
+- 盲评材料包含私有回答，仅按用户批准的数据边界给当前研发 AI 使用，不对外公开。题集、规则、冻结包、材料和评分配置变化均阻断续接。
+- 当前候选口径：M1–M4，G1/G2 普通问题按各组适用次数 ≤5%，严重事件零容忍；G3 只认必要结构。G4 要求有效回应 ≥70%、人格一致 ≥85%、知识检索 ≥55%、互动决策 ≥85%，按原始总值逐项判断，不对组成因子另设门槛。M5 无真实首音时不登记。原始诊断仅在项目本地，CA 只收 `logs/probe/ca` 下的脱敏报告。B1 保留原三项检查，不补判 G4。禁止用旧报告补齐。
+- 本机 CA P1：验收单项退化 ≤10%、平均退化 ≤5%；常规升版零退化且无不可比较项。两阶段都要求 G1–G4 通过。改善不抵消退化，不可比项必须披露并人工核对。项目建议升版还需实际改善，最终由用户决定，不自动部署。
 
 ### 已知限制
 

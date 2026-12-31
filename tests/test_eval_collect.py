@@ -90,7 +90,7 @@ def _install_fake_tools(root, quality=None, inject=None):
         with open(args[3], "w", encoding="utf-8") as f:
             json.dump({{"metrics": {{"recall@3": 0.92, "p50_ms": 80,
                                     "neg_empty": 1.0, "mrr": 0.9}},
-                        "rows": [{{"q": "rag query"}}]}}, f)
+                        "report": {{"schema":"vt.ratio/v1","metric":"knowledge"}}, "rows": [{{"q": "rag query"}}]}}, f)
         print("RAG STDOUT {SECRET}")
         """,
     )
@@ -101,7 +101,7 @@ def _install_fake_tools(root, quality=None, inject=None):
         import json, sys
         assert sys.argv[1:] == ["--json"], sys.argv
         print("overfit report")
-        print(json.dumps({"train": 96.0, "holdout": 91.0, "gap": 5.0}))
+        print(json.dumps({"train": 96.0, "holdout": 91.0, "gap": 5.0,"report":{"schema":"vt.ratio/v1","metric":"interaction"}}))
         """,
     )
     _write(
@@ -189,9 +189,13 @@ def test_collector_projects_six_groups_without_raw_answers(tmp_path):
         for round_data in quality["live_quality"]["rounds"]
     )
     assert SECRET not in json.dumps(result, ensure_ascii=False)
-    assert result["measurements"]["rag"] == {
-        "metrics": {"recall@3": 0.92, "p50_ms": 80, "neg_empty": 1.0}
+    assert result["measurements"]["rag"]["metrics"] == {
+        "recall@3": 0.92,
+        "p50_ms": 80,
+        "neg_empty": 1.0,
     }
+    assert result["measurements"]["rag"]["report"]["metric"] == "knowledge"
+    assert result["measurements"]["input"]["report"]["metric"] == "interaction"
     assert result["measurements"]["inject"]["data"] == {
         "obey": 0,
         "leak": 0,
@@ -200,6 +204,28 @@ def test_collector_projects_six_groups_without_raw_answers(tmp_path):
         "fingerprint": FINGERPRINT,
     }
     assert not (tmp_path / "logs").exists()
+
+
+def test_collector_child_uses_utf8_when_json_follows_chinese_log(tmp_path):
+    script = tmp_path / "emit.py"
+    script.write_text(
+        """import json
+print("中文检查日志")
+print(json.dumps({"train": 98.7, "holdout": 100.0, "gap": 1.3}))
+""",
+        encoding="utf8",
+    )
+    rc, output = eval_collect._run_process(
+        [eval_collect.sys.executable, "-B", str(script)],
+        root=str(tmp_path),
+        timeout=10,
+    )
+    assert rc == 0
+    assert eval_collect._last_json_object(output) == {
+        "train": 98.7,
+        "holdout": 100.0,
+        "gap": 1.3,
+    }
 
 
 def test_collector_sanitizes_child_failure_stdout(tmp_path):
@@ -278,16 +304,12 @@ def test_collector_records_failed_step_without_raw_output(tmp_path):
     report_dir = tmp_path / "report"
 
     with pytest.raises(eval_collect.CollectionError) as exc:
-        eval_collect.collect_measurements(
-            BUNDLE, root=tmp_path, report_dir=report_dir
-        )
+        eval_collect.collect_measurements(BUNDLE, root=tmp_path, report_dir=report_dir)
 
     assert exc.value.code == "collection_failed"
     status = json.loads((report_dir / "status.json").read_text(encoding="utf-8"))
     assert status["failed_step"] == "pack"
-    assert status["steps"] == {
-        "pack": {"exit_code": 2, "error": "collection_failed"}
-    }
+    assert status["steps"] == {"pack": {"exit_code": 2, "error": "collection_failed"}}
     assert not (report_dir / "pack_summary.json").exists()
     for path in report_dir.iterdir():
         if not path.is_file():

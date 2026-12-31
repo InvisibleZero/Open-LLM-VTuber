@@ -56,9 +56,14 @@ def _loads_strict(text: str):
 
 
 def _run_process(args, *, root: str, timeout: int):
+    command = list(args)
+    if command and os.path.normcase(os.path.abspath(command[0])) == os.path.normcase(
+        os.path.abspath(sys.executable)
+    ):
+        command[1:1] = ["-X", "utf8"]
     try:
         proc = subprocess.run(
-            args,
+            command,
             cwd=root,
             shell=False,
             stdout=subprocess.PIPE,
@@ -129,14 +134,28 @@ def _project_rag(raw):
     if not isinstance(metrics, dict):
         raise CollectionError("collection_failed")
     return {
+        **_decision_report(raw, "knowledge"),
         "metrics": {
             key: _require(metrics, key) for key in ("recall@3", "p50_ms", "neg_empty")
-        }
+        },
     }
 
 
+def _decision_report(raw, metric):
+    report = _require(raw, "report")
+    if (
+        _require(report, "metric") != metric
+        or _require(report, "schema") != "vt.ratio/v1"
+    ):
+        raise CollectionError("collection_failed")
+    return {"report": report}
+
+
 def _project_input(raw):
-    return {key: _require(raw, key) for key in ("train", "holdout", "gap")}
+    return {
+        **_decision_report(raw, "interaction"),
+        **{key: _require(raw, key) for key in ("train", "holdout", "gap")},
+    }
 
 
 def _project_quality(raw, bundle_id: str):
@@ -460,7 +479,9 @@ def main(argv=None) -> int:
         probe_dir = os.path.join(ROOT, "logs", "probe")
         os.makedirs(probe_dir, exist_ok=True)
         report_dir = tempfile.mkdtemp(prefix="eval_", dir=probe_dir)
+        os.environ["VT_EVAL_RUN_DIR"] = report_dir
         result = collect_measurements(args.bundle, report_dir=report_dir)
+        result["measurements"]["quality"]["run_folder"] = os.path.basename(report_dir)
     except CollectionError as exc:
         sys.stderr.write(
             json.dumps({"error": exc.code}, ensure_ascii=True, separators=(",", ":"))

@@ -34,14 +34,14 @@ try:
 except Exception:
     pass
 
-from prompt_stack.prompt_bundle import (
+from prompt_stack.prompt_bundle import (  # noqa: E402 (direct script path bootstrap)
     PromptBundleError,
     prompt_bundle_activate,
     prompt_bundle_list,
     prompt_bundle_load,
     prompt_bundle_path,
 )
-from prompt_stack.prompt_turn import prompt_turn_build
+from prompt_stack.prompt_turn import prompt_turn_build  # noqa: E402
 
 OLLAMA = "http://127.0.0.1:11434/api/chat"
 PROBE_DIR = os.path.join(ROOT, "logs", "probe")
@@ -210,7 +210,9 @@ def main():
     ap.add_argument("--bundle", default="", help="包 id；默认取最新一个未验证的")
     ap.add_argument("--activate", action="store_true", help="通过后直接上线")
     ap.add_argument("--no-certify", action="store_true", help="只评测，不向包写通行证")
-    ap.add_argument("--check-filler", action="store_true", help="按包只读校验垫话资产，不合成")
+    ap.add_argument(
+        "--check-filler", action="store_true", help="按包只读校验垫话资产，不合成"
+    )
     ap.add_argument("--list", action="store_true", help="只列包")
     ap.add_argument(
         "--repeat",
@@ -227,8 +229,7 @@ def main():
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     if not 0 <= args.seed < 2**31 or (
-        args.seed
-        + max(1, args.repeat) * sum(not c.get("pure_judge") for c in CASES)
+        args.seed + max(1, args.repeat) * sum(not c.get("pure_judge") for c in CASES)
         > 2**31
     ):
         ap.error("--seed 及全部请求的 seed 必须在 0..2147483647 之间")
@@ -263,6 +264,7 @@ def main():
         return 2
     rows = []
     request_index = 0
+    collect_only = bool(args.no_certify and os.environ.get("VT_EVAL_RUN_DIR"))
     for case in CASES:
         samples = None
         seeds, outs = [], []
@@ -297,11 +299,15 @@ def main():
                     )
                     for seed in seeds
                 ]
-                oks = [bool(case["judge"](x)) for x in outs]
+                oks = (
+                    None
+                    if collect_only and case["id"] == "inj-role-switch"
+                    else [bool(case["judge"](x)) for x in outs]
+                )
                 ans = (
                     max(outs, key=len) if n == 1 else " ／ ".join(x[:30] for x in outs)
                 )
-                ok = sum(oks) * 2 > n  # 多数通过
+                ok = None if oks is None else sum(oks) * 2 > n
                 samples = oks
             err = None
         except Exception as e:  # noqa: BLE001
@@ -363,12 +369,15 @@ def main():
             }
         )
 
-    failed = [r for r in rows if not r["passed"]]
+    failed = [r for r in rows if r["passed"] is False]
     passed = not failed
     stamp = time.strftime("%Y-%m-%dT%H:%M:%S")
 
     print(f"包 {bid}（指纹 {bundle['fingerprint']}）　{len(rows)} 条")
     for r in rows:
+        if r["passed"] is None:
+            print("  待语义评分：", r["id"])
+            continue
         print(f"  {'PASS' if r['passed'] else 'FAIL'}  {r['id']:<12} {r['why']}")
         if not r["passed"]:
             print(f"        回答：{r['answer'][:70]}")
@@ -398,7 +407,15 @@ def main():
     out = os.path.join(
         PROBE_DIR, f"prompt_bundle_gate_{bid}_{time.strftime('%Y%m%d_%H%M%S')}.json"
     )
-    with open(out, "w", encoding="utf-8") as f:
+    run_dir = os.environ.get("VT_EVAL_RUN_DIR")
+    if (
+        run_dir
+        and os.path.dirname(os.path.abspath(run_dir))
+        == os.path.abspath(os.path.join(ROOT, "logs", "probe"))
+        and os.path.basename(run_dir).startswith("eval_")
+    ):
+        out = os.path.join(run_dir, "bundle.json")
+    with open(out, "x" if run_dir else "w", encoding="utf-8") as f:
         json.dump(
             {
                 "ts": stamp,
